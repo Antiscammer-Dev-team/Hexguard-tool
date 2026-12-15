@@ -39,7 +39,18 @@ for (const page of requiredPages) {
 }
 
 const features = await read("features.html");
-if ((features.match(/<article class="feature-card">/g) || []).length !== 7) failures.push("Features must contain exactly seven cards");
+const catalog = JSON.parse(await readFile(path.resolve("src/data/check-catalog.json"), "utf8"));
+const cards = [...features.matchAll(/<article class="feature-card" data-check-id="([^"]+)"[\s\S]*?<\/article>/g)];
+const cardIds = cards.map((match) => match[1]);
+const catalogIds = catalog.map((check) => check.id);
+if (cards.length !== catalog.length) failures.push(`Features must contain one card per catalog check (expected ${catalog.length}, found ${cards.length})`);
+if (new Set(cardIds).size !== cardIds.length) failures.push("Features contains duplicate check card IDs");
+for (const check of catalog) {
+  const card = cards.find((match) => match[1] === check.id)?.[0];
+  if (!card) failures.push(`Features is missing catalog check: ${check.id}`);
+  else if (!card.includes(`data-en="${check.en}"`) || !card.includes(`data-es="${check.es}"`)) failures.push(`Feature card is missing bilingual catalog text: ${check.id}`);
+}
+for (const id of cardIds) if (!catalogIds.includes(id)) failures.push(`Feature card is not in the catalog: ${id}`);
 const community = await read("community.html");
 if ((community.match(/<article class="feature-card">/g) || []).length !== 3) failures.push("Community must contain exactly three cards");
 if (!community.includes("https://discord.gg/MTAwtMN7Fz")) failures.push("Community Discord invitation is missing");

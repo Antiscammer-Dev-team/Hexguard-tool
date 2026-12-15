@@ -1,0 +1,219 @@
+[
+  {
+    "id": "role-permission-Administrator",
+    "category": "roles",
+    "severity": "critical",
+    "en": "Administrator permission on a role",
+    "es": "Permiso Administrator en un rol"
+  },
+  {
+    "id": "role-permission-ManageGuild",
+    "category": "roles",
+    "severity": "critical",
+    "en": "Manage Server permission on a role",
+    "es": "Permiso Gestionar servidor en un rol"
+  },
+  {
+    "id": "role-permission-ManageRoles",
+    "category": "roles",
+    "severity": "warning",
+    "en": "Manage Roles permission on a role",
+    "es": "Permiso Gestionar roles en un rol"
+  },
+  {
+    "id": "role-permission-ManageChannels",
+    "category": "roles",
+    "severity": "warning",
+    "en": "Manage Channels permission on a role",
+    "es": "Permiso Gestionar canales en un rol"
+  },
+  {
+    "id": "role-permission-ManageWebhooks",
+    "category": "roles",
+    "severity": "warning",
+    "en": "Manage Webhooks permission on a role",
+    "es": "Permiso Gestionar webhooks en un rol"
+  },
+  {
+    "id": "role-permission-MentionEveryone",
+    "category": "roles",
+    "severity": "warning",
+    "en": "Mention Everyone permission on a role",
+    "es": "Permiso Mencionar a todos en un rol"
+  },
+  {
+    "id": "role-permission-BanMembers",
+    "category": "roles",
+    "severity": "warning",
+    "en": "Ban Members permission on a role",
+    "es": "Permiso Banear miembros en un rol"
+  },
+  {
+    "id": "role-permission-KickMembers",
+    "category": "roles",
+    "severity": "warning",
+    "en": "Kick Members permission on a role",
+    "es": "Permiso Expulsar miembros en un rol"
+  },
+  {
+    "id": "webhooks",
+    "category": "webhooks",
+    "severity": "warning",
+    "en": "Webhook inventory and destination review",
+    "es": "Inventario de webhooks y revisión de destinos"
+  },
+  {
+    "id": "moderator-2fa",
+    "category": "settings",
+    "severity": "critical",
+    "en": "Two-factor authentication requirement for moderators",
+    "es": "Requisito de autenticación en dos pasos para moderadores"
+  },
+  {
+    "id": "explicit-filter",
+    "category": "settings",
+    "severity": "warning",
+    "en": "Explicit-content filter level",
+    "es": "Nivel del filtro de contenido explícito"
+  },
+  {
+    "id": "default-notifications",
+    "category": "settings",
+    "severity": "warning",
+    "en": "Default message notification setting",
+    "es": "Ajuste predeterminado de notificaciones de mensajes"
+  },
+  {
+    "id": "automod",
+    "category": "settings",
+    "severity": "warning",
+    "en": "AutoMod rule availability",
+    "es": "Disponibilidad de reglas de AutoMod"
+  },
+  {
+    "id": "vanity-invite",
+    "category": "settings",
+    "severity": "warning",
+    "en": "Custom vanity invite configuration",
+    "es": "Configuración de invitación personalizada"
+  },
+  {
+    "id": "invite-hygiene",
+    "category": "settings",
+    "severity": "warning",
+    "en": "Permanent and unlimited invite links",
+    "es": "Invitaciones permanentes y sin límite de usos"
+  },
+  {
+    "id": "role-hierarchy-gaps",
+    "category": "roles",
+    "severity": "critical",
+    "en": "Integration roles above the highest human staff role",
+    "es": "Roles de integraciones por encima del staff humano"
+  },
+  {
+    "id": "integrations",
+    "category": "bots",
+    "severity": "warning",
+    "en": "Installed integration inventory",
+    "es": "Inventario de integraciones instaladas"
+  },
+  {
+    "id": "staff-overwrites",
+    "category": "channels",
+    "severity": "critical",
+    "en": "Staff-channel visibility from permission overwrites",
+    "es": "Visibilidad de canales de staff mediante sobrescrituras"
+  },
+  {
+    "id": "community-settings",
+    "category": "settings",
+    "severity": "warning",
+    "en": "Discord Community feature configuration",
+    "es": "Configuración de funciones de Comunidad de Discord"
+  },
+  {
+    "id": "rules-channel",
+    "category": "settings",
+    "severity": "warning",
+    "en": "Community rules channel configuration",
+    "es": "Configuración del canal de normas de la comunidad"
+  },
+  {
+    "id": "updates-channel",
+    "category": "settings",
+    "severity": "warning",
+    "en": "Public community updates channel configuration",
+    "es": "Configuración del canal público de novedades"
+  },
+  {
+    "id": "system-channel",
+    "category": "settings",
+    "severity": "warning",
+    "en": "System channel configuration",
+    "es": "Configuración del canal del sistema"
+  },
+  {
+    "id": "afk-timeout",
+    "category": "settings",
+    "severity": "warning",
+    "en": "AFK timeout configuration",
+    "es": "Configuración del tiempo de inactividad AFK"
+  },
+  {
+    "id": "bot-inventory",
+    "category": "bots",
+    "severity": "ok",
+    "en": "Installed bot inventory and role permissions",
+    "es": "Inventario de bots instalados y permisos de sus roles"
+  },
+  {
+    "id": "bot-admin",
+    "category": "bots",
+    "severity": "critical",
+    "en": "Bots granted the Administrator permission",
+    "es": "Bots con el permiso Administrator"
+  },
+  {
+    "id": "bot-role-above-admin",
+    "category": "roles",
+    "severity": "critical",
+    "en": "Bot roles positioned above the highest human admin role",
+    "es": "Roles de bots por encima del rol administrativo humano más alto"
+  },
+  {
+    "id": "everyone-dangerous",
+    "category": "roles",
+    "severity": "critical",
+    "en": "Dangerous permissions granted to @everyone",
+    "es": "Permisos peligrosos concedidos a @everyone"
+  },
+  {
+    "id": "exposed-staff-channels",
+    "category": "channels",
+    "severity": "warning",
+    "en": "Staff channels visible to @everyone",
+    "es": "Canales de staff visibles para @everyone"
+  },
+  {
+    "id": "bot-bloat",
+    "category": "bots",
+    "severity": "warning",
+    "en": "Excessive bots or overlapping bot purposes",
+    "es": "Exceso de bots o funciones de bots duplicadas"
+  },
+  {
+    "id": "offline-bots",
+    "category": "bots",
+    "severity": "warning",
+    "en": "Offline bot accounts when presence data is enabled",
+    "es": "Cuentas de bots desconectadas cuando los datos de presencia están activados"
+  },
+  {
+    "id": "verification-level",
+    "category": "settings",
+    "severity": "warning",
+    "en": "Server verification level",
+    "es": "Nivel de verificación del servidor"
+  }
+]
