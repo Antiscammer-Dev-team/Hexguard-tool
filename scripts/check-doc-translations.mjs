@@ -2,14 +2,14 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 const docsDir = path.resolve("docs");
-const requiredPages = ["index.html","features.html","guide.html","dashboard.html","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
+const requiredPages = ["index.html","features.html","guide.html","commands.html","dashboard.html","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
 const failures = [];
 const read = (file) => readFile(path.join(docsDir, file), "utf8");
 const css = await read("style.css");
 const siteJs = await read("site.js");
 const navPattern = /<nav id="primary-nav"[\s\S]*?<\/nav>/;
 const footerPattern = /<footer class="site-footer wrap">[\s\S]*?<\/footer>/;
-const expectedOrder = ["index.html","features.html","guide.html","dashboard.html","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
+const expectedOrder = ["index.html","features.html","guide.html","commands.html","dashboard.html","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
 
 let expectedNav;
 let expectedFooter;
@@ -51,6 +51,20 @@ for (const check of catalog) {
   else if (!card.includes(`data-en="${check.en}"`) || !card.includes(`data-es="${check.es}"`)) failures.push(`Feature card is missing bilingual catalog text: ${check.id}`);
 }
 for (const id of cardIds) if (!catalogIds.includes(id)) failures.push(`Feature card is not in the catalog: ${id}`);
+
+const commandDocs = JSON.parse(await read("commands.json"));
+const registeredCommands = (await import("../dist/commands.js")).commands.map((builder) => builder.toJSON());
+if (commandDocs.length !== registeredCommands.length) failures.push("Command reference does not match the slash command registry count");
+for (const registered of registeredCommands) {
+  const doc = commandDocs.find((entry) => entry.name === registered.name);
+  if (!doc) failures.push("Command reference is missing registered command: " + registered.name);
+  else {
+    if (doc.description.en !== registered.description_localizations?.["en-US"] || doc.description.es !== registered.description_localizations?.["es-ES"]) failures.push("Command reference descriptions are out of sync: " + registered.name);
+  }
+}
+const commandPage = await read("commands.html");
+if (!commandPage.includes('id="command-search"') || !commandPage.includes('id="command-category"') || !commandPage.includes('src="commands.js"')) failures.push("Commands page search, category filter or renderer is missing");
+
 const community = await read("community.html");
 if ((community.match(/<article class="feature-card">/g) || []).length !== 3) failures.push("Community must contain exactly three cards");
 if (!community.includes("https://discord.gg/MTAwtMN7Fz")) failures.push("Community Discord invitation is missing");
@@ -69,5 +83,5 @@ if (failures.length) {
   console.error("Site consistency checks failed:\n" + failures.join("\n"));
   process.exitCode = 1;
 } else {
-  console.log("Site consistency checks passed across all nine canonical pages.");
+  console.log("Site consistency checks passed across all ten canonical pages.");
 }

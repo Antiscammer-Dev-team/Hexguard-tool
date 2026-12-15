@@ -48,6 +48,7 @@ const apply=(animate=false)=>{
  const brand=document.querySelector(".brand");if(brand)brand.setAttribute("aria-label",lang==="en"?"Hexguard home":"Inicio de Hexguard");if(nav)nav.setAttribute("aria-label",lang==="en"?"Main navigation":"Navegación principal");
  const title=document.body.dataset[lang==="en"?"titleEn":"titleEs"];if(title)document.title=title;syncTableLabels();
  if(menuButton){const open=menuButton.getAttribute("aria-expanded")==="true";menuButton.setAttribute("aria-label",open?(lang==="en"?"Close navigation":"Cerrar navegación"):(lang==="en"?"Open navigation":"Abrir navegación"))}
+ document.dispatchEvent(new CustomEvent("hexguard:language",{detail:{language:lang}}));
 };
 apply();
 button?.addEventListener("click",()=>{lang=lang==="en"?"es":"en";try{localStorage.setItem(key,lang)}catch{}apply(true)});

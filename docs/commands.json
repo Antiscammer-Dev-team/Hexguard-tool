@@ -1,0 +1,53 @@
+[
+  {
+    "name":"audit","category":"audit","categoryLabel":{"en":"Audit","es":"Auditoría"},
+    "description":{"en":"Audit server security configuration","es":"Auditoría de configuración de seguridad del servidor"},
+    "permission":"Manage Server","permissionEs":"Gestionar servidor","permissionNote":null,"options":[],
+    "subcommands":[
+      {"name":"full","description":{"en":"Run the full server audit","es":"Ejecuta la auditoría completa"},"options":[]},
+      {"name":"roles","description":{"en":"Audit roles and permissions","es":"Audita roles y permisos"},"options":[]},
+      {"name":"channels","description":{"en":"Audit channels and permission overwrites","es":"Audita canales y sobrescrituras"},"options":[]},
+      {"name":"bots","description":{"en":"List bots, integrations and permissions","es":"Lista bots, integraciones y permisos"},"options":[]},
+      {"name":"webhooks","description":{"en":"Audit server webhooks","es":"Audita los webhooks del servidor"},"options":[]},
+      {"name":"settings","description":{"en":"Audit security settings","es":"Audita los ajustes de seguridad"},"options":[]},
+      {"name":"category","description":{"en":"Audit one selected category","es":"Audita una categoría concreta"},"options":[{"name":"category","description":{"en":"Category to audit","es":"Categoría que quieres auditar"},"required":true,"type":3}]}
+    ]
+  },
+  {
+    "name":"check","category":"checks","categoryLabel":{"en":"Checks","es":"Comprobaciones"},
+    "description":{"en":"Inspect one specific role or channel","es":"Comprueba un rol o canal concreto"},
+    "permission":"Manage Server","permissionEs":"Gestionar servidor","permissionNote":null,"options":[],
+    "subcommands":[
+      {"name":"role","description":{"en":"Review the permissions assigned to a role","es":"Revisa los permisos de un rol"},"options":[{"name":"role","description":{"en":"Role to inspect","es":"Rol que quieres revisar"},"required":true,"type":6}]},
+      {"name":"channel","description":{"en":"Review a channel's visibility and overwrites","es":"Revisa la visibilidad de un canal"},"options":[{"name":"channel","description":{"en":"Channel to inspect","es":"Canal que quieres revisar"},"required":true,"type":7}]}
+    ]
+  },
+  {
+    "name":"score","category":"reports","categoryLabel":{"en":"Reports","es":"Informes"},
+    "description":{"en":"Show the server security configuration score","es":"Muestra la puntuación de configuración de seguridad"},
+    "permission":"Manage Server","permissionEs":"Gestionar servidor","permissionNote":null,"subcommands":[],"options":[]
+  },
+  {
+    "name":"report","category":"reports","categoryLabel":{"en":"Reports","es":"Informes"},
+    "description":{"en":"Export the server audit report","es":"Exporta el informe de auditoría"},
+    "permission":"Manage Server","permissionEs":"Gestionar servidor","permissionNote":null,"options":[],
+    "subcommands":[{"name":"export","description":{"en":"Export the complete report as JSON","es":"Exporta el informe completo en JSON"},"options":[]}]
+  },
+  {
+    "name":"fix","category":"fixes","categoryLabel":{"en":"Fixes","es":"Arreglos"},
+    "description":{"en":"Preview and confirm reversible security fixes","es":"Previsualiza y confirma arreglos reversibles de seguridad"},
+    "permission":"Manage Server","permissionEs":"Gestionar servidor",
+    "permissionNote":{"en":"For role-permission fixes, the confirming admin also needs Manage Roles; the bot needs Manage Roles and a higher role position. The selected log channel needs View Channel, Send Messages and Embed Links.","es":"Para corregir permisos de roles, quien confirma también necesita Gestionar roles; el bot necesita Gestionar roles y una posición superior en la jerarquía. El canal de registro requiere Ver canal, Enviar mensajes e Insertar enlaces."},
+    "subcommands":[],"options":[{"name":"log_channel","description":{"en":"Channel for logging confirmed changes","es":"Canal donde registrar los cambios confirmados"},"required":true,"type":7}]
+  },
+  {
+    "name":"settings","category":"settings","categoryLabel":{"en":"Settings","es":"Ajustes"},
+    "description":{"en":"Show relevant server configuration settings","es":"Muestra los ajustes relevantes del servidor"},
+    "permission":"Manage Server","permissionEs":"Gestionar servidor","permissionNote":null,"subcommands":[],"options":[]
+  },
+  {
+    "name":"help","category":"general","categoryLabel":{"en":"General","es":"General"},
+    "description":{"en":"Show the Hexguard command overview","es":"Muestra los comandos de Hexguard"},
+    "permission":"Manage Server","permissionEs":"Gestionar servidor","permissionNote":null,"subcommands":[],"options":[]
+  }
+]
