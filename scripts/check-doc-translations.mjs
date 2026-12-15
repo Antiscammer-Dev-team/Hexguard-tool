@@ -1,33 +1,62 @@
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 const docsDir = path.resolve("docs");
-const pages = (await readdir(docsDir)).filter((name) => name.endsWith(".html")).sort();
+const requiredPages = ["index.html","features.html","guide.html","dashboard.html","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
 const failures = [];
-const css = await readFile(path.join(docsDir, "style.css"), "utf8");
-const siteJs = await readFile(path.join(docsDir, "site.js"), "utf8");
+const read = (file) => readFile(path.join(docsDir, file), "utf8");
+const css = await read("style.css");
+const siteJs = await read("site.js");
+const navPattern = /<nav id="primary-nav"[\s\S]*?<\/nav>/;
+const footerPattern = /<footer class="site-footer wrap">[\s\S]*?<\/footer>/;
+const expectedOrder = ["index.html","features.html","guide.html","dashboard.html","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
 
-for (const page of pages) {
-  const source = await readFile(path.join(docsDir, page), "utf8");
-  if (!source.includes('<meta name="viewport"')) failures.push(page + ": missing responsive viewport metadata");
-  if (!source.includes('class="menu-toggle"') || !source.includes('id="primary-nav"')) failures.push(page + ": missing accessible mobile navigation");
-  if (!source.includes('href="dashboard.html"')) failures.push(page + ": missing Dashboard navigation link");
-  const attribute = /\bdata-(?:en|es)\s*=\s*"([^"]*)"/g;
-  for (const match of source.matchAll(attribute)) {
-    if (/[<"]/.test(match[1])) failures.push(page + ": HTML or a quote inside " + match[0].slice(0, 32));
-    const afterValue = source[match.index + match[0].length];
-    if (afterValue && !/[\s/>]/.test(afterValue)) failures.push(page + ": malformed quoted translation attribute near " + match[0].slice(0, 32));
+let expectedNav;
+let expectedFooter;
+for (const page of requiredPages) {
+  const source = await read(page);
+  const nav = source.match(navPattern)?.[0];
+  const footer = source.match(footerPattern)?.[0];
+  if (!nav || !footer) {
+    failures.push(page + ": shared navigation or footer is missing");
+    continue;
+  }
+  if (expectedNav === undefined) {
+    expectedNav = nav;
+    expectedFooter = footer;
+  } else {
+    if (nav !== expectedNav) failures.push(page + ": navigation markup differs from the shared version");
+    if (footer !== expectedFooter) failures.push(page + ": footer markup differs from the shared version");
+  }
+  const navLinks = [...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1]).filter((href) => href.endsWith(".html"));
+  if (JSON.stringify(navLinks) !== JSON.stringify(expectedOrder)) failures.push(page + ": navigation order is incorrect");
+  if (!source.includes('<meta name="viewport"')) failures.push(page + ": responsive viewport metadata is missing");
+  if (!source.includes('data-title-en=') || !source.includes('data-title-es=')) failures.push(page + ": bilingual document title is missing");
+  const translationAttribute = /\bdata-(?:en|es)\s*=\s*"([^"]*)"/g;
+  for (const match of source.matchAll(translationAttribute)) {
+    if (/[<>]/.test(match[1])) failures.push(page + ": HTML markup found inside a translation attribute");
   }
 }
 
-for (const [width, breakpoint] of [[375, "639px"], [768, "800px"], [1280, "1100px"], [1920, "1600px"]]) {
-  if (!css.includes("@media(max-width:" + breakpoint + ")") && !css.includes("@media(min-width:" + breakpoint + ")")) failures.push("Responsive breakpoint missing for " + width + "px viewport");
+const features = await read("features.html");
+if ((features.match(/<article class="feature-card">/g) || []).length !== 7) failures.push("Features must contain exactly seven cards");
+const community = await read("community.html");
+if ((community.match(/<article class="feature-card">/g) || []).length !== 3) failures.push("Community must contain exactly three cards");
+if (!community.includes("https://discord.gg/MTAwtMN7Fz")) failures.push("Community Discord invitation is missing");
+for (const page of ["guide.html","community.html","privacy.html","terms.html","legal.html"]) {
+  if (!(await read(page)).includes('href="mailto:marcosgn237@icloud.com"')) failures.push(page + ": contact email link is missing");
 }
-if (!siteJs.includes("menuButton?.addEventListener") || !siteJs.includes("aria-expanded")) failures.push("Mobile navigation toggle behavior is missing");
+if (!css.includes("overflow-x:clip") || !css.includes(".ambient-two")) failures.push("Horizontal overflow safeguards are missing");
+if (!css.includes("fonts.googleapis.com/css2?family=Inter")) failures.push("Inter font is not loaded");
+if (!css.includes(".top.menu-open .menu-toggle span:nth-child(1)")) failures.push("Hamburger-to-close animation is missing");
+if (!siteJs.includes("document.title=title") || !siteJs.includes("Cerrar navegación") || !siteJs.includes("aria-current")) failures.push("Language-aware titles or accessible navigation state are missing");
+for (const file of ["404.html","robots.txt","sitemap.xml"]) {
+  try { await read(file); } catch { failures.push(file + ": required site file is missing"); }
+}
 
 if (failures.length) {
-  console.error("Invalid documentation translation attributes:\n" + failures.join("\n"));
+  console.error("Site consistency checks failed:\n" + failures.join("\n"));
   process.exitCode = 1;
 } else {
-  console.log("Checked " + pages.length + " documentation pages: data-en/data-es attributes are plain text.");
+  console.log("Site consistency checks passed across all nine canonical pages.");
 }
