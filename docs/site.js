@@ -6,7 +6,8 @@ const apply=()=>{
  document.documentElement.lang=lang;
  document.querySelectorAll("[data-en][data-es]").forEach(el=>{el.textContent=el.dataset[lang]});
  document.querySelectorAll("[data-lang]").forEach(el=>{el.hidden=el.dataset.lang!==lang});
- if(button){button.textContent=lang==="en"?"ES":"EN";button.setAttribute("aria-label",lang==="en"?"Cambiar idioma a español":"Switch language to English")}\n const brand=document.querySelector(".brand");if(brand)brand.setAttribute("aria-label",lang==="en"?"Hexguard home":"Inicio de Hexguard");if(nav)nav.setAttribute("aria-label",lang==="en"?"Main navigation":"Navegación principal");
+ if(button){button.textContent=lang==="en"?"ES":"EN";button.setAttribute("aria-label",lang==="en"?"Cambiar idioma a español":"Switch language to English")}
+ const brand=document.querySelector(".brand");if(brand)brand.setAttribute("aria-label",lang==="en"?"Hexguard home":"Inicio de Hexguard");if(nav)nav.setAttribute("aria-label",lang==="en"?"Main navigation":"Navegación principal");
  const title=document.body.dataset[lang==="en"?"titleEn":"titleEs"];if(title)document.title=title;syncTableLabels();
  if(menuButton){const open=menuButton.getAttribute("aria-expanded")==="true";menuButton.setAttribute("aria-label",open?(lang==="en"?"Close navigation":"Cerrar navegación"):(lang==="en"?"Open navigation":"Abrir navegación"))}
 };
