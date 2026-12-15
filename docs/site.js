@@ -1,0 +1,1 @@
+(()=>{const button=document.getElementById("lang");let lang="en";const apply=()=>{document.documentElement.lang=lang;document.querySelectorAll("[data-en][data-es]").forEach(el=>{el.innerHTML=el.dataset[lang]});if(button)button.textContent=lang==="en"?"ES":"EN"};button?.addEventListener("click",()=>{lang=lang==="en"?"es":"en";apply()});})();
