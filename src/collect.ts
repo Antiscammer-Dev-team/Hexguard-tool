@@ -1,5 +1,5 @@
 import{ChannelType,OverwriteType,PermissionsBitField,type Guild}from"discord.js";import type{GuildSnapshot}from"./types.js";const names=(b:PermissionsBitField|Readonly<PermissionsBitField>)=>b.toArray()as string[];
-export async function collect(guild:Guild,presencesAvailable:boolean):Promise<GuildSnapshot>{
+async function collectFresh(guild:Guild,presencesAvailable:boolean):Promise<GuildSnapshot>{
  const [members,roles,channels,own]=await Promise.all([guild.members.fetch(),guild.roles.fetch(),guild.channels.fetch(),guild.commands.fetch().catch(()=>null)]);
  const [automod,webhooks,integrations,invites]=await Promise.all([guild.autoModerationRules.fetch().catch(()=>null),guild.fetchWebhooks().catch(()=>null),guild.fetchIntegrations().catch(()=>null),guild.invites.fetch().catch(()=>null)]);
  const inviteList=invites?[...invites.values()]:[];
@@ -8,4 +8,20 @@ export async function collect(guild:Guild,presencesAvailable:boolean):Promise<Gu
  members:members.map(m=>({id:m.id,name:m.user.username,bot:m.user.bot,roleIds:[...m.roles.cache.keys()],status:presencesAvailable?(m.presence?.status??"offline")as "online"|"idle"|"dnd"|"offline":undefined})),
  channels:[...channels.values()].filter((c):c is NonNullable<typeof c>=>!!c&&c.type!==ChannelType.GuildCategory).map(c=>({id:c.id,name:c.name,parentName:c.parent?.name,overwrites:[...c.permissionOverwrites.cache.values()].map(o=>({targetId:o.id,type:o.type===OverwriteType.Role?"role"as const:"member"as const,allow:names(o.allow),deny:names(o.deny)}))})),
  commands:own?own.map(c=>({name:c.name,applicationId:c.applicationId,applicationName:guild.client.user.username,defaultMemberPermissions:c.defaultMemberPermissions?.bitfield?.toString()??null})):[]};
+}
+const snapshotCache=new Map<string,{snapshot:GuildSnapshot;expiresAt:number}>();
+const inFlight=new Map<string,Promise<GuildSnapshot>>();
+const lastFetchStarted=new Map<string,number>();
+const CACHE_TTL=60_000;
+const FETCH_COOLDOWN=10_000;
+export async function collect(guild:Guild,presencesAvailable:boolean):Promise<GuildSnapshot>{
+ const now=Date.now(),cached=snapshotCache.get(guild.id);
+ if(cached&&now<cached.expiresAt)return cached.snapshot;
+ const active=inFlight.get(guild.id);if(active)return active;
+ const last=lastFetchStarted.get(guild.id)??0;
+ if(cached&&now-last<FETCH_COOLDOWN)return cached.snapshot;
+ if(!cached&&now-last<FETCH_COOLDOWN)throw new Error("La recopilación de este servidor está en cooldown; inténtalo de nuevo en unos segundos.");
+ lastFetchStarted.set(guild.id,now);
+ const task=collectFresh(guild,presencesAvailable).then(snapshot=>{snapshotCache.set(guild.id,{snapshot,expiresAt:Date.now()+CACHE_TTL});return snapshot;}).finally(()=>inFlight.delete(guild.id));
+ inFlight.set(guild.id,task);return task;
 }

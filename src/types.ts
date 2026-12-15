@@ -1,6 +1,6 @@
 export type Severity="critical"|"warning"|"info"|"ok";
 export type AuditCategory="roles"|"channels"|"bots"|"webhooks"|"settings";
-export interface Finding{rule:string;severity:Severity;title:string;detail:string;fixHint?:string;category?:AuditCategory;weight?:number}
+export interface Finding{rule:string;severity:Severity;title:string;detail:string;fixHint?:string;category?:AuditCategory;weight?:number;roleId?:string;channelId?:string}
 export interface RoleSnap{id:string;name:string;position:number;permissions:string[];managed:boolean;botId?:string;memberCount:number}
 export interface MemberSnap{id:string;name:string;bot:boolean;roleIds:string[];status?:"online"|"idle"|"dnd"|"offline"}
 export interface OverwriteSnap{targetId:string;type:"role"|"member";allow:string[];deny:string[]}

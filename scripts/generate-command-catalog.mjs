@@ -14,6 +14,7 @@ const local = (values, locale, fallback) => values?.[locale] ?? fallback;
 const permissionName = (value) => value === "32" ? "Manage Server" : value ? "Discord permission: " + value : "No explicit command permission";
 const toOption = (option) => ({
   name: option.name,
+  nameEs: local(option.name_localizations, "es-ES", option.name),
   description: { en: local(option.description_localizations, "en-US", option.description), es: local(option.description_localizations, "es-ES", option.description) },
   required: Boolean(option.required),
   type: option.type,
@@ -23,6 +24,7 @@ const catalog = commands.map((builder) => {
   const category = categoryNames[command.name] ?? categoryNames.help;
   const subcommands = (command.options ?? []).filter((option) => option.type === 1).map((option) => ({
     name: option.name,
+    nameEs: local(option.name_localizations, "es-ES", option.name),
     description: {
       en: local(option.description_localizations, "en-US", option.description),
       es: local(option.description_localizations, "es-ES", option.description),
@@ -32,6 +34,7 @@ const catalog = commands.map((builder) => {
   const options = (command.options ?? []).filter((option) => option.type !== 1).map(toOption);
   return {
     name: command.name,
+    nameEs: local(command.name_localizations, "es-ES", command.name),
     category: category.key,
     categoryLabel: { en: category.en, es: category.es },
     description: {
