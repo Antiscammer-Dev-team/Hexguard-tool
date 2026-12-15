@@ -1,3 +1,4 @@
+import {INVITE_LINKS} from "./invites.js";
 import type{Finding,GuildSnapshot,Rule,AuditCategory}from"./types.js";import{RULES,CATEGORY_BY_RULE}from"./rules/index.js";
 export interface AuditResult{score:number;findings:Finding[]}
 const CATEGORY_CAPS:Record<AuditCategory,number>={roles:35,channels:20,settings:20,bots:15,webhooks:10};
@@ -15,7 +16,7 @@ export function calculateScore(findings:Finding[]):number{
 }
 export function runAudit(g:GuildSnapshot,rules:Rule[]=RULES):AuditResult{
  const findings:Finding[]=[];
- for(const r of rules){try{findings.push(...r.run(g).map(f=>({...f,category:f.category??CATEGORY_BY_RULE[f.rule]??"settings"})))}catch(e){findings.push({rule:r.id,severity:"info",title:"No comprobado: "+r.name,detail:"La comprobación no se pudo ejecutar. Revisa los permisos del bot y activa el nivel Revisión completa para ampliar la cobertura. Detalle técnico: "+(e instanceof Error?e.message:String(e))})}}
+ for(const r of rules){try{findings.push(...r.run(g).map(f=>({...f,category:f.category??CATEGORY_BY_RULE[f.rule]??"settings"})))}catch(e){findings.push({rule:r.id,severity:"info",title:"No comprobado: "+r.name,detail:"La comprobación no se pudo ejecutar. Revisa los permisos del bot y activa el nivel Revisión completa para ampliar la cobertura. [Invita a Revisión completa]("+INVITE_LINKS.fullReview+"). Detalle técnico: "+(e instanceof Error?e.message:String(e))})}}
  const unique=new Map<string,Finding>();
  for(const f of findings){const key=f.title.trim().toLocaleLowerCase();if(!unique.has(key))unique.set(key,f)}
  const result=[...unique.values()];
