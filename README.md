@@ -14,3 +14,35 @@ npm run dev
 ```
 
 /audit requiere Gestionar servidor. Reglas v0.1.0: bots con Administrator; roles gestionados de bots por encima del admin humano superior; @everyone peligroso; canales staff expuestos (heurística de nombre); exceso/solapamiento de bots; bots offline (Presence Intent); nivel de verificación. Discord no permite consultar comandos de otras aplicaciones; openStaffCommands se aplaza a v0.2. La auditoría no modifica ni almacena datos.
+
+## Desplegar en Render (gratis)
+
+Hexguard puede ejecutarse como **Render Free Web Service**. El servicio expone un endpoint HTTP mínimo `/health` para comprobar que el proceso está activo.
+
+1. Crea una cuenta gratuita en [Render](https://render.com/).
+2. En el panel, selecciona **New → Blueprint** y conecta este repositorio (`HexDrifter0/Hexguard-Discord-Bot`). Render detectará el archivo `render.yaml` de la raíz y propondrá crear el servicio.
+3. En la configuración del servicio, añade los valores secretos:
+   - `DISCORD_TOKEN`: token del bot de Discord.
+   - `CLIENT_ID`: ID de la aplicación de Discord.
+   - `ENABLE_PRESENCES`: permanece en `false` salvo que configures expresamente el intent de presencia.
+4. Espera a que termine el primer deploy. Render instalará dependencias con `npm install`, compilará TypeScript y arrancará `node dist/index.js`.
+5. Comprueba el endpoint sustituyendo el nombre por el subdominio asignado a tu servicio: `https://<servicio>.onrender.com/health`. La respuesta esperada es HTTP 200 con el texto `ok`.
+
+### Mantener despierto el servicio
+
+El plan Free puede suspender el servicio tras un periodo de inactividad y puede reiniciarlo. Para intentar mantenerlo activo, crea una cuenta gratuita en [UptimeRobot](https://uptimerobot.com/) y configura un monitor **HTTP(s)** a `https://<servicio>.onrender.com/health` con un intervalo de **5 minutos**. Los pings de keep-alive no garantizan disponibilidad continua ni evitan todas las suspensiones o reinicios: el comportamiento y los límites dependen del plan gratuito de Render.
+
+### Registrar los comandos de Discord
+
+Los comandos globales se registran una sola vez por versión de la aplicación. Desde cualquier máquina con el repositorio y las variables `DISCORD_TOKEN` y `CLIENT_ID` configuradas, ejecuta:
+
+```sh
+npm install
+npm run deploy:global
+```
+
+También puedes ejecutar `npm run deploy:global` desde el Shell del servicio en Render si está disponible. No necesitas ejecutar el registro de comandos en cada arranque del bot.
+
+### Operación y límites
+
+Render asigna la variable `PORT` al servicio; Hexguard escucha en ese puerto y responde a `GET /health`. No fijes manualmente un puerto distinto en el panel. El plan Free puede dormir, reiniciar o tener arranques en frío; no lo uses como garantía de disponibilidad crítica. Mantén `DISCORD_TOKEN` como secreto y no lo incluyas en el repositorio ni en logs.
