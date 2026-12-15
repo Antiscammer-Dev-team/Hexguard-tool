@@ -1,0 +1,3 @@
+import"dotenv/config";import{REST,Routes}from"discord.js";import{auditCommand}from"./commands.js";
+const{DISCORD_TOKEN,CLIENT_ID}=process.env;if(!DISCORD_TOKEN||!CLIENT_ID)throw new Error("Faltan DISCORD_TOKEN o CLIENT_ID");
+await new REST().setToken(DISCORD_TOKEN).put(Routes.applicationCommands(CLIENT_ID),{body:[auditCommand.toJSON()]});console.log("Comando /audit registrado globalmente; la propagación puede tardar.");

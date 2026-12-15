@@ -1,0 +1,2 @@
+import type{Finding,GuildSnapshot,Rule}from"./types.js";import{RULES}from"./rules/index.js";export interface AuditResult{score:number;findings:Finding[]}const PENALTY={critical:20,warning:7,ok:0}as const;
+export function runAudit(g:GuildSnapshot,rules:Rule[]=RULES):AuditResult{const findings:Finding[]=[];for(const r of rules){try{findings.push(...r.run(g))}catch(e){findings.push({rule:r.id,severity:"warning",title:`No se pudo comprobar: ${r.name}`,detail:String(e)})}}return{score:Math.max(0,100-findings.reduce((s,f)=>s+PENALTY[f.severity],0)),findings}}

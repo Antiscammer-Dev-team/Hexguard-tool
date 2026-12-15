@@ -1,0 +1,2 @@
+import type{Rule}from"../types.js";import{botAdministrator}from"./botAdministrator.js";import{botRoleAboveAdmin}from"./botRoleAboveAdmin.js";import{everyoneDangerous}from"./everyoneDangerous.js";import{exposedStaffChannels}from"./exposedStaffChannels.js";import{botBloat}from"./botBloat.js";import{offlineBots}from"./offlineBots.js";import{verificationLevel}from"./verificationLevel.js";
+export const RULES:Rule[]=[botAdministrator,botRoleAboveAdmin,everyoneDangerous,exposedStaffChannels,botBloat,offlineBots,verificationLevel];

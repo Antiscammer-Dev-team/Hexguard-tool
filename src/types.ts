@@ -1,0 +1,9 @@
+export type Severity="critical"|"warning"|"ok";
+export interface Finding{rule:string;severity:Severity;title:string;detail:string;fixHint?:string}
+export interface RoleSnap{id:string;name:string;position:number;permissions:string[];managed:boolean;botId?:string;memberCount:number}
+export interface MemberSnap{id:string;name:string;bot:boolean;roleIds:string[];status?:"online"|"idle"|"dnd"|"offline"}
+export interface OverwriteSnap{targetId:string;type:"role"|"member";allow:string[];deny:string[]}
+export interface ChannelSnap{id:string;name:string;parentName?:string;overwrites:OverwriteSnap[]}
+export interface CommandSnap{name:string;applicationId:string;applicationName?:string;defaultMemberPermissions:string|null}
+export interface GuildSnapshot{id:string;name:string;ownerId:string;auditBotId?:string;verificationLevel:0|1|2|3|4;roles:RoleSnap[];members:MemberSnap[];channels:ChannelSnap[];commands:CommandSnap[];presencesAvailable:boolean}
+export interface Rule{id:string;name:string;run(g:GuildSnapshot):Finding[]}

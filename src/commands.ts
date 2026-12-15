@@ -1,0 +1,2 @@
+import{PermissionFlagsBits,SlashCommandBuilder}from"discord.js";
+export const auditCommand=new SlashCommandBuilder().setName("audit").setDescription("Revisa la seguridad del servidor (solo lectura)").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false);
