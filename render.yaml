@@ -13,3 +13,5 @@ services:
         sync: false
       - key: ENABLE_PRESENCES
         value: "false"
+      - key: REGISTER_COMMANDS
+        value: "false"

@@ -34,14 +34,14 @@ El plan Free puede suspender el servicio tras un periodo de inactividad y puede 
 
 ### Registrar los comandos de Discord
 
-Los comandos globales se registran una sola vez por versión de la aplicación. Desde cualquier máquina con el repositorio y las variables `DISCORD_TOKEN` y `CLIENT_ID` configuradas, ejecuta:
+Para registrar o actualizar `/audit` automáticamente desde Render:
 
-```sh
-npm install
-npm run deploy:global
-```
+1. En el panel de Render, abre **Environment** y cambia `REGISTER_COMMANDS` a `true`.
+2. Guarda los cambios y haz un **Manual Deploy → Deploy latest commit** (o espera al redeploy).
+3. Revisa los logs y confirma el mensaje `Comandos globales registrados: 1`. Si falla, el error aparecerá en el log; el bot seguirá arrancando.
+4. Vuelve a **Environment**, cambia `REGISTER_COMMANDS` a `false` y guarda. Así evitas registrar los comandos en cada reinicio.
 
-También puedes ejecutar `npm run deploy:global` desde el Shell del servicio en Render si está disponible. No necesitas ejecutar el registro de comandos en cada arranque del bot.
+El registro global es idempotente: repetirlo actualiza la definición de los comandos y no crea duplicados.
 
 ### Operación y límites
 
