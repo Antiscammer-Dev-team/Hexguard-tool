@@ -1,4 +1,4 @@
-export type Severity="critical"|"warning"|"ok";
+export type Severity="critical"|"warning"|"info"|"ok";
 export type AuditCategory="roles"|"channels"|"bots"|"webhooks"|"settings";
 export interface Finding{rule:string;severity:Severity;title:string;detail:string;fixHint?:string;category?:AuditCategory;weight?:number}
 export interface RoleSnap{id:string;name:string;position:number;permissions:string[];managed:boolean;botId?:string;memberCount:number}

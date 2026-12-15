@@ -20,6 +20,7 @@ type AppliedFix=
 type PendingFix={guildId:string;userId:string;logChannelId:string;actions:FixAction[];createdAt:number};
 type PendingUndo={guildId:string;userId:string;logChannelId:string;applied:AppliedFix;createdAt:number};
 const pendingFixes=new Map<string,PendingFix>();
+const auditReports=new Map<string,{guildName:string;findings:ReturnType<typeof runAudit>["findings"]}>();
 const pendingUndos=new Map<string,PendingUndo>();
 const FIX_TTL=10*60*1000;
 
@@ -132,7 +133,21 @@ async function handleFixButton(i:ButtonInteraction){
 }
 
 client.on(Events.InteractionCreate,async i=>{
- if(i.isButton()){if(i.customId.startsWith("fix:"))await handleFixButton(i);return;}
+ if(i.isButton()){
+  if(i.customId.startsWith("fix:")){await handleFixButton(i);return;}
+  if(i.customId.startsWith("audit:all:")){
+   const reportId=i.customId.slice("audit:all:".length);const report=auditReports.get(reportId);
+   if(!report){await i.reply({content:"Este informe ha caducado. Ejecuta /audit de nuevo.",flags:MessageFlags.Ephemeral});return;}
+   const lines=report.findings.map((finding,index)=>`${index+1}. [${finding.severity.toUpperCase()}] ${finding.title}\n${finding.detail}${finding.fixHint?"\n↳ "+finding.fixHint:""}`);
+   const chunks:string[]=[];let current="";
+   for(const line of lines){if(current.length+line.length+2>1850){chunks.push(current);current="";}current+=(current?"\n\n":"")+line;}
+   if(current)chunks.push(current);
+   await i.reply({content:"**Todos los hallazgos · "+report.guildName+"**\n"+(chunks[0]??"No hay hallazgos."),flags:MessageFlags.Ephemeral});
+   for(let page=1;page<chunks.length;page++)await i.followUp({content:"**Hallazgos · continuación "+(page+1)+"/"+chunks.length+"**\n"+chunks[page],flags:MessageFlags.Ephemeral});
+   return;
+  }
+  return;
+ }
  if(!i.isChatInputCommand()||!i.inGuild()||!i.guild)return;
  if(!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)){await i.reply({content:"Necesitas el permiso Gestionar servidor.",flags:MessageFlags.Ephemeral});return}
  await i.deferReply({flags:MessageFlags.Ephemeral});
@@ -152,7 +167,9 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.commandName==="audit"){
    const sub=i.options.getSubcommand();const category=sub==="category"?i.options.getString("category",true):(sub==="full"?null:sub);
    const findings=category?filterFindings(result.findings,category as "roles"|"channels"|"bots"|"webhooks"|"settings"):result.findings;
-   await i.editReply({embeds:buildEmbeds(i.guild.name,{score:result.score,findings})});return
+   auditReports.set(i.id,{guildName:i.guild.name,findings});
+   const showAll=new ButtonBuilder().setCustomId("audit:all:"+i.id).setLabel("Ver todos los hallazgos").setStyle(ButtonStyle.Secondary);
+   await i.editReply({embeds:buildEmbeds(i.guild.name,{score:result.score,findings}),components:[new ActionRowBuilder<ButtonBuilder>().addComponents(showAll)]});return
   }
   if(i.commandName==="score"){await i.editReply("**Puntuación de configuración: "+result.score+"/100**\n"+result.findings.filter(f=>f.severity==="critical").length+" críticos · "+result.findings.filter(f=>f.severity==="warning").length+" avisos · "+result.findings.filter(f=>f.severity==="ok").length+" correctos.\nPonderación según severidad y alcance de roles.");return}
   if(i.commandName==="report"&&i.options.getSubcommand()==="export"){const file=new AttachmentBuilder(Buffer.from(JSON.stringify({server:i.guild.name,generatedAt:new Date().toISOString(),score:result.score,findings:result.findings},null,2)),{name:"hexguard-audit.json"});await i.editReply({content:"Informe de auditoría exportado. Solo contiene datos de configuración.",files:[file]});return}
