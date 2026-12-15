@@ -1,5 +1,5 @@
 import{describe,it,expect}from"vitest";import{messyGuild,cleanGuild}from"./fixtures.js";import{runAudit,calculateScore}from"../src/audit.js";import{RULES}from"../src/rules/index.js";import{botAdministrator}from"../src/rules/botAdministrator.js";import{botRoleAboveAdmin}from"../src/rules/botRoleAboveAdmin.js";import{everyoneDangerous}from"../src/rules/everyoneDangerous.js";import{exposedStaffChannels}from"../src/rules/exposedStaffChannels.js";import{botBloat}from"../src/rules/botBloat.js";import{offlineBots}from"../src/rules/offlineBots.js";import{configurationCoverage}from"../src/rules/configurationCoverage.js";
-describe("Auditoría de configuración",()=>{const g=messyGuild();it("incluye las reglas base y la cobertura ampliada",()=>{expect(RULES).toHaveLength(6);expect(RULES.some(r=>r.id==="configuration-coverage")).toBe(true)});it("detecta bot administrador",()=>expect(botAdministrator.run(g)[0].severity).toBe("critical"));it("compara rol gestionado del bot con admin humano",()=>{expect(botRoleAboveAdmin.run(g)[0].title).toContain("Security Core");const x={...g,roles:g.roles.map(r=>r.id==="sec"?{...r,botId:undefined}:r)};expect(botRoleAboveAdmin.run(x).some(f=>f.severity==="critical")).toBe(false)});it("detecta permisos peligrosos en everyone",()=>expect(everyoneDangerous.run(g)[0].severity).toBe("critical"));it("detecta staff visible",()=>expect(exposedStaffChannels.run(g)[0].detail).toContain("#staff-logs"));it("detecta bots duplicados y exceso",()=>{const t=botBloat.run(g).map(f=>f.title);expect(t).toContain("5 bots para 2 humanos");expect(t.some(x=>x.includes("moderación"))).toBe(true)});it("excluye Hexguard",()=>{const x={...g,members:[...g.members,{id:"hex",name:"Hexguard",bot:true,roleIds:[]}]};expect(botBloat.run(x).some(f=>f.title==="5 bots para 2 humanos")).toBe(true)});it("omite offline sin presencias",()=>expect(offlineBots.run(cleanGuild())).toEqual([]));it("servidor de referencia sin riesgos puntúa 100",()=>expect(runAudit(cleanGuild()).score).toBe(100));it("aísla fallos de reglas",()=>expect(runAudit(cleanGuild(),[{id:"x",name:"rota",run(){throw Error("boom")}}]).findings[0].title).toContain("No se pudo comprobar"));it("agrupa los permisos sensibles de un rol vacío en un hallazgo informativo",()=>{
+describe("Auditoría de configuración",()=>{const g=messyGuild();it("incluye las reglas base y la cobertura ampliada",()=>{expect(RULES).toHaveLength(4);expect(RULES.some(r=>r.id==="configuration-coverage")).toBe(true)});it("detecta bot administrador",()=>expect(botAdministrator.run(g)[0].severity).toBe("critical"));it("compara rol gestionado del bot con admin humano",()=>{expect(botRoleAboveAdmin.run(g)[0].title).toContain("Security Core");const x={...g,roles:g.roles.map(r=>r.id==="sec"?{...r,botId:undefined}:r)};expect(botRoleAboveAdmin.run(x).some(f=>f.severity==="critical")).toBe(false)});it("detecta permisos peligrosos en everyone",()=>expect(everyoneDangerous.run(g)[0].severity).toBe("critical"));it("detecta staff visible",()=>expect(exposedStaffChannels.run(g)[0].detail).toContain("#staff-logs"));it("detecta bots duplicados y exceso",()=>{const t=botBloat.run(g).map(f=>f.title);expect(t).toContain("5 bots para 2 humanos");expect(t.some(x=>x.includes("moderación"))).toBe(true)});it("excluye Hexguard",()=>{const x={...g,members:[...g.members,{id:"hex",name:"Hexguard",bot:true,roleIds:[]}]};expect(botBloat.run(x).some(f=>f.title==="5 bots para 2 humanos")).toBe(true)});it("omite offline sin presencias",()=>expect(offlineBots.run(cleanGuild())).toEqual([]));it("servidor de referencia sin riesgos puntúa 100",()=>expect(runAudit(cleanGuild()).score).toBe(100));it("aísla fallos de reglas",()=>expect(runAudit(cleanGuild(),[{id:"x",name:"rota",run(){throw Error("boom")}}]).findings[0].title).toContain("No comprobado"));it("agrupa los permisos sensibles de un rol vacío en un hallazgo informativo",()=>{
  const base=cleanGuild();const admin={id:"empty-admin",name:"Admin",position:10,permissions:["ManageGuild","ManageRoles","ManageChannels","MentionEveryone","BanMembers"],managed:false,memberCount:0};
  const findings=configurationCoverage.run({...base,roles:[...base.roles,admin]});
  const roleFindings=findings.filter(f=>f.rule==="role-permissions"&&f.title.includes("Admin"));
@@ -21,11 +21,43 @@ it("clasifica la ausencia de 2FA como aviso",()=>{
 it("fixture realista con Admin vacío, changelog de solo lectura y sin 2FA supera 70 puntos",()=>{
  const base=cleanGuild();const admin={id:"empty-admin",name:"Admin",position:10,permissions:["ManageGuild","ManageRoles","ManageChannels","MentionEveryone","BanMembers"],managed:false,memberCount:0};
  const g={...base,mfaLevel:0,roles:[...base.roles,admin],channels:[{id:"ch",name:"changelog",overwrites:[]}]};const result=runAudit(g);
- expect(result.score).toBeGreaterThan(70);expect(result.findings.filter(f=>f.rule==="staff-overwrites"&&f.severity!=="ok")).toHaveLength(0);
+ expect(result.score).toBeGreaterThanOrEqual(75);expect(result.findings.filter(f=>f.rule==="staff-overwrites"&&f.severity!=="ok")).toHaveLength(0);
  expect(result.findings.filter(f=>f.rule==="role-permissions"&&f.title.includes("Admin"))).toHaveLength(1);
 });
 it("limita la penalización de avisos por categoría",()=>{
  const many=Array.from({length:30},(_,i)=>({rule:"minor-"+i,severity:"warning" as const,title:"minor "+i,detail:"",category:"settings" as const}));
- expect(calculateScore(many)).toBeGreaterThanOrEqual(90);
+ expect(calculateScore(many)).toBeGreaterThanOrEqual(80);
 });
+
+it("no duplica las comprobaciones de administrador, jerarquía o canales",()=>{
+ const ids=RULES.map(rule=>rule.id);
+ expect(ids).not.toContain("bot-admin");expect(ids).not.toContain("bot-role-above-admin");
+ expect(ids.filter(id=>id==="configuration-coverage")).toHaveLength(1);
+});
+it("usa títulos únicos en el resultado final",()=>{
+ const result=runAudit(messyGuild());const titles=result.findings.map(f=>f.title.toLocaleLowerCase());
+ expect(new Set(titles).size).toBe(titles.length);
+});
+it("un servidor sano realista no baja de 75 por recomendaciones ni checks no disponibles",()=>{
+ const base=cleanGuild();
+ const healthy={...base,mfaLevel:0,webhookCount:undefined,automodRules:undefined,integrationNames:undefined,inviteCount:undefined,vanityURLCode:null,communityEnabled:false,rulesChannelId:null,publicUpdatesChannelId:null,systemChannelId:null,afkTimeout:60,defaultMessageNotifications:0,roles:[...base.roles,{id:"admin-empty",name:"Admin",position:9,permissions:["Administrator","ManageGuild","ManageRoles","ManageChannels","MentionEveryone","BanMembers"],managed:false,memberCount:0}],channels:[{id:"changelog",name:"changelog",overwrites:[{targetId:base.id,type:"role" as const,allow:["ViewChannel"],deny:["SendMessages"]}]}]};
+ const result=runAudit(healthy);expect(result.score).toBeGreaterThanOrEqual(75);
+ expect(result.findings.filter(f=>f.severity==="critical")).toHaveLength(0);
+});
+it("ignora pesos negativos y limita el peso máximo",()=>{
+ const findings=[{rule:"x",severity:"critical" as const,title:"A",detail:"",category:"roles" as const,weight:999},{rule:"y",severity:"critical" as const,title:"B",detail:"",category:"roles" as const,weight:-10}];
+ expect(calculateScore(findings)).toBe(65);
+});
+it("la severidad info no reduce la nota",()=>{
+ expect(calculateScore([{rule:"x",severity:"info",title:"Info",detail:"",category:"roles",weight:15}])).toBe(100);
+});
+it("limita roles a 35 puntos y respeta los topes por categoría",()=>{
+ const findings=Array.from({length:50},(_,i)=>({rule:"r"+i,severity:"critical" as const,title:"Role "+i,detail:"",category:"roles" as const,weight:3}));
+ expect(calculateScore(findings)).toBe(65);
+});
+it("convierte excepciones de reglas en información sin penalización",()=>{
+ const result=runAudit(cleanGuild(),[{id:"denied",name:"webhooks",run(){throw new Error("Missing Access")}}]);
+ expect(result.findings[0].severity).toBe("info");expect(result.score).toBe(100);
+});
+
 })
