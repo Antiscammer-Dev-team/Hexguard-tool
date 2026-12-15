@@ -4,216 +4,340 @@
     "category": "roles",
     "severity": "critical",
     "en": "Administrator permission on a role",
-    "es": "Permiso Administrator en un rol"
+    "es": "Permiso Administrator en un rol",
+    "description": {
+      "en": "Finds roles with Administrator, which bypasses channel-specific permission restrictions and grants broad control across the server.",
+      "es": "Detecta roles con Administrator, que elude las restricciones de permisos por canal y concede un control muy amplio del servidor."
+    }
   },
   {
     "id": "role-permission-ManageGuild",
     "category": "roles",
     "severity": "critical",
     "en": "Manage Server permission on a role",
-    "es": "Permiso Gestionar servidor en un rol"
+    "es": "Permiso Gestionar servidor en un rol",
+    "description": {
+      "en": "Identifies roles that can change core server settings, including security and community configuration.",
+      "es": "Identifica roles que pueden cambiar ajustes esenciales del servidor, incluida la configuración de seguridad y comunidad."
+    }
   },
   {
     "id": "role-permission-ManageRoles",
     "category": "roles",
     "severity": "warning",
     "en": "Manage Roles permission on a role",
-    "es": "Permiso Gestionar roles en un rol"
+    "es": "Permiso Gestionar roles en un rol",
+    "description": {
+      "en": "Checks which roles can create, edit or assign roles, a capability that can enable privilege escalation if misused.",
+      "es": "Comprueba qué roles pueden crear, editar o asignar roles, una capacidad que puede facilitar una escalada de privilegios si se usa mal."
+    }
   },
   {
     "id": "role-permission-ManageChannels",
     "category": "roles",
     "severity": "warning",
     "en": "Manage Channels permission on a role",
-    "es": "Permiso Gestionar canales en un rol"
+    "es": "Permiso Gestionar canales en un rol",
+    "description": {
+      "en": "Finds roles able to create, edit or delete channels and alter their access controls, potentially exposing or disrupting spaces.",
+      "es": "Detecta roles que pueden crear, editar o eliminar canales y cambiar sus controles de acceso, lo que podría exponer o interrumpir espacios."
+    }
   },
   {
     "id": "role-permission-ManageWebhooks",
     "category": "roles",
     "severity": "warning",
     "en": "Manage Webhooks permission on a role",
-    "es": "Permiso Gestionar webhooks en un rol"
+    "es": "Permiso Gestionar webhooks en un rol",
+    "description": {
+      "en": "Identifies roles that can create or manage webhooks, which may be abused to post as integrations or leak channel content.",
+      "es": "Identifica roles que pueden crear o gestionar webhooks, que podrían usarse para publicar como integraciones o filtrar contenido de canales."
+    }
   },
   {
     "id": "role-permission-MentionEveryone",
     "category": "roles",
     "severity": "warning",
     "en": "Mention Everyone permission on a role",
-    "es": "Permiso Mencionar a todos en un rol"
+    "es": "Permiso Mencionar a todos en un rol",
+    "description": {
+      "en": "Finds roles allowed to mention @everyone and @here, which can enable disruptive mass notifications or social engineering.",
+      "es": "Detecta roles autorizados a mencionar a @everyone y @here, lo que puede facilitar avisos masivos molestos o ingeniería social."
+    }
   },
   {
     "id": "role-permission-BanMembers",
     "category": "roles",
     "severity": "warning",
     "en": "Ban Members permission on a role",
-    "es": "Permiso Banear miembros en un rol"
+    "es": "Permiso Banear miembros en un rol",
+    "description": {
+      "en": "Identifies roles that can permanently remove members, an action that should be limited to trusted moderation staff.",
+      "es": "Identifica roles que pueden expulsar miembros mediante baneos, una acción que debería limitarse al equipo de moderación de confianza."
+    }
   },
   {
     "id": "role-permission-KickMembers",
     "category": "roles",
     "severity": "warning",
     "en": "Kick Members permission on a role",
-    "es": "Permiso Expulsar miembros en un rol"
+    "es": "Permiso Expulsar miembros en un rol",
+    "description": {
+      "en": "Identifies roles that can remove members from the server, helping verify that moderation authority is appropriately restricted.",
+      "es": "Identifica roles que pueden expulsar miembros del servidor y ayuda a comprobar que la autoridad de moderación esté bien limitada."
+    }
   },
   {
     "id": "webhooks",
     "category": "webhooks",
     "severity": "warning",
     "en": "Webhook inventory and destination review",
-    "es": "Inventario de webhooks y revisión de destinos"
+    "es": "Inventario de webhooks y revisión de destinos",
+    "description": {
+      "en": "Inventories server webhooks and reviews their names and destinations as configuration signals; unknown endpoints can send messages outside expected workflows.",
+      "es": "Inventaría los webhooks del servidor y revisa sus nombres y destinos como señales de configuración; los endpoints desconocidos pueden enviar mensajes fuera de los flujos previstos."
+    }
   },
   {
     "id": "moderator-2fa",
     "category": "settings",
     "severity": "critical",
     "en": "Two-factor authentication requirement for moderators",
-    "es": "Requisito de autenticación en dos pasos para moderadores"
+    "es": "Requisito de autenticación en dos pasos para moderadores",
+    "description": {
+      "en": "Checks whether Discord requires two-factor authentication for moderation actions, reducing the risk of compromised moderator accounts.",
+      "es": "Comprueba si Discord exige autenticación en dos pasos para las acciones de moderación, reduciendo el riesgo de que se comprometan cuentas de moderadores."
+    }
   },
   {
     "id": "explicit-filter",
     "category": "settings",
     "severity": "warning",
     "en": "Explicit-content filter level",
-    "es": "Nivel del filtro de contenido explícito"
+    "es": "Nivel del filtro de contenido explícito",
+    "description": {
+      "en": "Reviews the server's explicit-media filter level, which affects how potentially inappropriate media is screened in supported channels.",
+      "es": "Revisa el nivel del filtro de contenido explícito del servidor, que determina cómo se examinan archivos multimedia potencialmente inadecuados en los canales compatibles."
+    }
   },
   {
     "id": "default-notifications",
     "category": "settings",
     "severity": "warning",
     "en": "Default message notification setting",
-    "es": "Ajuste predeterminado de notificaciones de mensajes"
+    "es": "Ajuste predeterminado de notificaciones de mensajes",
+    "description": {
+      "en": "Checks the default notification setting so members are not unexpectedly exposed to excessive server alerts.",
+      "es": "Comprueba la configuración predeterminada de notificaciones para evitar que los miembros reciban más avisos del servidor de los esperados."
+    }
   },
   {
     "id": "automod",
     "category": "settings",
     "severity": "warning",
     "en": "AutoMod rule availability",
-    "es": "Disponibilidad de reglas de AutoMod"
+    "es": "Disponibilidad de reglas de AutoMod",
+    "description": {
+      "en": "Checks whether AutoMod rules are configured; these rules can detect or block common spam, abusive content and risky messages before moderators intervene.",
+      "es": "Comprueba si hay reglas de AutoMod configuradas; pueden detectar o bloquear spam, contenido abusivo y mensajes de riesgo antes de que intervengan los moderadores."
+    }
   },
   {
     "id": "vanity-invite",
     "category": "settings",
     "severity": "warning",
     "en": "Custom vanity invite configuration",
-    "es": "Configuración de invitación personalizada"
+    "es": "Configuración de invitación personalizada",
+    "description": {
+      "en": "Reviews whether the server has a custom vanity invite configured, helping administrators verify the intended public entry point.",
+      "es": "Revisa si el servidor tiene configurada una invitación personalizada, para que la administración pueda verificar cuál es el punto de entrada público previsto."
+    }
   },
   {
     "id": "invite-hygiene",
     "category": "settings",
     "severity": "warning",
     "en": "Permanent and unlimited invite links",
-    "es": "Invitaciones permanentes y sin límite de usos"
+    "es": "Invitaciones permanentes y sin límite de usos",
+    "description": {
+      "en": "Flags permanent or unlimited-use invite links because old links can remain valid longer than intended and be shared beyond the target audience.",
+      "es": "Señala invitaciones permanentes o sin límite de usos porque los enlaces antiguos pueden seguir activos más tiempo del previsto y difundirse fuera del público objetivo."
+    }
   },
   {
     "id": "role-hierarchy-gaps",
     "category": "roles",
     "severity": "critical",
     "en": "Integration roles above the highest human staff role",
-    "es": "Roles de integraciones por encima del staff humano"
+    "es": "Roles de integraciones por encima del staff humano",
+    "description": {
+      "en": "Finds integration-managed roles placed above the highest human staff role, which can give bots unexpected authority over staff-managed roles.",
+      "es": "Detecta roles gestionados por integraciones situados por encima del rol humano más alto del equipo, lo que puede dar a los bots autoridad inesperada sobre roles del personal."
+    }
   },
   {
     "id": "integrations",
     "category": "bots",
     "severity": "warning",
     "en": "Installed integration inventory",
-    "es": "Inventario de integraciones instaladas"
+    "es": "Inventario de integraciones instaladas",
+    "description": {
+      "en": "Lists installed application integrations so administrators can identify services that still have access and review whether they are expected.",
+      "es": "Enumera las integraciones de aplicaciones instaladas para que la administración identifique qué servicios conservan acceso y compruebe si siguen siendo necesarios."
+    }
   },
   {
     "id": "staff-overwrites",
     "category": "channels",
     "severity": "critical",
     "en": "Staff-channel visibility from permission overwrites",
-    "es": "Visibilidad de canales de staff mediante sobrescrituras"
+    "es": "Visibilidad de canales de staff mediante sobrescrituras",
+    "description": {
+      "en": "Inspects permission overwrites on staff channels to identify access granted to broad roles or unexpected members, protecting internal discussions and tools.",
+      "es": "Inspecciona las sobrescrituras de permisos de los canales del equipo para detectar accesos concedidos a roles amplios o miembros inesperados y proteger conversaciones y herramientas internas."
+    }
   },
   {
     "id": "community-settings",
     "category": "settings",
     "severity": "warning",
     "en": "Discord Community feature configuration",
-    "es": "Configuración de funciones de Comunidad de Discord"
+    "es": "Configuración de funciones de Comunidad de Discord",
+    "description": {
+      "en": "Checks whether Discord Community features are enabled, since they affect available safety, onboarding and moderation controls.",
+      "es": "Comprueba si están activadas las funciones de Comunidad de Discord, ya que afectan a los controles disponibles de seguridad, incorporación y moderación."
+    }
   },
   {
     "id": "rules-channel",
     "category": "settings",
     "severity": "warning",
     "en": "Community rules channel configuration",
-    "es": "Configuración del canal de normas de la comunidad"
+    "es": "Configuración del canal de normas de la comunidad",
+    "description": {
+      "en": "Checks whether a community rules channel is configured so members can find the server's expectations and moderation standards.",
+      "es": "Comprueba si hay un canal de normas configurado para que los miembros puedan consultar las expectativas y los criterios de moderación del servidor."
+    }
   },
   {
     "id": "updates-channel",
     "category": "settings",
     "severity": "warning",
     "en": "Public community updates channel configuration",
-    "es": "Configuración del canal público de novedades"
+    "es": "Configuración del canal público de novedades",
+    "description": {
+      "en": "Checks the configured community updates channel, where administrators can publish important announcements to members.",
+      "es": "Comprueba el canal de novedades de la comunidad, donde la administración puede publicar anuncios importantes para los miembros."
+    }
   },
   {
     "id": "system-channel",
     "category": "settings",
     "severity": "warning",
     "en": "System channel configuration",
-    "es": "Configuración del canal del sistema"
+    "es": "Configuración del canal del sistema",
+    "description": {
+      "en": "Reviews the system channel destination for Discord's automated server events, helping avoid welcome or system messages appearing in an unsuitable place.",
+      "es": "Revisa el destino de los mensajes automáticos del sistema de Discord y ayuda a evitar que avisos de bienvenida o eventos aparezcan en un canal inadecuado."
+    }
   },
   {
     "id": "afk-timeout",
     "category": "settings",
     "severity": "warning",
     "en": "AFK timeout configuration",
-    "es": "Configuración del tiempo de inactividad AFK"
+    "es": "Configuración del tiempo de inactividad AFK",
+    "description": {
+      "en": "Checks the AFK timeout that moves inactive members to the designated voice channel, helping keep active voice spaces usable.",
+      "es": "Comprueba el tiempo de inactividad AFK que mueve a los miembros inactivos al canal de voz designado y ayuda a mantener disponibles los espacios de voz activos."
+    }
   },
   {
     "id": "bot-inventory",
     "category": "bots",
     "severity": "ok",
     "en": "Installed bot inventory and role permissions",
-    "es": "Inventario de bots instalados y permisos de sus roles"
+    "es": "Inventario de bots instalados y permisos de sus roles",
+    "description": {
+      "en": "Lists bot accounts and their role permissions so administrators can spot unused bots, unexpected access or excessive privileges.",
+      "es": "Enumera las cuentas de bots y los permisos de sus roles para detectar bots sin uso, accesos inesperados o privilegios excesivos."
+    }
   },
   {
     "id": "bot-admin",
     "category": "bots",
     "severity": "critical",
     "en": "Bots granted the Administrator permission",
-    "es": "Bots con el permiso Administrator"
+    "es": "Bots con el permiso Administrator",
+    "description": {
+      "en": "Identifies bot accounts whose roles grant Administrator, a high-impact permission that can bypass channel restrictions if the bot is compromised.",
+      "es": "Identifica cuentas de bots cuyos roles conceden Administrator, un permiso de gran impacto que puede eludir restricciones de canales si el bot se ve comprometido."
+    }
   },
   {
     "id": "bot-role-above-admin",
     "category": "roles",
     "severity": "critical",
     "en": "Bot roles positioned above the highest human admin role",
-    "es": "Roles de bots por encima del rol administrativo humano más alto"
+    "es": "Roles de bots por encima del rol administrativo humano más alto",
+    "description": {
+      "en": "Finds bot-managed roles above the highest human administrator role, which can let integrations outrank the people responsible for the server.",
+      "es": "Detecta roles gestionados por bots por encima del rol de administrador humano más alto, lo que puede situar a las integraciones por encima de las personas responsables del servidor."
+    }
   },
   {
     "id": "everyone-dangerous",
     "category": "roles",
     "severity": "critical",
     "en": "Dangerous permissions granted to @everyone",
-    "es": "Permisos peligrosos concedidos a @everyone"
+    "es": "Permisos peligrosos concedidos a @everyone",
+    "description": {
+      "en": "Checks sensitive permissions granted to @everyone, because they apply broadly to members without requiring an additional role.",
+      "es": "Comprueba los permisos sensibles concedidos a @everyone, ya que se aplican de forma general a los miembros sin necesidad de asignarles otro rol."
+    }
   },
   {
     "id": "exposed-staff-channels",
     "category": "channels",
     "severity": "warning",
     "en": "Staff channels visible to @everyone",
-    "es": "Canales de staff visibles para @everyone"
+    "es": "Canales de staff visibles para @everyone",
+    "description": {
+      "en": "Flags staff-like channels that appear visible to @everyone, prompting a review of their effective permissions before internal information is exposed.",
+      "es": "Señala canales cuyo nombre sugiere uso interno y que parecen visibles para @everyone, para revisar sus permisos efectivos antes de exponer información del equipo."
+    }
   },
   {
     "id": "bot-bloat",
     "category": "bots",
     "severity": "warning",
     "en": "Excessive bots or overlapping bot purposes",
-    "es": "Exceso de bots o funciones de bots duplicadas"
+    "es": "Exceso de bots o funciones de bots duplicadas",
+    "description": {
+      "en": "Highlights unusually large bot inventories and overlapping bot purposes as maintenance signals that may increase the number of accounts and permissions to manage.",
+      "es": "Destaca inventarios de bots inusualmente grandes y funciones solapadas como señales de mantenimiento que pueden aumentar el número de cuentas y permisos que gestionar."
+    }
   },
   {
     "id": "offline-bots",
     "category": "bots",
     "severity": "warning",
     "en": "Offline bot accounts when presence data is enabled",
-    "es": "Cuentas de bots desconectadas cuando los datos de presencia están activados"
+    "es": "Cuentas de bots desconectadas cuando los datos de presencia están activados",
+    "description": {
+      "en": "When presence data is enabled, identifies bot accounts that appear offline; this can reveal inactive integrations but is not proof of failure.",
+      "es": "Cuando los datos de presencia están activados, identifica cuentas de bots que aparecen desconectadas; puede revelar integraciones inactivas, pero no demuestra que estén averiadas."
+    }
   },
   {
     "id": "verification-level",
     "category": "settings",
     "severity": "warning",
     "en": "Server verification level",
-    "es": "Nivel de verificación del servidor"
+    "es": "Nivel de verificación del servidor",
+    "description": {
+      "en": "Reviews the server verification level, which determines the checks new members must pass and helps balance abuse resistance with ease of joining.",
+      "es": "Revisa el nivel de verificación del servidor, que determina qué comprobaciones deben superar los nuevos miembros y ayuda a equilibrar la resistencia al abuso con la facilidad de acceso."
+    }
   }
 ]
