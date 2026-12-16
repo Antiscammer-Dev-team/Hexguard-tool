@@ -46,6 +46,7 @@ import {
   handleTicketButton,
   handleTicketFaqMenu,
   handleTicketModal,
+  getTicketSetupPermissionErrorMessage,
   setupTicketPanels,
   updateTicketDepartmentStatusCommand,
 } from './tickets-interactions.js';
@@ -1133,14 +1134,16 @@ client.on(Events.InteractionCreate, async (i) => {
         await setupTicketPanels(i);
       } catch (error) {
         console.error('Ticket setup failed:', error);
+        const permissionError = getTicketSetupPermissionErrorMessage(error, i.locale);
         await i.editReply(
           isMissingTicketsSchemaError(error)
             ? i.locale.toLowerCase().startsWith('es')
               ? 'El módulo de tickets aún no está activado. Un administrador debe aplicar supabase/tickets.sql.'
               : 'The tickets module is not enabled yet. An administrator must apply supabase/tickets.sql.'
-            : i.locale.toLowerCase().startsWith('es')
-              ? 'No se pudo configurar el módulo de tickets.'
-              : 'The tickets module could not be configured.',
+            : (permissionError ??
+                (i.locale.toLowerCase().startsWith('es')
+                  ? 'No se pudo configurar el módulo de tickets.'
+                  : 'The tickets module could not be configured.')),
         );
       }
       return;

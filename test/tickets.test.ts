@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handleTicketFaqMenu } from '../src/tickets-interactions.js';
+import { PermissionFlagsBits } from 'discord.js';
+import {
+  getTicketSetupPermissionErrorMessage,
+  handleTicketFaqMenu,
+  setupTicketPanels,
+} from '../src/tickets-interactions.js';
 import {
   buildTicketPanel,
   buildTicketFaqMenu,
@@ -35,6 +40,70 @@ const ticket: TicketCase = {
   decision_reason: null,
   closed_at: null,
 };
+
+describe('ticket setup permissions', () => {
+  it('reports only the missing Manage Permissions permission in the affected channel', async () => {
+    const editReply = vi.fn();
+    const botMember = { id: 'bot-1' };
+    const channel = {
+      id: 'channel-1',
+      name: 'appeals',
+      type: 0,
+      permissionsFor: () => ({
+        has: (permission: bigint) => permission !== PermissionFlagsBits.ManageRoles,
+      }),
+    };
+    const interaction = {
+      guild: {
+        id: 'guild-1',
+        members: { me: botMember },
+      },
+      memberPermissions: { has: () => true },
+      locale: 'en-US',
+      options: {
+        getChannel: (name: string) => (name === 'decisions_channel' ? null : channel),
+      },
+      editReply,
+    } as never;
+
+    await setupTicketPanels(interaction);
+
+    expect(editReply).toHaveBeenCalledTimes(1);
+    expect(editReply).toHaveBeenCalledWith(
+      'The bot is missing permissions in #appeals: Manage Permissions.',
+    );
+    expect(editReply.mock.calls[0][0]).not.toContain('Manage Channels');
+    expect(editReply.mock.calls[0][0]).not.toContain('Send Messages');
+  });
+
+  it.each([
+    [50013, 'Missing Permissions'],
+    [50001, 'Missing Access'],
+  ])('maps Discord error %s to a localized channel-specific explanation', (code) => {
+    const error = Object.assign(new Error('Discord API error'), {
+      code,
+      channelName: 'appeals',
+    });
+    const english = getTicketSetupPermissionErrorMessage(error, 'en-US');
+    const spanish = getTicketSetupPermissionErrorMessage(error, 'es-ES');
+
+    expect(english).toContain('#appeals');
+    expect(english).toContain('Manage Permissions');
+    expect(english).toContain('above the other roles');
+    expect(spanish).toContain('#appeals');
+    expect(spanish).toContain('Gestionar permisos');
+    expect(spanish).toContain('por encima de los demás roles');
+  });
+
+  it('keeps unrelated setup errors on the generic fallback path', () => {
+    expect(
+      getTicketSetupPermissionErrorMessage(
+        Object.assign(new Error('other'), { code: 500 }),
+        'en-US',
+      ),
+    ).toBeNull();
+  });
+});
 
 describe('security ticket panels', () => {
   it('defines all three departments in Spanish and English', () => {
