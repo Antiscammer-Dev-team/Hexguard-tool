@@ -1,30 +1,224 @@
-import { ChannelType, InteractionContextType, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
-const manage=PermissionFlagsBits.ManageGuild;
-const names=(es:string)=>({"es-ES":es});
-const descriptions=(en:string,es:string)=>({"en-US":en,"es-ES":es});
-export const auditCommand=new SlashCommandBuilder()
- .setName("audit").setNameLocalizations(names("auditoria"))
- .setDescription("Audit server security configuration").setDescriptionLocalizations(descriptions("Audit server security configuration","Audita la configuración de seguridad del servidor"))
- .setDefaultMemberPermissions(manage).setContexts(InteractionContextType.Guild)
- .addSubcommand(s=>s.setName("full").setNameLocalizations(names("completa")).setDescription("Run the full server audit").setDescriptionLocalizations(descriptions("Run the full server audit","Ejecuta la auditoría completa del servidor")))
- .addSubcommand(s=>s.setName("roles").setNameLocalizations(names("roles")).setDescription("Audit roles and permissions").setDescriptionLocalizations(descriptions("Audit roles and permissions","Audita roles y permisos")))
- .addSubcommand(s=>s.setName("channels").setNameLocalizations(names("canales")).setDescription("Audit channels and permission overwrites").setDescriptionLocalizations(descriptions("Audit channels and permission overwrites","Audita canales y sobrescrituras de permisos")))
- .addSubcommand(s=>s.setName("bots").setNameLocalizations(names("bots")).setDescription("List bots, integrations and permissions").setDescriptionLocalizations(descriptions("List bots, integrations and permissions","Lista bots, integraciones y permisos")))
- .addSubcommand(s=>s.setName("webhooks").setNameLocalizations(names("webhooks")).setDescription("Audit server webhooks").setDescriptionLocalizations(descriptions("Audit server webhooks","Audita los webhooks del servidor")))
- .addSubcommand(s=>s.setName("settings").setNameLocalizations(names("ajustes")).setDescription("Audit server security settings").setDescriptionLocalizations(descriptions("Audit server security settings","Audita los ajustes de seguridad del servidor")));
-export const checkCommand=new SlashCommandBuilder()
- .setName("check").setNameLocalizations(names("comprobar"))
- .setDescription("Inspect one specific role or channel").setDescriptionLocalizations(descriptions("Inspect one specific role or channel","Inspecciona un rol o canal concreto"))
- .setDefaultMemberPermissions(manage).setContexts(InteractionContextType.Guild)
- .addSubcommand(s=>s.setName("role").setNameLocalizations(names("rol")).setDescription("Review a role's permissions").setDescriptionLocalizations(descriptions("Review a role's permissions","Revisa los permisos de un rol"))
-  .addRoleOption(o=>o.setName("role").setNameLocalizations(names("rol")).setDescription("Role to inspect").setDescriptionLocalizations(descriptions("Role to inspect","Rol que quieres revisar")).setRequired(true)))
- .addSubcommand(s=>s.setName("channel").setNameLocalizations(names("canal")).setDescription("Review a channel's visibility and overwrites").setDescriptionLocalizations(descriptions("Review a channel's visibility and overwrites","Revisa la visibilidad y los permisos de un canal"))
-  .addChannelOption(o=>o.setName("channel").setNameLocalizations(names("canal")).setDescription("Channel to inspect").setDescriptionLocalizations(descriptions("Channel to inspect","Canal que quieres revisar")).addChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement,ChannelType.GuildForum,ChannelType.GuildVoice).setRequired(true)));
-export const scoreCommand=new SlashCommandBuilder().setName("score").setNameLocalizations(names("puntuacion")).setDescription("Show the server security configuration score").setDescriptionLocalizations(descriptions("Show the server security configuration score","Muestra la puntuación de seguridad del servidor")).setDefaultMemberPermissions(manage).setContexts(InteractionContextType.Guild);
-export const reportCommand=new SlashCommandBuilder().setName("report").setNameLocalizations(names("informe")).setDescription("Export the server audit report").setDescriptionLocalizations(descriptions("Export the server audit report","Exporta el informe de auditoría del servidor")).setDefaultMemberPermissions(manage).setContexts(InteractionContextType.Guild)
- .addSubcommand(s=>s.setName("export").setNameLocalizations(names("exportar")).setDescription("Export the complete report as JSON").setDescriptionLocalizations(descriptions("Export the complete report as JSON","Exporta el informe completo en JSON")));
-export const fixCommand=new SlashCommandBuilder().setName("fix").setNameLocalizations(names("arreglar")).setDescription("Preview and confirm reversible security fixes").setDescriptionLocalizations(descriptions("Preview and confirm reversible security fixes","Previsualiza y confirma arreglos de seguridad reversibles")).setDefaultMemberPermissions(manage).setContexts(InteractionContextType.Guild)
- .addChannelOption(o=>o.setName("log_channel").setNameLocalizations(names("canal_registro")).setDescription("Channel for logging confirmed changes").setDescriptionLocalizations(descriptions("Channel for logging confirmed changes","Canal donde registrar los cambios confirmados")).addChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement).setRequired(true));
-export const settingsCommand=new SlashCommandBuilder().setName("settings").setNameLocalizations(names("ajustes")).setDescription("Show relevant server configuration settings").setDescriptionLocalizations(descriptions("Show relevant server configuration settings","Muestra los ajustes relevantes del servidor")).setDefaultMemberPermissions(manage).setContexts(InteractionContextType.Guild);
-export const helpCommand=new SlashCommandBuilder().setName("help").setNameLocalizations(names("ayuda")).setDescription("Show the Hexguard command overview").setDescriptionLocalizations(descriptions("Show the Hexguard command overview","Muestra los comandos de Hexguard")).setDefaultMemberPermissions(manage).setContexts(InteractionContextType.Guild);
-export const commands=[auditCommand,checkCommand,scoreCommand,reportCommand,fixCommand,settingsCommand,helpCommand];
+import {
+  ChannelType,
+  InteractionContextType,
+  PermissionFlagsBits,
+  SlashCommandBuilder,
+} from 'discord.js';
+const manage = PermissionFlagsBits.ManageGuild;
+const names = (es: string) => ({ 'es-ES': es });
+const descriptions = (en: string, es: string) => ({ 'en-US': en, 'es-ES': es });
+export const auditCommand = new SlashCommandBuilder()
+  .setName('audit')
+  .setNameLocalizations(names('auditoria'))
+  .setDescription('Audit server security configuration')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Audit server security configuration',
+      'Audita la configuración de seguridad del servidor',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('full')
+      .setNameLocalizations(names('completa'))
+      .setDescription('Run the full server audit')
+      .setDescriptionLocalizations(
+        descriptions('Run the full server audit', 'Ejecuta la auditoría completa del servidor'),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('roles')
+      .setNameLocalizations(names('roles'))
+      .setDescription('Audit roles and permissions')
+      .setDescriptionLocalizations(
+        descriptions('Audit roles and permissions', 'Audita roles y permisos'),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('channels')
+      .setNameLocalizations(names('canales'))
+      .setDescription('Audit channels and permission overwrites')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Audit channels and permission overwrites',
+          'Audita canales y sobrescrituras de permisos',
+        ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('bots')
+      .setNameLocalizations(names('bots'))
+      .setDescription('List bots, integrations and permissions')
+      .setDescriptionLocalizations(
+        descriptions(
+          'List bots, integrations and permissions',
+          'Lista bots, integraciones y permisos',
+        ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('webhooks')
+      .setNameLocalizations(names('webhooks'))
+      .setDescription('Audit server webhooks')
+      .setDescriptionLocalizations(
+        descriptions('Audit server webhooks', 'Audita los webhooks del servidor'),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('settings')
+      .setNameLocalizations(names('ajustes'))
+      .setDescription('Audit server security settings')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Audit server security settings',
+          'Audita los ajustes de seguridad del servidor',
+        ),
+      ),
+  );
+export const checkCommand = new SlashCommandBuilder()
+  .setName('check')
+  .setNameLocalizations(names('comprobar'))
+  .setDescription('Inspect one specific role or channel')
+  .setDescriptionLocalizations(
+    descriptions('Inspect one specific role or channel', 'Inspecciona un rol o canal concreto'),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('role')
+      .setNameLocalizations(names('rol'))
+      .setDescription("Review a role's permissions")
+      .setDescriptionLocalizations(
+        descriptions("Review a role's permissions", 'Revisa los permisos de un rol'),
+      )
+      .addRoleOption((o) =>
+        o
+          .setName('role')
+          .setNameLocalizations(names('rol'))
+          .setDescription('Role to inspect')
+          .setDescriptionLocalizations(descriptions('Role to inspect', 'Rol que quieres revisar'))
+          .setRequired(true),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('channel')
+      .setNameLocalizations(names('canal'))
+      .setDescription("Review a channel's visibility and overwrites")
+      .setDescriptionLocalizations(
+        descriptions(
+          "Review a channel's visibility and overwrites",
+          'Revisa la visibilidad y los permisos de un canal',
+        ),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('channel')
+          .setNameLocalizations(names('canal'))
+          .setDescription('Channel to inspect')
+          .setDescriptionLocalizations(
+            descriptions('Channel to inspect', 'Canal que quieres revisar'),
+          )
+          .addChannelTypes(
+            ChannelType.GuildText,
+            ChannelType.GuildAnnouncement,
+            ChannelType.GuildForum,
+            ChannelType.GuildVoice,
+          )
+          .setRequired(true),
+      ),
+  );
+export const scoreCommand = new SlashCommandBuilder()
+  .setName('score')
+  .setNameLocalizations(names('puntuacion'))
+  .setDescription('Show the server security configuration score')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Show the server security configuration score',
+      'Muestra la puntuación de seguridad del servidor',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild);
+export const reportCommand = new SlashCommandBuilder()
+  .setName('report')
+  .setNameLocalizations(names('informe'))
+  .setDescription('Export the server audit report')
+  .setDescriptionLocalizations(
+    descriptions('Export the server audit report', 'Exporta el informe de auditoría del servidor'),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('export')
+      .setNameLocalizations(names('exportar'))
+      .setDescription('Export the complete report as JSON')
+      .setDescriptionLocalizations(
+        descriptions('Export the complete report as JSON', 'Exporta el informe completo en JSON'),
+      ),
+  );
+export const fixCommand = new SlashCommandBuilder()
+  .setName('fix')
+  .setNameLocalizations(names('arreglar'))
+  .setDescription('Preview and confirm reversible security fixes')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Preview and confirm reversible security fixes',
+      'Previsualiza y confirma arreglos de seguridad reversibles',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addChannelOption((o) =>
+    o
+      .setName('log_channel')
+      .setNameLocalizations(names('canal_registro'))
+      .setDescription('Channel for logging confirmed changes')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Channel for logging confirmed changes',
+          'Canal donde registrar los cambios confirmados',
+        ),
+      )
+      .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+      .setRequired(true),
+  );
+export const settingsCommand = new SlashCommandBuilder()
+  .setName('settings')
+  .setNameLocalizations(names('ajustes'))
+  .setDescription('Show relevant server configuration settings')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Show relevant server configuration settings',
+      'Muestra los ajustes relevantes del servidor',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild);
+export const helpCommand = new SlashCommandBuilder()
+  .setName('help')
+  .setNameLocalizations(names('ayuda'))
+  .setDescription('Show the Hexguard command overview')
+  .setDescriptionLocalizations(
+    descriptions('Show the Hexguard command overview', 'Muestra los comandos de Hexguard'),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild);
+export const commands = [
+  auditCommand,
+  checkCommand,
+  scoreCommand,
+  reportCommand,
+  fixCommand,
+  settingsCommand,
+  helpCommand,
+];

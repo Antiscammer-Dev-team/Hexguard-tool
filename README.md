@@ -6,14 +6,14 @@ Requiere Node.js 20+, bot de Discord y Server Members Intent activado. Presence 
 Copia .env.example a .env y define DISCORD_TOKEN, CLIENT_ID y GUILD_ID. La URL pública canónica del servicio se define como `PUBLIC_BASE_URL=https://hexguard-4uhp.onrender.com`. Nunca subas el token.
 
 ```sh
-npm install
+npm ci
 npm run typecheck && npm test && npm run build
 npm run deploy:dev # registro inmediato en GUILD_ID
 npm run deploy:global # registro global, propagación gradual
 npm run dev
 ```
 
-/audit requiere Gestionar servidor. Reglas v0.1.0: bots con Administrator; roles gestionados de bots por encima del admin humano superior; @everyone peligroso; canales staff expuestos (heurística de nombre); exceso/solapamiento de bots; bots offline (Presence Intent); nivel de verificación. Discord no permite consultar comandos de otras aplicaciones; openStaffCommands se aplaza a v0.2. La auditoría no modifica ni almacena datos.
+/audit requiere Gestionar servidor. Reglas v0.2.0: bots con Administrator; roles gestionados de bots por encima del admin humano superior; @everyone peligroso; canales staff expuestos (heurística de nombre); exceso/solapamiento de bots; bots offline (Presence Intent); nivel de verificación. Discord no permite consultar comandos de otras aplicaciones; openStaffCommands se aplaza a v0.2. La auditoría no modifica ni almacena datos.
 
 ## Desplegar en Render (gratis)
 

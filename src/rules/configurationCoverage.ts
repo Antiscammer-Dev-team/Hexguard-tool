@@ -1,50 +1,347 @@
-import {INVITE_LINKS} from "../invites.js";
-import type{Rule,Finding,AuditCategory}from"../types.js";
-import checkCatalog from "../data/check-catalog.json" with { type: "json" };
-const ok=(rule:string,title:string,category:AuditCategory):Finding=>({rule,severity:"ok",title,detail:"No se detecta una configuración problemática.",category});
-const permissionChecks=checkCatalog.filter(check=>check.id.startsWith("role-permission-"));
-const permissions=permissionChecks.map(check=>check.id.slice("role-permission-".length));
-const labels:Record<string,string>=Object.fromEntries(permissionChecks.map(check=>[check.id.slice("role-permission-".length),check.en.replace(/ permission on a role$/,"")]));
-export const configurationCoverage:Rule={id:"configuration-coverage",name:"Cobertura de configuración",run(g){const out:Finding[]=[];
- const humanCount=g.members.filter(m=>!m.bot).length;
-  for(const role of g.roles){
-  const active=permissions.filter(permission=>role.permissions.includes(permission));
-  if(!active.length)continue;
-  const broad=role.id===g.id||(humanCount>0&&role.memberCount/humanCount>=0.25);
-  const isEmpty=role.memberCount===0;
-  const severe=active.includes("Administrator")||active.includes("ManageGuild");
-  const severity=isEmpty||!broad?"info":(severe?"critical":"warning");
-  const names=active.map(permission=>labels[permission]??permission);
-  const weight=isEmpty?0:Math.min(4,Math.max(1,Math.ceil(Math.log2(role.memberCount+1))));
-  out.push({rule:"role-permissions",severity,category:"roles",weight,title:"El rol "+role.name+" tiene permisos sensibles",detail:"Permisos: "+names.join(", ")+". Miembros asignados: "+role.memberCount+". "+(broad?"Este rol tiene un alcance amplio o está gestionado automáticamente.":"El alcance actual es reducido; se muestra como información, no como riesgo crítico."),fixHint:"Comprueba que cada permiso sea necesario para el alcance real del rol.",roleId:role.id});
- }
- const push=(f:Finding)=>out.push(f);
- push(g.webhookCount===undefined?{rule:"webhooks",severity:"info",category:"webhooks",title:"No comprobado: webhooks",detail:"Necesita Gestionar webhooks. [Invita a Revisión completa]("+INVITE_LINKS.fullReview+") para enumerarlos."}:g.webhookCount?{rule:"webhooks",severity:g.webhookCount>=10?"critical":"warning",category:"webhooks",title:`${g.webhookCount} webhook(s) configurados`,detail:"Revisa sus destinos, creadores y usos. Un webhook desconocido puede publicar contenido en nombre de una integración.",fixHint:"Elimina webhooks desconocidos o que ya no se utilicen."}:ok("webhooks","No hay webhooks configurados","webhooks"));
- push(g.mfaLevel===undefined?{rule:"moderator-2fa",severity:"warning",category:"settings",title:"No se pudo comprobar el requisito de 2FA",detail:"Nivel de autenticación no disponible."}:g.mfaLevel===0?{rule:"moderator-2fa",severity:"warning",category:"settings",title:"2FA no es obligatorio para moderación",detail:"El servidor no exige autenticación en dos factores para acciones administrativas.",fixHint:"Activa el requisito de 2FA para moderación en Seguridad."}:ok("moderator-2fa","2FA exigido para moderación","settings"));
- push(g.explicitContentFilter===undefined?{rule:"explicit-filter",severity:"warning",category:"settings",title:"Filtro explícito no disponible",detail:"No se pudo leer el ajuste."}:g.explicitContentFilter<2?{rule:"explicit-filter",severity:"warning",category:"settings",title:"Filtro de contenido explícito por debajo del máximo",detail:"Valora el nivel adecuado para la comunidad.",fixHint:"Revisa Ajustes del servidor > Seguridad > Filtro de contenido explícito."}:ok("explicit-filter","Filtro de contenido explícito en nivel máximo","settings"));
- push(g.defaultMessageNotifications===0?{rule:"default-notifications",severity:"info",category:"settings",title:"Recomendación: limitar notificaciones predeterminadas",detail:"La configuración de notificaciones es una preferencia de experiencia, no un riesgo de seguridad."}:ok("default-notifications","Notificaciones predeterminadas limitadas","settings"));
- push(g.automodRules===undefined?{rule:"automod",severity:"info",category:"settings",title:"No comprobado: AutoMod",detail:"Necesita Gestionar servidor. [Invita a Revisión completa]("+INVITE_LINKS.fullReview+") para consultar AutoMod."}:g.automodRules===0?{rule:"automod",severity:"warning",category:"settings",title:"AutoMod no tiene reglas configuradas",detail:"No se detectan reglas automáticas contra spam o menciones masivas.",fixHint:"Configura reglas de AutoMod adaptadas a la comunidad."}:ok("automod",`AutoMod tiene ${g.automodRules} regla(s)`,"settings"));
- push(g.vanityURLCode?ok("vanity-invite","Invitación personalizada configurada","settings"):{rule:"vanity-invite",severity:"info",category:"settings",title:"Recomendación: invitación personalizada",detail:"No disponer de una vanity URL no constituye un riesgo de seguridad."});
- push(g.inviteCount===undefined?{rule:"invite-hygiene",severity:"info",category:"settings",title:"No comprobado: invitaciones",detail:"Necesita Gestionar servidor o Ver registro de auditoría. [Invita a Revisión completa]("+INVITE_LINKS.fullReview+") para consultar las invitaciones."}:g.permanentInviteCount?{rule:"invite-hygiene",severity:"warning",category:"settings",title:`${g.permanentInviteCount} invitación(es) sin caducidad o límite`,detail:"Las invitaciones permanentes pueden seguir circulando.",fixHint:"Revoca invitaciones antiguas y limita duración y usos."}:ok("invite-hygiene","No se detectan invitaciones permanentes","settings"));
- const topHuman=Math.max(0,...g.roles.filter(r=>!r.managed&&r.id!==g.id).map(r=>r.position));const above=g.roles.filter(r=>r.managed&&r.botId&&r.position>topHuman);
- push(above.length?{rule:"role-hierarchy-gaps",severity:"critical",category:"roles",title:`${above.length} rol(es) de integración por encima del staff`,detail:above.map(r=>r.name).join(", "),fixHint:"Revisa la jerarquía y coloca los roles de bots debajo del staff cuando sea posible."}:ok("role-hierarchy-gaps","No se detectan roles de bots por encima del staff","roles"));
- push(g.integrationNames===undefined?{rule:"integrations",severity:"info",category:"bots",title:"No comprobado: integraciones",detail:"Necesita Ver registro de auditoría o Gestionar servidor. [Invita a Revisión completa]("+INVITE_LINKS.fullReview+") para consultar integraciones."}:g.integrationNames.length?{rule:"integrations",severity:"info",category:"bots",title:`Recomendación: revisar ${g.integrationNames.length} integración(es)`,detail:g.integrationNames.slice(0,15).join(", ")+". La presencia de integraciones no es un riesgo por sí sola."}:ok("integrations","No se detectan integraciones externas","bots"));
- const staff=/\b(staff|admin|mod|mods|moderation|mod-logs|audit-log)\b/i;
- const excluded=/\b(changelog|blog|catalog|dialog)\b/i;
- const everyone=g.roles.find(r=>r.id===g.id);
- const exposed=g.channels.filter(channel=>staff.test(channel.name+" "+(channel.parentName??""))&&!excluded.test(channel.name+" "+(channel.parentName??""))).filter(channel=>{
-  const overwrite=channel.overwrites.find(o=>o.targetId===g.id);
-  if(overwrite?.deny.includes("ViewChannel")||overwrite?.deny.includes("SendMessages"))return false;
-  const visible=overwrite?.allow.includes("ViewChannel")??(everyone?.permissions.includes("ViewChannel")??true);
-  const writable=overwrite?.deny.includes("SendMessages")?false:(overwrite?.allow.includes("SendMessages")??(everyone?.permissions.includes("SendMessages")??false));
-  return visible&&writable;
- });
- if(exposed.length){for(const channel of exposed)push({rule:"staff-overwrites",severity:"critical",category:"channels",channelId:channel.id,title:"Canal interno expuesto: #"+channel.name,detail:"@everyone puede ver y enviar mensajes en este canal.",fixHint:"Revisa los overwrites y concede ViewChannel y SendMessages solo a roles autorizados."});}else push(ok("staff-overwrites","No se detectan canales de staff expuestos por overwrites","channels"));
- push(g.communityEnabled?ok("community-settings","Funciones de Comunidad activadas","settings"):{rule:"community-settings",severity:"info",category:"settings",title:"Recomendación: valorar funciones de Comunidad",detail:"La Comunidad es opcional y no activarla no constituye un riesgo de seguridad."});
- push(g.rulesChannelId?ok("rules-channel","Canal de reglas configurado","settings"):{rule:"rules-channel",severity:"info",category:"settings",title:"Recomendación: configurar canal de reglas",detail:"Un canal de reglas ayuda a orientar a los miembros; su ausencia no es un riesgo técnico."});
- push(g.publicUpdatesChannelId?ok("updates-channel","Canal de actualizaciones configurado","settings"):{rule:"updates-channel",severity:"info",category:"settings",title:"Recomendación: configurar canal de novedades",detail:"El canal de novedades es opcional; su ausencia no es un riesgo de seguridad."});
- push(g.systemChannelId?ok("system-channel","Canal del sistema configurado","settings"):{rule:"system-channel",severity:"info",category:"settings",title:"Recomendación: configurar canal del sistema",detail:"El canal del sistema es opcional; su ausencia no es un riesgo de seguridad."});
- push(g.afkTimeout!==undefined&&g.afkTimeout>=900?ok("afk-timeout","Tiempo AFK razonable","settings"):{rule:"afk-timeout",severity:"info",category:"settings",title:"Recomendación: revisar tiempo AFK",detail:"El tiempo AFK es una preferencia operativa, no un riesgo de seguridad."});
- const bots=g.members.filter(m=>m.bot&&m.id!==g.auditBotId);const inventory=bots.map(b=>{const roles=b.roleIds.map(id=>g.roles.find(r=>r.id===id)).filter(Boolean);const perms=[...new Set(roles.flatMap(r=>r!.permissions))];return `${b.name}: ${perms.join(", ")||"sin permisos de rol"}`});push({rule:"bot-inventory",severity:"ok",category:"bots",title:`${bots.length} bots instalados e inventariados`,detail:inventory.slice(0,20).join("\n")||"No hay bots adicionales."});
- return out;
-}};
+import { INVITE_LINKS } from '../invites.js';
+import type { Rule, Finding, AuditCategory } from '../types.js';
+import checkCatalog from '../data/check-catalog.json' with { type: 'json' };
+const ok = (rule: string, title: string, category: AuditCategory): Finding => ({
+  rule,
+  severity: 'ok',
+  title,
+  detail: 'No se detecta una configuración problemática.',
+  category,
+});
+const permissionChecks = checkCatalog.filter((check) => check.id.startsWith('role-permission-'));
+const permissions = permissionChecks.map((check) => check.id.slice('role-permission-'.length));
+const labels: Record<string, string> = Object.fromEntries(
+  permissionChecks.map((check) => [
+    check.id.slice('role-permission-'.length),
+    check.en.replace(/ permission on a role$/, ''),
+  ]),
+);
+export const configurationCoverage: Rule = {
+  id: 'configuration-coverage',
+  name: 'Cobertura de configuración',
+  run(g) {
+    const out: Finding[] = [];
+    const humanCount = g.members.filter((m) => !m.bot).length;
+    for (const role of g.roles) {
+      const active = permissions.filter((permission) => role.permissions.includes(permission));
+      if (!active.length) continue;
+      const broad = role.id === g.id || (humanCount > 0 && role.memberCount / humanCount >= 0.25);
+      const isEmpty = role.memberCount === 0;
+      const severe = active.includes('Administrator') || active.includes('ManageGuild');
+      const severity = isEmpty || !broad ? 'info' : severe ? 'critical' : 'warning';
+      const names = active.map((permission) => labels[permission] ?? permission);
+      const weight = isEmpty
+        ? 0
+        : Math.min(4, Math.max(1, Math.ceil(Math.log2(role.memberCount + 1))));
+      out.push({
+        rule: 'role-permissions',
+        severity,
+        category: 'roles',
+        weight,
+        title: 'El rol ' + role.name + ' tiene permisos sensibles',
+        detail:
+          'Permisos: ' +
+          names.join(', ') +
+          '. Miembros asignados: ' +
+          role.memberCount +
+          '. ' +
+          (broad
+            ? 'Este rol tiene un alcance amplio o está gestionado automáticamente.'
+            : 'El alcance actual es reducido; se muestra como información, no como riesgo crítico.'),
+        fixHint: 'Comprueba que cada permiso sea necesario para el alcance real del rol.',
+        roleId: role.id,
+      });
+    }
+    const push = (f: Finding) => out.push(f);
+    push(
+      g.webhookCount === undefined
+        ? {
+            rule: 'webhooks',
+            severity: 'info',
+            category: 'webhooks',
+            title: 'No comprobado: webhooks',
+            detail:
+              'Necesita Gestionar webhooks. [Invita a Revisión completa](' +
+              INVITE_LINKS.fullReview +
+              ') para enumerarlos.',
+          }
+        : g.webhookCount
+          ? {
+              rule: 'webhooks',
+              severity: g.webhookCount >= 10 ? 'critical' : 'warning',
+              category: 'webhooks',
+              title: `${g.webhookCount} webhook(s) configurados`,
+              detail:
+                'Revisa sus destinos, creadores y usos. Un webhook desconocido puede publicar contenido en nombre de una integración.',
+              fixHint: 'Elimina webhooks desconocidos o que ya no se utilicen.',
+            }
+          : ok('webhooks', 'No hay webhooks configurados', 'webhooks'),
+    );
+    push(
+      g.mfaLevel === undefined
+        ? {
+            rule: 'moderator-2fa',
+            severity: 'warning',
+            category: 'settings',
+            title: 'No se pudo comprobar el requisito de 2FA',
+            detail: 'Nivel de autenticación no disponible.',
+          }
+        : g.mfaLevel === 0
+          ? {
+              rule: 'moderator-2fa',
+              severity: 'warning',
+              category: 'settings',
+              title: '2FA no es obligatorio para moderación',
+              detail:
+                'El servidor no exige autenticación en dos factores para acciones administrativas.',
+              fixHint: 'Activa el requisito de 2FA para moderación en Seguridad.',
+            }
+          : ok('moderator-2fa', '2FA exigido para moderación', 'settings'),
+    );
+    push(
+      g.explicitContentFilter === undefined
+        ? {
+            rule: 'explicit-filter',
+            severity: 'warning',
+            category: 'settings',
+            title: 'Filtro explícito no disponible',
+            detail: 'No se pudo leer el ajuste.',
+          }
+        : g.explicitContentFilter < 2
+          ? {
+              rule: 'explicit-filter',
+              severity: 'warning',
+              category: 'settings',
+              title: 'Filtro de contenido explícito por debajo del máximo',
+              detail: 'Valora el nivel adecuado para la comunidad.',
+              fixHint: 'Revisa Ajustes del servidor > Seguridad > Filtro de contenido explícito.',
+            }
+          : ok('explicit-filter', 'Filtro de contenido explícito en nivel máximo', 'settings'),
+    );
+    push(
+      g.defaultMessageNotifications === 0
+        ? {
+            rule: 'default-notifications',
+            severity: 'info',
+            category: 'settings',
+            title: 'Recomendación: limitar notificaciones predeterminadas',
+            detail:
+              'La configuración de notificaciones es una preferencia de experiencia, no un riesgo de seguridad.',
+          }
+        : ok('default-notifications', 'Notificaciones predeterminadas limitadas', 'settings'),
+    );
+    push(
+      g.automodRules === undefined
+        ? {
+            rule: 'automod',
+            severity: 'info',
+            category: 'settings',
+            title: 'No comprobado: AutoMod',
+            detail:
+              'Necesita Gestionar servidor. [Invita a Revisión completa](' +
+              INVITE_LINKS.fullReview +
+              ') para consultar AutoMod.',
+          }
+        : g.automodRules === 0
+          ? {
+              rule: 'automod',
+              severity: 'warning',
+              category: 'settings',
+              title: 'AutoMod no tiene reglas configuradas',
+              detail: 'No se detectan reglas automáticas contra spam o menciones masivas.',
+              fixHint: 'Configura reglas de AutoMod adaptadas a la comunidad.',
+            }
+          : ok('automod', `AutoMod tiene ${g.automodRules} regla(s)`, 'settings'),
+    );
+    push(
+      g.vanityURLCode
+        ? ok('vanity-invite', 'Invitación personalizada configurada', 'settings')
+        : {
+            rule: 'vanity-invite',
+            severity: 'info',
+            category: 'settings',
+            title: 'Recomendación: invitación personalizada',
+            detail: 'No disponer de una vanity URL no constituye un riesgo de seguridad.',
+          },
+    );
+    push(
+      g.inviteCount === undefined
+        ? {
+            rule: 'invite-hygiene',
+            severity: 'info',
+            category: 'settings',
+            title: 'No comprobado: invitaciones',
+            detail:
+              'Necesita Gestionar servidor o Ver registro de auditoría. [Invita a Revisión completa](' +
+              INVITE_LINKS.fullReview +
+              ') para consultar las invitaciones.',
+          }
+        : g.permanentInviteCount
+          ? {
+              rule: 'invite-hygiene',
+              severity: 'warning',
+              category: 'settings',
+              title: `${g.permanentInviteCount} invitación(es) sin caducidad o límite`,
+              detail: 'Las invitaciones permanentes pueden seguir circulando.',
+              fixHint: 'Revoca invitaciones antiguas y limita duración y usos.',
+            }
+          : ok('invite-hygiene', 'No se detectan invitaciones permanentes', 'settings'),
+    );
+    const topHuman = Math.max(
+      0,
+      ...g.roles.filter((r) => !r.managed && r.id !== g.id).map((r) => r.position),
+    );
+    const above = g.roles.filter((r) => r.managed && r.botId && r.position > topHuman);
+    push(
+      above.length
+        ? {
+            rule: 'role-hierarchy-gaps',
+            severity: 'critical',
+            category: 'roles',
+            title: `${above.length} rol(es) de integración por encima del staff`,
+            detail: above.map((r) => r.name).join(', '),
+            fixHint:
+              'Revisa la jerarquía y coloca los roles de bots debajo del staff cuando sea posible.',
+          }
+        : ok('role-hierarchy-gaps', 'No se detectan roles de bots por encima del staff', 'roles'),
+    );
+    push(
+      g.integrationNames === undefined
+        ? {
+            rule: 'integrations',
+            severity: 'info',
+            category: 'bots',
+            title: 'No comprobado: integraciones',
+            detail:
+              'Necesita Ver registro de auditoría o Gestionar servidor. [Invita a Revisión completa](' +
+              INVITE_LINKS.fullReview +
+              ') para consultar integraciones.',
+          }
+        : g.integrationNames.length
+          ? {
+              rule: 'integrations',
+              severity: 'info',
+              category: 'bots',
+              title: `Recomendación: revisar ${g.integrationNames.length} integración(es)`,
+              detail:
+                g.integrationNames.slice(0, 15).join(', ') +
+                '. La presencia de integraciones no es un riesgo por sí sola.',
+            }
+          : ok('integrations', 'No se detectan integraciones externas', 'bots'),
+    );
+    const staff = /\b(staff|admin|mod|mods|moderation|mod-logs|audit-log)\b/i;
+    const excluded = /\b(changelog|blog|catalog|dialog)\b/i;
+    const everyone = g.roles.find((r) => r.id === g.id);
+    const exposed = g.channels
+      .filter(
+        (channel) =>
+          staff.test(channel.name + ' ' + (channel.parentName ?? '')) &&
+          !excluded.test(channel.name + ' ' + (channel.parentName ?? '')),
+      )
+      .filter((channel) => {
+        const overwrite = channel.overwrites.find((o) => o.targetId === g.id);
+        if (overwrite?.deny.includes('ViewChannel') || overwrite?.deny.includes('SendMessages'))
+          return false;
+        const visible =
+          overwrite?.allow.includes('ViewChannel') ??
+          everyone?.permissions.includes('ViewChannel') ??
+          true;
+        const writable = overwrite?.deny.includes('SendMessages')
+          ? false
+          : (overwrite?.allow.includes('SendMessages') ??
+            everyone?.permissions.includes('SendMessages') ??
+            false);
+        return visible && writable;
+      });
+    if (exposed.length) {
+      for (const channel of exposed)
+        push({
+          rule: 'staff-overwrites',
+          severity: 'critical',
+          category: 'channels',
+          channelId: channel.id,
+          title: 'Canal interno expuesto: #' + channel.name,
+          detail: '@everyone puede ver y enviar mensajes en este canal.',
+          fixHint:
+            'Revisa los overwrites y concede ViewChannel y SendMessages solo a roles autorizados.',
+        });
+    } else
+      push(
+        ok(
+          'staff-overwrites',
+          'No se detectan canales de staff expuestos por overwrites',
+          'channels',
+        ),
+      );
+    push(
+      g.communityEnabled
+        ? ok('community-settings', 'Funciones de Comunidad activadas', 'settings')
+        : {
+            rule: 'community-settings',
+            severity: 'info',
+            category: 'settings',
+            title: 'Recomendación: valorar funciones de Comunidad',
+            detail: 'La Comunidad es opcional y no activarla no constituye un riesgo de seguridad.',
+          },
+    );
+    push(
+      g.rulesChannelId
+        ? ok('rules-channel', 'Canal de reglas configurado', 'settings')
+        : {
+            rule: 'rules-channel',
+            severity: 'info',
+            category: 'settings',
+            title: 'Recomendación: configurar canal de reglas',
+            detail:
+              'Un canal de reglas ayuda a orientar a los miembros; su ausencia no es un riesgo técnico.',
+          },
+    );
+    push(
+      g.publicUpdatesChannelId
+        ? ok('updates-channel', 'Canal de actualizaciones configurado', 'settings')
+        : {
+            rule: 'updates-channel',
+            severity: 'info',
+            category: 'settings',
+            title: 'Recomendación: configurar canal de novedades',
+            detail: 'El canal de novedades es opcional; su ausencia no es un riesgo de seguridad.',
+          },
+    );
+    push(
+      g.systemChannelId
+        ? ok('system-channel', 'Canal del sistema configurado', 'settings')
+        : {
+            rule: 'system-channel',
+            severity: 'info',
+            category: 'settings',
+            title: 'Recomendación: configurar canal del sistema',
+            detail: 'El canal del sistema es opcional; su ausencia no es un riesgo de seguridad.',
+          },
+    );
+    push(
+      g.afkTimeout !== undefined && g.afkTimeout >= 900
+        ? ok('afk-timeout', 'Tiempo AFK razonable', 'settings')
+        : {
+            rule: 'afk-timeout',
+            severity: 'info',
+            category: 'settings',
+            title: 'Recomendación: revisar tiempo AFK',
+            detail: 'El tiempo AFK es una preferencia operativa, no un riesgo de seguridad.',
+          },
+    );
+    const bots = g.members.filter((m) => m.bot && m.id !== g.auditBotId);
+    const inventory = bots.map((b) => {
+      const roles = b.roleIds.map((id) => g.roles.find((r) => r.id === id)).filter(Boolean);
+      const perms = [...new Set(roles.flatMap((r) => r!.permissions))];
+      return `${b.name}: ${perms.join(', ') || 'sin permisos de rol'}`;
+    });
+    push({
+      rule: 'bot-inventory',
+      severity: 'ok',
+      category: 'bots',
+      title: `${bots.length} bots instalados e inventariados`,
+      detail: inventory.slice(0, 20).join('\n') || 'No hay bots adicionales.',
+    });
+    return out;
+  },
+};

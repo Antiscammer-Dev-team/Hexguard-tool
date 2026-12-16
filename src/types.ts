@@ -1,10 +1,79 @@
-export type Severity="critical"|"warning"|"info"|"ok";
-export type AuditCategory="roles"|"channels"|"bots"|"webhooks"|"settings";
-export interface Finding{rule:string;severity:Severity;title:string;detail:string;fixHint?:string;category?:AuditCategory;weight?:number;roleId?:string;channelId?:string}
-export interface RoleSnap{id:string;name:string;position:number;permissions:string[];managed:boolean;botId?:string;memberCount:number}
-export interface MemberSnap{id:string;name:string;bot:boolean;roleIds:string[];status?:"online"|"idle"|"dnd"|"offline"}
-export interface OverwriteSnap{targetId:string;type:"role"|"member";allow:string[];deny:string[]}
-export interface ChannelSnap{id:string;name:string;parentName?:string;overwrites:OverwriteSnap[]}
-export interface CommandSnap{name:string;applicationId:string;applicationName?:string;defaultMemberPermissions:string|null}
-export interface GuildSnapshot{id:string;name:string;ownerId:string;auditBotId?:string;verificationLevel:0|1|2|3|4;roles:RoleSnap[];members:MemberSnap[];channels:ChannelSnap[];commands:CommandSnap[];presencesAvailable:boolean;mfaLevel?:number;explicitContentFilter?:number;defaultMessageNotifications?:number;features?:string[];automodRules?:number;webhookCount?:number;integrationNames?:string[];inviteCount?:number;permanentInviteCount?:number;vanityURLCode?:string|null;rulesChannelId?:string|null;publicUpdatesChannelId?:string|null;communityEnabled?:boolean;afkTimeout?:number;systemChannelId?:string|null}
-export interface Rule{id:string;name:string;run(g:GuildSnapshot):Finding[]}
+export type Severity = 'critical' | 'warning' | 'info' | 'ok';
+export type AuditCategory = 'roles' | 'channels' | 'bots' | 'webhooks' | 'settings';
+export interface Finding {
+  rule: string;
+  severity: Severity;
+  title: string;
+  detail: string;
+  fixHint?: string;
+  category?: AuditCategory;
+  weight?: number;
+  roleId?: string;
+  channelId?: string;
+}
+export interface RoleSnap {
+  id: string;
+  name: string;
+  position: number;
+  permissions: string[];
+  managed: boolean;
+  botId?: string;
+  memberCount: number;
+}
+export interface MemberSnap {
+  id: string;
+  name: string;
+  bot: boolean;
+  roleIds: string[];
+  status?: 'online' | 'idle' | 'dnd' | 'offline';
+}
+export interface OverwriteSnap {
+  targetId: string;
+  type: 'role' | 'member';
+  allow: string[];
+  deny: string[];
+}
+export interface ChannelSnap {
+  id: string;
+  name: string;
+  parentName?: string;
+  overwrites: OverwriteSnap[];
+}
+export interface CommandSnap {
+  name: string;
+  applicationId: string;
+  applicationName?: string;
+  defaultMemberPermissions: string | null;
+}
+export interface GuildSnapshot {
+  id: string;
+  name: string;
+  ownerId: string;
+  auditBotId?: string;
+  verificationLevel: 0 | 1 | 2 | 3 | 4;
+  roles: RoleSnap[];
+  members: MemberSnap[];
+  channels: ChannelSnap[];
+  commands: CommandSnap[];
+  presencesAvailable: boolean;
+  mfaLevel?: number;
+  explicitContentFilter?: number;
+  defaultMessageNotifications?: number;
+  features?: string[];
+  automodRules?: number;
+  webhookCount?: number;
+  integrationNames?: string[];
+  inviteCount?: number;
+  permanentInviteCount?: number;
+  vanityURLCode?: string | null;
+  rulesChannelId?: string | null;
+  publicUpdatesChannelId?: string | null;
+  communityEnabled?: boolean;
+  afkTimeout?: number;
+  systemChannelId?: string | null;
+}
+export interface Rule {
+  id: string;
+  name: string;
+  run(g: GuildSnapshot): Finding[];
+}

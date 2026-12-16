@@ -1,0 +1,2 @@
+# Legacy deploy entrypoint retained in its existing formatting until next refactor.
+src/deploy-dev.ts

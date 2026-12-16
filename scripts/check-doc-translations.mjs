@@ -1,15 +1,37 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 
-const docsDir = path.resolve("docs");
-const requiredPages = ["index.html","features.html","guide.html","commands.html","dashboard.html","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
+const docsDir = path.resolve('docs');
+const requiredPages = [
+  'index.html',
+  'features.html',
+  'guide.html',
+  'commands.html',
+  'dashboard.html',
+  'roadmap.html',
+  'community.html',
+  'privacy.html',
+  'terms.html',
+  'legal.html',
+];
 const failures = [];
-const read = (file) => readFile(path.join(docsDir, file), "utf8");
-const css = await read("style.css");
-const siteJs = await read("site.js");
+const read = (file) => readFile(path.join(docsDir, file), 'utf8');
+const css = await read('style.css');
+const siteJs = await read('site.js');
 const navPattern = /<nav id="primary-nav"[\s\S]*?<\/nav>/;
 const footerPattern = /<footer class="site-footer wrap">[\s\S]*?<\/footer>/;
-const expectedOrder = ["index.html","features.html","guide.html","commands.html","#dashboard","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
+const expectedOrder = [
+  'index.html',
+  'features.html',
+  'guide.html',
+  'commands.html',
+  '#dashboard',
+  'roadmap.html',
+  'community.html',
+  'privacy.html',
+  'terms.html',
+  'legal.html',
+];
 
 let expectedNav;
 let expectedFooter;
@@ -18,84 +40,147 @@ for (const page of requiredPages) {
   const nav = source.match(navPattern)?.[0];
   const footer = source.match(footerPattern)?.[0];
   if (!nav || !footer) {
-    failures.push(page + ": shared navigation or footer is missing");
+    failures.push(page + ': shared navigation or footer is missing');
     continue;
   }
   if (expectedNav === undefined) {
     expectedNav = nav;
     expectedFooter = footer;
   } else {
-    if (nav !== expectedNav) failures.push(page + ": navigation markup differs from the shared version");
-    if (footer !== expectedFooter) failures.push(page + ": footer markup differs from the shared version");
+    if (nav !== expectedNav)
+      failures.push(page + ': navigation markup differs from the shared version');
+    if (footer !== expectedFooter)
+      failures.push(page + ': footer markup differs from the shared version');
   }
-  const navLinks = [...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1]).filter((href) => href.endsWith(".html") || href === "#dashboard");
-  if (JSON.stringify(navLinks) !== JSON.stringify(expectedOrder)) failures.push(page + ": navigation order is incorrect");
-  if (!source.includes('<meta name="viewport"')) failures.push(page + ": responsive viewport metadata is missing");
-  if (!source.includes('data-title-en=') || !source.includes('data-title-es=')) failures.push(page + ": bilingual document title is missing");
+  const navLinks = [...nav.matchAll(/href="([^"]+)"/g)]
+    .map((match) => match[1])
+    .filter((href) => href.endsWith('.html') || href === '#dashboard');
+  if (JSON.stringify(navLinks) !== JSON.stringify(expectedOrder))
+    failures.push(page + ': navigation order is incorrect');
+  if (!source.includes('<meta name="viewport"'))
+    failures.push(page + ': responsive viewport metadata is missing');
+  if (!source.includes('data-title-en=') || !source.includes('data-title-es='))
+    failures.push(page + ': bilingual document title is missing');
   const translationAttribute = /\bdata-(?:en|es)\s*=\s*"([^"]*)"/g;
   for (const match of source.matchAll(translationAttribute)) {
-    if (/[<>]/.test(match[1])) failures.push(page + ": HTML markup found inside a translation attribute");
+    if (/[<>]/.test(match[1]))
+      failures.push(page + ': HTML markup found inside a translation attribute');
   }
 }
 
-const features = await read("features.html");
-const catalog = JSON.parse(await readFile(path.resolve("src/data/check-catalog.json"), "utf8"));
-const cards = [...features.matchAll(/<article class="feature-card" data-check-id="([^"]+)"[\s\S]*?<\/article>/g)];
+const features = await read('features.html');
+const catalog = JSON.parse(await readFile(path.resolve('src/data/check-catalog.json'), 'utf8'));
+const cards = [
+  ...features.matchAll(/<article class="feature-card" data-check-id="([^"]+)"[\s\S]*?<\/article>/g),
+];
 const cardIds = cards.map((match) => match[1]);
 const catalogIds = catalog.map((check) => check.id);
-if (cards.length !== catalog.length) failures.push(`Features must contain one card per catalog check (expected ${catalog.length}, found ${cards.length})`);
-if (new Set(cardIds).size !== cardIds.length) failures.push("Features contains duplicate check card IDs");
+if (cards.length !== catalog.length)
+  failures.push(
+    `Features must contain one card per catalog check (expected ${catalog.length}, found ${cards.length})`,
+  );
+if (new Set(cardIds).size !== cardIds.length)
+  failures.push('Features contains duplicate check card IDs');
 for (const check of catalog) {
   const card = cards.find((match) => match[1] === check.id)?.[0];
   if (!card) failures.push(`Features is missing catalog check: ${check.id}`);
-  else if (!card.includes(`data-en="${check.en}"`) || !card.includes(`data-es="${check.es}"`)) failures.push(`Feature card is missing bilingual catalog text: ${check.id}`);
+  else if (!card.includes(`data-en="${check.en}"`) || !card.includes(`data-es="${check.es}"`))
+    failures.push(`Feature card is missing bilingual catalog text: ${check.id}`);
 }
-for (const id of cardIds) if (!catalogIds.includes(id)) failures.push(`Feature card is not in the catalog: ${id}`);
+for (const id of cardIds)
+  if (!catalogIds.includes(id)) failures.push(`Feature card is not in the catalog: ${id}`);
 
-const commandDocs = JSON.parse(await read("commands.json"));
-const registeredCommands = (await import("../dist/commands.js")).commands.map((builder) => builder.toJSON());
-if (commandDocs.length !== registeredCommands.length) failures.push("Command reference does not match the slash command registry count");
+const commandDocs = JSON.parse(await read('commands.json'));
+const registeredCommands = (await import('../dist/commands.js')).commands.map((builder) =>
+  builder.toJSON(),
+);
+if (commandDocs.length !== registeredCommands.length)
+  failures.push('Command reference does not match the slash command registry count');
 for (const registered of registeredCommands) {
   const doc = commandDocs.find((entry) => entry.name === registered.name);
-  if (!doc) failures.push("Command reference is missing registered command: " + registered.name);
+  if (!doc) failures.push('Command reference is missing registered command: ' + registered.name);
   else {
-    if (doc.nameEs !== registered.name_localizations?.["es-ES"]) failures.push("Command reference Spanish name is out of sync: " + registered.name);
-    if (doc.description.en !== registered.description_localizations?.["en-US"] || doc.description.es !== registered.description_localizations?.["es-ES"]) failures.push("Command reference descriptions are out of sync: " + registered.name);
+    if (doc.nameEs !== registered.name_localizations?.['es-ES'])
+      failures.push('Command reference Spanish name is out of sync: ' + registered.name);
+    if (
+      doc.description.en !== registered.description_localizations?.['en-US'] ||
+      doc.description.es !== registered.description_localizations?.['es-ES']
+    )
+      failures.push('Command reference descriptions are out of sync: ' + registered.name);
     for (const option of registered.options ?? []) {
       if (option.type === 1) {
         const documentedSub = (doc.subcommands ?? []).find((item) => item.name === option.name);
-        if (documentedSub && documentedSub.nameEs !== option.name_localizations?.["es-ES"]) failures.push("Command reference subcommand name is out of sync: " + registered.name + "/" + option.name);
+        if (documentedSub && documentedSub.nameEs !== option.name_localizations?.['es-ES'])
+          failures.push(
+            'Command reference subcommand name is out of sync: ' +
+              registered.name +
+              '/' +
+              option.name,
+          );
         for (const nested of option.options ?? []) {
-          const documentedOption = documentedSub?.options?.find((item) => item.name === nested.name);
-          if (documentedOption && documentedOption.nameEs !== nested.name_localizations?.["es-ES"]) failures.push("Command reference nested option name is out of sync: " + registered.name + "/" + option.name + "/" + nested.name);
+          const documentedOption = documentedSub?.options?.find(
+            (item) => item.name === nested.name,
+          );
+          if (documentedOption && documentedOption.nameEs !== nested.name_localizations?.['es-ES'])
+            failures.push(
+              'Command reference nested option name is out of sync: ' +
+                registered.name +
+                '/' +
+                option.name +
+                '/' +
+                nested.name,
+            );
         }
       } else {
         const documentedOption = (doc.options ?? []).find((item) => item.name === option.name);
-        if (documentedOption && documentedOption.nameEs !== option.name_localizations?.["es-ES"]) failures.push("Command reference option name is out of sync: " + registered.name + "/" + option.name);
+        if (documentedOption && documentedOption.nameEs !== option.name_localizations?.['es-ES'])
+          failures.push(
+            'Command reference option name is out of sync: ' + registered.name + '/' + option.name,
+          );
       }
     }
   }
 }
-const commandPage = await read("commands.html");
-if (!commandPage.includes('id="command-search"') || !commandPage.includes('id="command-category"') || !commandPage.includes('src="commands.js"')) failures.push("Commands page search, category filter or renderer is missing");
+const commandPage = await read('commands.html');
+if (
+  !commandPage.includes('id="command-search"') ||
+  !commandPage.includes('id="command-category"') ||
+  !commandPage.includes('src="commands.js"')
+)
+  failures.push('Commands page search, category filter or renderer is missing');
 
-const community = await read("community.html");
-if ((community.match(/<article class="feature-card">/g) || []).length !== 3) failures.push("Community must contain exactly three cards");
-if (!community.includes("https://discord.gg/MTAwtMN7Fz")) failures.push("Community Discord invitation is missing");
-for (const page of ["guide.html","community.html","privacy.html","terms.html","legal.html"]) {
-  if (!(await read(page)).includes('href="mailto:marcosgn237@icloud.com"')) failures.push(page + ": contact email link is missing");
+const community = await read('community.html');
+if ((community.match(/<article class="feature-card">/g) || []).length !== 3)
+  failures.push('Community must contain exactly three cards');
+if (!community.includes('https://discord.gg/MTAwtMN7Fz'))
+  failures.push('Community Discord invitation is missing');
+for (const page of ['guide.html', 'community.html', 'privacy.html', 'terms.html', 'legal.html']) {
+  if (!(await read(page)).includes('href="mailto:marcosgn237@icloud.com"'))
+    failures.push(page + ': contact email link is missing');
 }
-if (!css.includes("overflow-x:clip") || !css.includes(".ambient-two")) failures.push("Horizontal overflow safeguards are missing");
-if (!css.includes("fonts.googleapis.com/css2?family=Inter")) failures.push("Inter font is not loaded");
-if (!css.includes(".top.menu-open .menu-toggle span:nth-child(1)")) failures.push("Hamburger-to-close animation is missing");
-if (!siteJs.includes("document.title=title") || !siteJs.includes("Cerrar navegación") || !siteJs.includes("aria-current")) failures.push("Language-aware titles or accessible navigation state are missing");
-for (const file of ["404.html","robots.txt","sitemap.xml"]) {
-  try { await read(file); } catch { failures.push(file + ": required site file is missing"); }
+if (!css.includes('overflow-x:clip') || !css.includes('.ambient-two'))
+  failures.push('Horizontal overflow safeguards are missing');
+if (!css.includes('fonts.googleapis.com/css2?family=Inter'))
+  failures.push('Inter font is not loaded');
+if (!css.includes('.top.menu-open .menu-toggle span:nth-child(1)'))
+  failures.push('Hamburger-to-close animation is missing');
+if (
+  !siteJs.includes('document.title=title') ||
+  !siteJs.includes('Cerrar navegación') ||
+  !siteJs.includes('aria-current')
+)
+  failures.push('Language-aware titles or accessible navigation state are missing');
+for (const file of ['404.html', 'robots.txt', 'sitemap.xml']) {
+  try {
+    await read(file);
+  } catch {
+    failures.push(file + ': required site file is missing');
+  }
 }
 
 if (failures.length) {
-  console.error("Site consistency checks failed:\n" + failures.join("\n"));
+  console.error('Site consistency checks failed:\n' + failures.join('\n'));
   process.exitCode = 1;
 } else {
-  console.log("Site consistency checks passed across all ten canonical pages.");
+  console.log('Site consistency checks passed across all ten canonical pages.');
 }
