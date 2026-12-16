@@ -1,7 +1,16 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import type { Client } from 'discord.js';
+import { EmbedBuilder, type Client } from 'discord.js';
+import { collect } from './collect.js';
+import { runAudit } from './audit.js';
+import { buildFixActions } from './fix.js';
+import {
+  applyFixAction,
+  undoFixAction,
+  getFixLogChannel,
+  type AppliedFix,
+} from './fix-executor.js';
 import { DiscordApiError, createDiscordGuildCache } from './discord-guild-cache.js';
 const SESSION_TTL = 12 * 60 * 60 * 1000,
   STATE_TTL = 5 * 60 * 1000;
@@ -16,6 +25,25 @@ const sessions = new Map<
 >();
 const states = new Map<string, number>();
 const defaults = { roles: true, channels: true, settings: true, bots: true, webhooks: true };
+const DASHBOARD_FIX_TTL = 10 * 60 * 1000;
+type PendingDashboardFix = {
+  sessionId: string;
+  userId: string;
+  guildId: string;
+  logChannelId: string;
+  action: ReturnType<typeof buildFixActions>[number];
+  createdAt: number;
+};
+type PendingDashboardUndo = {
+  sessionId: string;
+  userId: string;
+  guildId: string;
+  logChannelId: string;
+  applied: AppliedFix;
+  createdAt: number;
+};
+const pendingDashboardFixes = new Map<string, PendingDashboardFix>();
+const pendingDashboardUndos = new Map<string, PendingDashboardUndo>();
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -98,6 +126,18 @@ type DiscordGuild = { id: string; name: string; icon: string | null; permissions
 const guildCache = createDiscordGuildCache();
 async function discordGuilds(token: string, sessionId: string): Promise<DiscordGuild[]> {
   return guildCache.get(sessionId, token);
+}
+export function canManageRoles(guild: { permissions: string }) {
+  const bits = BigInt(guild.permissions);
+  return (bits & 0x10000000n) === 0x10000000n || (bits & 0x8n) === 0x8n;
+}
+export function validDashboardMutation(
+  origin: string | undefined,
+  host: string | undefined,
+  token: string | string[] | undefined,
+  expected: string,
+) {
+  return (!origin || origin === 'https://' + host) && token === expected;
 }
 function canManage(guild: { permissions: string }) {
   const bits = BigInt(guild.permissions);
@@ -293,7 +333,9 @@ export function startDashboardServer(
         });
         return;
       }
-      const match = url.pathname.match(/^\/api\/guilds\/(\d+)(?:\/(settings|history|channels))?$/);
+      const match = url.pathname.match(
+        /^\/api\/guilds\/(\d+)(?:\/(settings|history|channels|audit|fix\/actions|fix\/preview|fix\/confirm|fix\/undo))?$/,
+      );
       if (match) {
         const id = match[1]!,
           section = match[2] ?? 'overview',
@@ -301,6 +343,242 @@ export function startDashboardServer(
         if (!guild) {
           json(res, 403, { error: 'Manage Server required and Hexguard must be in the server' });
           return;
+        }
+        const serverGuild = client.guilds.cache.get(id);
+        if (!serverGuild) {
+          json(res, 403, { error: 'Hexguard must be present in this server' });
+          return;
+        }
+        if (
+          req.method === 'POST' &&
+          ['audit', 'fix/actions', 'fix/preview', 'fix/confirm', 'fix/undo'].includes(section)
+        ) {
+          if (
+            !validDashboardMutation(
+              req.headers.origin,
+              req.headers.host,
+              req.headers['x-csrf-token'],
+              current.value.csrf,
+            )
+          ) {
+            json(res, 403, { error: 'CSRF validation failed' });
+            return;
+          }
+          if (section === 'audit') {
+            const snapshot = await collect(serverGuild, process.env.ENABLE_PRESENCES === 'true');
+            const audit = runAudit(snapshot);
+            await saveAuditHistory(id, serverGuild.name, audit.score, audit.findings);
+            json(res, 200, {
+              audit: {
+                score: audit.score,
+                findings: audit.findings,
+                createdAt: new Date().toISOString(),
+              },
+            });
+            return;
+          }
+          if (section === 'fix/actions') {
+            const snapshot = await collect(serverGuild, process.env.ENABLE_PRESENCES === 'true');
+            const locale = (req.headers['accept-language'] ?? '')
+              .toString()
+              .toLowerCase()
+              .startsWith('es')
+              ? 'es'
+              : 'en';
+            const actions = buildFixActions(snapshot, locale);
+            const settingsRows = await db(
+              'guild_settings?guild_id=eq.' + id + '&select=log_channel_id',
+            );
+            const logChannelId = settingsRows[0]?.log_channel_id;
+            if (!logChannelId) {
+              json(res, 409, {
+                error: 'Configure a dashboard audit log channel before applying fixes',
+              });
+              return;
+            }
+            await getFixLogChannel(serverGuild, logChannelId);
+            json(res, 200, {
+              actions: actions.map((action) => ({
+                id: action.id,
+                kind: action.kind,
+                title: action.title,
+                description: action.description,
+                requiresDoubleConfirmation:
+                  action.kind === 'role-permissions' && action.requiresDoubleConfirmation,
+              })),
+            });
+            return;
+          }
+          if (section === 'fix/preview') {
+            const data = await readBody(req);
+            if (typeof data.actionId !== 'string' || !data.actionId) {
+              json(res, 400, { error: 'A valid actionId is required' });
+              return;
+            }
+            const snapshot = await collect(serverGuild, process.env.ENABLE_PRESENCES === 'true');
+            const locale = (req.headers['accept-language'] ?? '')
+              .toString()
+              .toLowerCase()
+              .startsWith('es')
+              ? 'es'
+              : 'en';
+            const action = buildFixActions(snapshot, locale).find(
+              (item) => item.id === data.actionId,
+            );
+            if (!action) {
+              json(res, 409, {
+                error: 'This fix is no longer available. Refresh the action list.',
+              });
+              return;
+            }
+            if (action.kind === 'role-permissions' && !canManageRoles(guild)) {
+              json(res, 403, { error: 'Manage Roles permission is required for role fixes' });
+              return;
+            }
+            const settingsRows = await db(
+              'guild_settings?guild_id=eq.' + id + '&select=log_channel_id',
+            );
+            const logChannelId = settingsRows[0]?.log_channel_id;
+            if (!logChannelId) {
+              json(res, 409, {
+                error: 'Configure a dashboard audit log channel before applying fixes',
+              });
+              return;
+            }
+            await getFixLogChannel(serverGuild, logChannelId);
+            const token = randomBytes(24).toString('base64url');
+            pendingDashboardFixes.set(token, {
+              sessionId: current.id,
+              userId: current.value.user.id,
+              guildId: id,
+              logChannelId,
+              action,
+              createdAt: Date.now(),
+            });
+            json(res, 200, {
+              token,
+              action: {
+                id: action.id,
+                kind: action.kind,
+                title: action.title,
+                description: action.description,
+                requiresDoubleConfirmation:
+                  action.kind === 'role-permissions' && action.requiresDoubleConfirmation,
+              },
+            });
+            return;
+          }
+          if (section === 'fix/confirm') {
+            const data = await readBody(req);
+            const token = typeof data.token === 'string' ? data.token : '';
+            const pending = pendingDashboardFixes.get(token);
+            if (
+              !pending ||
+              pending.sessionId !== current.id ||
+              pending.userId !== current.value.user.id ||
+              pending.guildId !== id ||
+              Date.now() - pending.createdAt > DASHBOARD_FIX_TTL
+            ) {
+              pendingDashboardFixes.delete(token);
+              json(res, 410, { error: 'Fix preview expired. Request a new preview.' });
+              return;
+            }
+            if (pending.action.kind === 'role-permissions' && !canManageRoles(guild)) {
+              json(res, 403, {
+                error: 'Manage Roles permission is required to confirm role fixes',
+              });
+              return;
+            }
+            if (
+              pending.action.kind === 'role-permissions' &&
+              pending.action.requiresDoubleConfirmation &&
+              data.acknowledgeRisk !== true
+            ) {
+              json(res, 409, { error: 'Explicit high-impact confirmation is required' });
+              return;
+            }
+            const log = await getFixLogChannel(serverGuild, pending.logChannelId);
+            const applied = await applyFixAction(
+              serverGuild,
+              pending.action,
+              current.value.user.id,
+            );
+            pendingDashboardFixes.delete(token);
+            const undoToken = randomBytes(24).toString('base64url');
+            pendingDashboardUndos.set(undoToken, {
+              sessionId: current.id,
+              userId: current.value.user.id,
+              guildId: id,
+              logChannelId: pending.logChannelId,
+              applied,
+              createdAt: Date.now(),
+            });
+            try {
+              await log.send({
+                embeds: [
+                  new EmbedBuilder()
+                    .setTitle('Hexguard · dashboard fix applied')
+                    .setDescription(
+                      '**' +
+                        applied.title +
+                        '**\nActor: ' +
+                        current.value.user.username +
+                        '\nConfirmed in the dashboard.',
+                    )
+                    .setColor(0xe67e22)
+                    .setTimestamp(),
+                ],
+              });
+            } catch (error) {
+              console.warn('Fix applied but dashboard log delivery failed:', error);
+            }
+            json(res, 200, { ok: true, undoToken, title: applied.title });
+            return;
+          }
+          if (section === 'fix/undo') {
+            const data = await readBody(req);
+            const token = typeof data.token === 'string' ? data.token : '';
+            const pending = pendingDashboardUndos.get(token);
+            if (
+              !pending ||
+              pending.sessionId !== current.id ||
+              pending.userId !== current.value.user.id ||
+              pending.guildId !== id ||
+              Date.now() - pending.createdAt > DASHBOARD_FIX_TTL
+            ) {
+              pendingDashboardUndos.delete(token);
+              json(res, 410, { error: 'Undo window expired or does not belong to this session' });
+              return;
+            }
+            if (pending.applied.kind === 'role-permissions' && !canManageRoles(guild)) {
+              json(res, 403, { error: 'Manage Roles permission is required to undo role fixes' });
+              return;
+            }
+            await undoFixAction(serverGuild, pending.applied, current.value.user.id);
+            pendingDashboardUndos.delete(token);
+            try {
+              const log = await getFixLogChannel(serverGuild, pending.logChannelId);
+              await log.send({
+                embeds: [
+                  new EmbedBuilder()
+                    .setTitle('Hexguard · dashboard fix undone')
+                    .setDescription(
+                      '**' +
+                        pending.applied.title +
+                        '**\nActor: ' +
+                        current.value.user.username +
+                        '\nReverted in the dashboard.',
+                    )
+                    .setColor(0x61e6ad)
+                    .setTimestamp(),
+                ],
+              });
+            } catch (error) {
+              console.warn('Fix undone but dashboard log delivery failed:', error);
+            }
+            json(res, 200, { ok: true, title: pending.applied.title });
+            return;
+          }
         }
         if (req.method === 'GET' && section === 'overview') {
           const rows = await db(
