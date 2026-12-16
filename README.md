@@ -46,3 +46,12 @@ El registro global es idempotente: repetirlo actualiza la definición de los com
 ### Operación y límites
 
 Render asigna la variable `PORT` al servicio; Hexguard escucha en ese puerto y responde a `GET /health`. No fijes manualmente un puerto distinto en el panel. El plan Free puede dormir, reiniciar o tener arranques en frío; no lo uses como garantía de disponibilidad crítica. Mantén `DISCORD_TOKEN` como secreto y no lo incluyas en el repositorio ni en logs.
+
+
+### Official community roles
+
+Community role automation is isolated to the guild configured by `COMMUNITY_GUILD_ID`. Set `EARLY_SUPPORTER_ROLE_ID` to the permanent Early Supporter role, `BETA_TESTER_ROLE_ID` to the Beta Tester role, and optionally `BETA_TESTER_CAP` (default: 100). Early Supporter slot claims require `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+
+The bot requests Discord's privileged `GuildMembers` gateway intent in code. Before enabling these features, the application owner must also enable **Server Members Intent** under **Discord Developer Portal → Applications → Bot → Privileged Gateway Intents**. The intent is required for member-join events, role-update events, and the existing-member backfill. The separate Presence Intent is not required.
+
+After Quest has reviewed and applied `supabase/community-roles.sql`, run `npm run backfill:community-roles` once with the bot token and community configuration. The script ignores bots, processes human members by join date, and can be rerun safely.

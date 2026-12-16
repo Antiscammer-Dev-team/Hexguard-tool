@@ -13,7 +13,8 @@
     "deploy:dev": "tsx src/deploy-dev.ts",
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "backfill:community-roles": "node scripts/backfill-community-roles.mjs"
   },
   "engines": {
     "node": ">=20"

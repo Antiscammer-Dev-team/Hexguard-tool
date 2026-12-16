@@ -25,6 +25,14 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: COMMUNITY_GUILD_ID
+        value: "1582433462713847818"
+      - key: EARLY_SUPPORTER_ROLE_ID
+        value: "1582892158921482372"
+      - key: BETA_TESTER_ROLE_ID
+        sync: false
+      - key: BETA_TESTER_CAP
+        value: "100"
       - key: GEMINI_API_KEY
         sync: false
       - key: ENABLE_PRESENCES
