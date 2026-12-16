@@ -1,5 +1,5 @@
 # Hexguard
-Bot de auditoría de seguridad de Discord, solo lectura.
+Bot de auditoría de seguridad de Discord con 31 comprobaciones y arreglos reversibles sujetos a confirmación administrativa.
 
 Requiere Node.js 20+, bot de Discord y Server Members Intent activado. Presence Intent es opcional para la detección offline.
 
@@ -13,7 +13,7 @@ npm run deploy:global # registro global, propagación gradual
 npm run dev
 ```
 
-/audit requiere Gestionar servidor. Reglas v0.2.0: bots con Administrator; roles gestionados de bots por encima del admin humano superior; @everyone peligroso; canales staff expuestos (heurística de nombre); exceso/solapamiento de bots; bots offline (Presence Intent); nivel de verificación. Discord no permite consultar comandos de otras aplicaciones; openStaffCommands se aplaza a v0.2. La auditoría no modifica ni almacena datos.
+/audit requiere Gestionar servidor. Reglas v0.2.0: bots con Administrator; roles gestionados de bots por encima del admin humano superior; @everyone peligroso; canales staff expuestos (heurística de nombre); exceso/solapamiento de bots; bots offline (Presence Intent); nivel de verificación. Discord no permite consultar comandos de otras aplicaciones; openStaffCommands se aplaza a v0.2. Las auditorías completas almacenan resúmenes (servidor, puntuación y hallazgos) en Supabase. /audit es de solo lectura; /fix puede aplicar cambios reversibles tras vista previa y confirmación explícita.
 
 ## Desplegar en Render (gratis)
 
@@ -38,7 +38,7 @@ Para registrar o actualizar `/audit` automáticamente desde Render:
 
 1. En el panel de Render, abre **Environment** y cambia `REGISTER_COMMANDS` a `true`.
 2. Guarda los cambios y haz un **Manual Deploy → Deploy latest commit** (o espera al redeploy).
-3. Revisa los logs y confirma el mensaje `Comandos globales registrados: 1`. Si falla, el error aparecerá en el log; el bot seguirá arrancando.
+3. Revisa los logs y confirma el mensaje `Comandos globales registrados: 7`. Si falla, el error aparecerá en el log; el bot seguirá arrancando.
 4. Vuelve a **Environment**, cambia `REGISTER_COMMANDS` a `false` y guarda. Así evitas registrar los comandos en cada reinicio.
 
 El registro global es idempotente: repetirlo actualiza la definición de los comandos y no crea duplicados.
