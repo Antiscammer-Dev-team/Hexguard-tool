@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import type { Client } from 'discord.js';
+import { DiscordApiError, createDiscordGuildCache } from './discord-guild-cache.js';
 const SESSION_TTL = 12 * 60 * 60 * 1000,
   STATE_TTL = 5 * 60 * 1000;
 const sessions = new Map<
@@ -93,17 +94,10 @@ async function readBody(req: IncomingMessage) {
   }
   return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
 }
-async function discordGuilds(token: string) {
-  const r = await fetch('https://discord.com/api/v10/users/@me/guilds', {
-    headers: { Authorization: 'Bearer ' + token },
-  });
-  if (!r.ok) throw new Error('Discord guild lookup failed');
-  return (await r.json()) as Array<{
-    id: string;
-    name: string;
-    icon: string | null;
-    permissions: string;
-  }>;
+type DiscordGuild = { id: string; name: string; icon: string | null; permissions: string };
+const guildCache = createDiscordGuildCache();
+async function discordGuilds(token: string, sessionId: string): Promise<DiscordGuild[]> {
+  return guildCache.get(sessionId, token);
 }
 function canManage(guild: { permissions: string }) {
   const bits = BigInt(guild.permissions);
@@ -126,8 +120,12 @@ async function db(path: string, init: RequestInit = {}) {
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
-async function authorized(client: Client, session: { accessToken: string }, id: string) {
-  const guilds = await discordGuilds(session.accessToken);
+async function authorized(
+  client: Client,
+  session: { id: string; accessToken: string },
+  id: string,
+) {
+  const guilds = await discordGuilds(session.accessToken, session.id);
   const found = guilds.find((g) => g.id === id && canManage(g));
   return found && client.guilds.cache.has(id) ? found : null;
 }
@@ -272,6 +270,7 @@ export function startDashboardServer(
           return;
         }
         sessions.delete(current.id);
+        guildCache.clear(current.id);
         clearCookie(res, 'hexguard_session', 'Lax');
         json(res, 200, { ok: true });
         return;
@@ -286,7 +285,7 @@ export function startDashboardServer(
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/guilds') {
-        const guilds = await discordGuilds(current.value.accessToken);
+        const guilds = await discordGuilds(current.value.accessToken, current.id);
         json(res, 200, {
           guilds: guilds
             .filter((g) => canManage(g) && client.guilds.cache.has(g.id))
@@ -298,7 +297,7 @@ export function startDashboardServer(
       if (match) {
         const id = match[1]!,
           section = match[2] ?? 'overview',
-          guild = await authorized(client, current.value, id);
+          guild = await authorized(client, { ...current.value, id: current.id }, id);
         if (!guild) {
           json(res, 403, { error: 'Manage Server required and Hexguard must be in the server' });
           return;
@@ -384,6 +383,18 @@ export function startDashboardServer(
       json(res, 404, { error: 'Not found' });
     } catch (error) {
       console.error('Dashboard API error:', error);
+      if (error instanceof DiscordApiError) {
+        const retryAfterSeconds = error.retryAfterMs === null ? null : error.retryAfterMs / 1000;
+        json(res, error.status === 429 ? 429 : 502, {
+          error:
+            error.status === 429
+              ? `Discord rate limit reached (HTTP 429). Retry after ${retryAfterSeconds ?? 'the indicated'} seconds.`
+              : `Discord API request failed (HTTP ${error.status}).`,
+          discordStatus: error.status,
+          retryAfterSeconds,
+        });
+        return;
+      }
       json(res, 500, { error: error instanceof Error ? error.message : 'Internal server error' });
     }
   });
