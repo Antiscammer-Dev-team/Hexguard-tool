@@ -828,9 +828,7 @@ async function handleDmComponent(
       const channels = guild.channels.cache
         .filter(
           (ch) =>
-            ch.isTextBased() &&
-            !ch.isDMBased() &&
-            'send' in ch &&
+            (ch.type === ChannelType.GuildText || ch.type === ChannelType.GuildAnnouncement) &&
             guild.members.me
               ?.permissionsIn(ch)
               .has([
@@ -842,7 +840,8 @@ async function handleDmComponent(
         .first(25);
       if (!channels.length) {
         await i.reply({
-          content: 'The bot has no accessible text channel for audit logs in that server.',
+          content:
+            'No accessible text or announcement channel is available for audit logs. To make a channel appear, grant the bot **View Channel**. To use it for logs, also grant **Send Messages** and **Embed Links**.',
           flags: MessageFlags.Ephemeral,
         });
         return;
