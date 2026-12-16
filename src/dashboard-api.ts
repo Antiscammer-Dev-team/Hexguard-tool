@@ -15,7 +15,7 @@ function getSession(req:IncomingMessage){const raw=parseCookies(req).hexguard_se
 
 async function readBody(req:IncomingMessage){let raw="";for await(const chunk of req){raw+=chunk.toString();if(raw.length>16384)throw new Error("Request body too large")}return raw?JSON.parse(raw) as Record<string,unknown>:{}}
 async function discordGuilds(token:string){const r=await fetch("https://discord.com/api/v10/users/@me/guilds",{headers:{Authorization:"Bearer "+token}});if(!r.ok)throw new Error("Discord guild lookup failed");return await r.json() as Array<{id:string;name:string;icon:string|null;permissions:string}>}
-function canManage(guild:{permissions:string}){return(BigInt(guild.permissions)&0x20n)===0x20n}
+function canManage(guild:{permissions:string}){const bits=BigInt(guild.permissions);return(bits&0x20n)===0x20n||(bits&0x8n)===0x8n}
 async function db(path:string,init:RequestInit={}){const base=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;if(!base||!key)throw new Error("Supabase is not configured");const r=await fetch(base.replace(/\/$/,"")+"/rest/v1/"+path,{...init,headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",...(init.headers??{})}});if(!r.ok)throw new Error("Supabase request failed ("+r.status+")");const t=await r.text();return t?JSON.parse(t):null}
 async function authorized(client:Client,session:{accessToken:string},id:string){const guilds=await discordGuilds(session.accessToken);const found=guilds.find(g=>g.id===id&&canManage(g));return found&&client.guilds.cache.has(id)?found:null}
 export async function saveAuditHistory(guildId:string,guildName:string,score:number,findings:unknown){if(!process.env.SUPABASE_URL||!process.env.SUPABASE_SERVICE_ROLE_KEY)return;try{await db("audit_history",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({guild_id:guildId,guild_name:guildName,score,findings})})}catch(e){console.warn("No se pudo guardar el historial del panel:",e)}}
@@ -59,4 +59,8 @@ export function startDashboardServer(client:Client,port=Number(process.env.PORT?
   json(res,404,{error:"Not found"});
  }catch(error){console.error("Dashboard API error:",error);json(res,500,{error:error instanceof Error?error.message:"Internal server error"})}});
  server.listen(port,"0.0.0.0",()=>console.log("Dashboard API escuchando en el puerto "+port));return server
+}
+export async function consumeDmAiQuota(userId:string,limit:number):Promise<boolean>{
+ const result=await db("rpc/consume_dm_ai_quota",{method:"POST",body:JSON.stringify({p_user_id:userId,p_usage_day:new Date().toISOString().slice(0,10),p_limit:limit})});
+ return result===true;
 }

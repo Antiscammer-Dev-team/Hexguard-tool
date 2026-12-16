@@ -21,6 +21,8 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: ENABLE_PRESENCES
         value: "false"
       - key: REGISTER_COMMANDS

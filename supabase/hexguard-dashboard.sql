@@ -21,3 +21,39 @@ alter table public.audit_history enable row level security;
 revoke all on public.guild_settings, public.audit_history from anon, authenticated;
 grant all on public.guild_settings, public.audit_history to service_role;
 grant usage, select on sequence public.audit_history_id_seq to service_role;
+
+
+-- Durable daily request counters only; no DM content or conversation history is stored.
+create table if not exists public.dm_ai_usage (
+  user_id text not null,
+  usage_day date not null,
+  request_count integer not null default 0 check (request_count >= 0),
+  primary key (user_id, usage_day)
+);
+alter table public.dm_ai_usage enable row level security;
+revoke all on public.dm_ai_usage from anon, authenticated;
+grant all on public.dm_ai_usage to service_role;
+
+create or replace function public.consume_dm_ai_quota(
+  p_user_id text,
+  p_usage_day date,
+  p_limit integer
+) returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  next_count integer;
+begin
+  insert into public.dm_ai_usage(user_id, usage_day, request_count)
+  values (p_user_id, p_usage_day, 1)
+  on conflict (user_id, usage_day)
+  do update set request_count = public.dm_ai_usage.request_count + 1
+  where public.dm_ai_usage.request_count < p_limit
+  returning request_count into next_count;
+  return next_count is not null;
+end;
+$$;
+revoke all on function public.consume_dm_ai_quota(text, date, integer) from public, anon, authenticated;
+grant execute on function public.consume_dm_ai_quota(text, date, integer) to service_role;

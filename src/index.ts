@@ -1,7 +1,8 @@
+import {randomBytes} from "node:crypto";
 import {INVITE_LINKS} from "./invites.js";
 import "dotenv/config";
-import {startDashboardServer,saveAuditHistory} from "./dashboard-api.js";
-import {ActionRowBuilder,AttachmentBuilder,ButtonBuilder,ButtonStyle,ChannelType,Client,EmbedBuilder,Events,GatewayIntentBits,MessageFlags,PermissionFlagsBits,PermissionsBitField,REST,type ButtonInteraction,type Guild} from "discord.js";
+import {startDashboardServer,saveAuditHistory,consumeDmAiQuota} from "./dashboard-api.js";
+import {ActionRowBuilder,AttachmentBuilder,ButtonBuilder,ButtonStyle,ChannelType,Client,EmbedBuilder,Events,GatewayIntentBits,MessageFlags,Partials,PermissionFlagsBits,PermissionsBitField,REST,StringSelectMenuBuilder,type ButtonInteraction,type Guild} from "discord.js";
 import {collect} from "./collect.js";
 import {filterFindings,runAudit} from "./audit.js";
 import {buildAuditPages} from "./embed.js";
@@ -9,11 +10,12 @@ import {buildHelpEmbed} from "./commandHelp.js";
 import {commands} from "./commands.js";
 import {registerCommands} from "./registerCommands.js";
 import {buildFixActions,type FixAction,type GuildSetting} from "./fix.js";
+import {selectAllowedFixIds} from "./dm-assistant.js";
 
 const token=process.env.DISCORD_TOKEN;if(!token)throw new Error("Falta DISCORD_TOKEN en .env");
 if(process.env.REGISTER_COMMANDS==="true"){const clientId=process.env.CLIENT_ID;if(!clientId)console.warn("REGISTER_COMMANDS=true, pero falta CLIENT_ID; se omite el registro.");else void registerCommands(new REST().setToken(token),clientId)}
-const presences=process.env.ENABLE_PRESENCES==="true";const intents=[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers];if(presences)intents.push(GatewayIntentBits.GuildPresences);
-const client=new Client({intents});
+const presences=process.env.ENABLE_PRESENCES==="true";const intents=[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.DirectMessages];if(presences)intents.push(GatewayIntentBits.GuildPresences);
+const client=new Client({intents,partials:[Partials.Channel]});
 client.once(Events.ClientReady,c=>console.log("Conectado como "+c.user.tag));
 const commandAliases:Record<string,string>={auditoria:"audit",comprobar:"check",puntuacion:"score",informe:"report",arreglar:"fix",ajustes:"settings",ayuda:"help"};
 const subcommandAliases:Record<string,string>={completa:"full",canales:"channels",ajustes:"settings",rol:"role",canal:"channel",exportar:"export"};
@@ -31,6 +33,9 @@ const auditReports=new Map<string,{pages:EmbedBuilder[];expiresAt:number}>();
 const pendingUndos=new Map<string,PendingUndo>();
 const guildCommandCooldowns=new Map<string,number>();
 const COMMAND_COOLDOWN=10_000;
+const dmSessions=new Map<string,{guildId?:string;logChannelId?:string;stage:"server"|"log"|"prompt"|"processing"|"confirm"|"undo";actionIds?:string[];summary?:string;createdAt:number}>();
+const dmUndoPlans=new Map<string,{guildId:string;logChannelId:string;actions:AppliedFix[];userId:string;createdAt:number}>();
+const DM_SESSION_TTL=30*60*1000,DM_DAILY_LIMIT=10;
 const FIX_TTL=10*60*1000;
 const cleanupTimer=setInterval(()=>{const now=Date.now();for(const[token,pending]of pendingFixes)if(now-pending.createdAt>FIX_TTL)pendingFixes.delete(token);for(const[token,pending]of pendingUndos)if(now-pending.createdAt>FIX_TTL)pendingUndos.delete(token);for(const[token,report]of auditReports)if(now>report.expiresAt)auditReports.delete(token);for(const[guildId,last]of guildCommandCooldowns)if(now-last>60*60*1000)guildCommandCooldowns.delete(guildId);},60_000);cleanupTimer.unref();
 
@@ -165,7 +170,115 @@ async function handleFixButton(i:ButtonInteraction){
  }
 }
 
+
+async function dmEligibleGuilds(userId:string){
+ const eligible:Guild[]=[];
+ for(const guild of client.guilds.cache.values()){
+  try{const member=await guild.members.fetch(userId);if(member.permissions.has(PermissionFlagsBits.ManageGuild))eligible.push(guild)}catch{}
+ }
+ return eligible;
+}
+function dmSession(userId:string){const session=dmSessions.get(userId);if(!session||Date.now()-session.createdAt>DM_SESSION_TTL){dmSessions.delete(userId);return null}return session}
+async function dmBuildActions(guild:Guild){const snapshot=await collect(guild,presences);return buildFixActions(snapshot,"en")}
+async function dmGeneratePlan(userId:string,guild:Guild,request:string,channel:import("discord.js").DMChannel){
+ const session=dmSession(userId);if(!session?.logChannelId)throw new Error("Choose a log channel first.");
+ const key=process.env.GEMINI_API_KEY;if(!key)throw new Error("The assistant is not configured yet: GEMINI_API_KEY is missing on Render.");
+ session.stage="processing";session.createdAt=Date.now();dmSessions.set(userId,session);
+ const actions=await dmBuildActions(guild);if(!actions.length){session.stage="prompt";session.createdAt=Date.now();dmSessions.set(userId,session);await channel.send("There are no supported automatic fixes available in this server. I can only propose actions already implemented in /fix.");return}
+ if(!await consumeDmAiQuota(userId,DM_DAILY_LIMIT))throw new Error("Daily Gemini limit reached (10 requests). Try again tomorrow.");
+ const catalog=actions.map(a=>({id:a.id,title:a.title,description:a.description,requiresDoubleConfirmation:a.kind==="role-permissions"&&a.requiresDoubleConfirmation}));
+ const prompt="You are Hexguard's constrained Discord server security assistant. Select ONLY from the exact action IDs in the supplied catalog. Never invent, modify, or describe an operation that is not one of those IDs. User request: "+request.slice(0,1200)+"\nAvailable /fix actions (JSON): "+JSON.stringify(catalog)+"\nReturn ONLY JSON with shape {\"summary\":\"short plan in English\",\"actionIds\":[\"exact-id\"]}. Select at most 5 relevant IDs. If none match, return actionIds []. Do not output commands or free-form operations.";
+ const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.1,responseMimeType:"application/json"}})});
+ if(!response.ok)throw new Error("Gemini request failed ("+response.status+"). Check AI Studio quota and API key.");
+ const payload=await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+ const raw=payload.candidates?.[0]?.content?.parts?.map(p=>p.text??"").join("")??"";
+ let parsed:{summary?:string;actionIds?:unknown};try{parsed=JSON.parse(raw)}catch{throw new Error("Gemini returned an invalid plan. Please rephrase the request.")};
+ const allowed=new Map(actions.map(a=>[a.id,a]));const unique=selectAllowedFixIds(parsed.actionIds,actions.map(a=>a.id));
+ if(!unique)throw new Error("The proposed plan contained an unsupported action and was rejected.");if(!unique.length){session.stage="prompt";session.createdAt=Date.now();dmSessions.set(userId,session);await channel.send((parsed.summary||"No matching automatic fix is available.")+"\n\nNo server changes were made. The assistant can only use existing /fix actions.");return}
+ session.actionIds=unique;session.summary=String(parsed.summary??"Apply the selected existing /fix actions.").slice(0,900);session.stage="confirm";session.createdAt=Date.now();
+ const requiresDouble=unique.some(id=>{const a=allowed.get(id);return a?.kind==="role-permissions"&&a.requiresDoubleConfirmation});
+ const logChannel=await guild.channels.fetch(session.logChannelId);
+ session.summary+="\n\n"+unique.map((id,n)=>(n+1)+". "+allowed.get(id)!.title+" — "+allowed.get(id)!.description).join("\n")+"\n\nLog channel: #"+(logChannel&&"name" in logChannel?logChannel.name:"configured");
+ dmSessions.set(userId,session);
+ const confirm=new ButtonBuilder().setCustomId("dm:review").setLabel(requiresDouble?"Review high-impact change":"Confirm plan").setStyle(ButtonStyle.Danger);
+ const cancel=new ButtonBuilder().setCustomId("dm:cancel").setLabel("Cancel").setStyle(ButtonStyle.Secondary);
+ await channel.send({content:"**Proposed plan — nothing has changed yet**\n"+session.summary+(requiresDouble?"\n\nThis plan includes removing Administrator and requires an additional confirmation.":""),components:[new ActionRowBuilder<ButtonBuilder>().addComponents(confirm,cancel)],allowedMentions:{parse:[]}});
+}
+async function handleDmMessage(message:import("discord.js").Message){
+ if(message.partial)message=await message.fetch();
+ if(message.author.bot||message.guild)return;
+ const fetched=await message.channel.fetch().catch(()=>null);if(!fetched||fetched.type!==ChannelType.DM)return;
+ const channel=fetched as import("discord.js").DMChannel;
+ const text=message.content.trim();if(!text)return;
+ if(text.toLowerCase()==="reset"){dmSessions.delete(message.author.id);await channel.send("Session cleared. Send another message to choose a server.");return}
+ let session=dmSession(message.author.id);
+ if(!session||session.stage==="server"){
+  const guilds=await dmEligibleGuilds(message.author.id);if(!guilds.length){await channel.send("I can only help users with **Manage Server** in a server where Hexguard is installed.");return}
+  const select=new StringSelectMenuBuilder().setCustomId("dm:server").setPlaceholder("Choose a server").addOptions(guilds.slice(0,25).map(g=>({label:g.name.slice(0,100),value:g.id})));
+  dmSessions.set(message.author.id,{stage:"server",createdAt:Date.now()});await channel.send({content:"Choose the server you want help with:",components:[new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)]});return;
+ }
+ if(session.stage==="log"){await channel.send("Choose a log channel using the selector above.");return}
+ if(session.stage==="processing"){await channel.send("I am preparing your plan. Please wait for the result.");return}
+ if(session.stage==="confirm"){await channel.send("There is already a pending plan. Confirm or cancel it before requesting another.");return}
+ if(session.stage==="undo"){await channel.send("Undo the previous plan or send reset to choose another server.");return}
+ const guild=session.guildId?client.guilds.cache.get(session.guildId):null;if(!guild){dmSessions.delete(message.author.id);await channel.send("That server is no longer available. Send another message to choose again.");return}
+ const member=await guild.members.fetch(message.author.id).catch(()=>null);if(!member?.permissions.has(PermissionFlagsBits.ManageGuild)){dmSessions.delete(message.author.id);await channel.send("Your Manage Server permission could not be verified. Session closed.");return}
+ try{await dmGeneratePlan(message.author.id,guild,text,channel)}catch(error){const active=dmSession(message.author.id);if(active){active.stage="prompt";active.createdAt=Date.now();dmSessions.set(message.author.id,active)}await channel.send("I could not prepare a safe plan: "+(error instanceof Error?error.message:"Unexpected error"))}
+}
+async function handleDmComponent(i:ButtonInteraction|import("discord.js").StringSelectMenuInteraction){
+ const userId=i.user.id,session=dmSession(userId);
+ if(i.isStringSelectMenu()){
+  if(i.customId==="dm:server"){
+   const guildId=i.values[0],guild=client.guilds.cache.get(guildId),member=guild?await guild.members.fetch(userId).catch(()=>null):null;
+   if(!guild||!member?.permissions.has(PermissionFlagsBits.ManageGuild)){await i.reply({content:"You need Manage Server in a server where Hexguard is installed.",flags:MessageFlags.Ephemeral});return}
+   await guild.channels.fetch();
+   const channels=guild.channels.cache.filter(ch=>ch.isTextBased()&&!ch.isDMBased()&&"send" in ch&&guild.members.me?.permissionsIn(ch).has([PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.EmbedLinks])).first(25);
+   if(!channels.length){await i.reply({content:"The bot has no accessible text channel for audit logs in that server.",flags:MessageFlags.Ephemeral});return}
+   const select=new StringSelectMenuBuilder().setCustomId("dm:log").setPlaceholder("Choose a log channel").addOptions(channels.map(ch=>({label:("#"+ch.name).slice(0,100),value:ch.id})));
+   dmSessions.set(userId,{guildId,stage:"log",createdAt:Date.now()});
+   await i.update({content:"Server selected: **"+guild.name+"**. Now choose where confirmed changes and undo events will be logged.",components:[new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)]});return;
+  }
+  if(i.customId==="dm:log"){
+   if(!session?.guildId){await i.reply({content:"Your DM session expired. Send a new message to start again.",flags:MessageFlags.Ephemeral});return}
+   const guild=client.guilds.cache.get(session.guildId),member=guild?await guild.members.fetch(userId).catch(()=>null):null;
+   if(!guild||!member?.permissions.has(PermissionFlagsBits.ManageGuild)){dmSessions.delete(userId);await i.reply({content:"Manage Server permission could not be verified.",flags:MessageFlags.Ephemeral});return}
+   const channel=await getLogChannel(guild,i.values[0]).catch(()=>null);if(!channel){await i.reply({content:"That channel is not usable for logs. Choose another channel.",flags:MessageFlags.Ephemeral});return}
+   dmSessions.set(userId,{guildId:guild.id,logChannelId:i.values[0],stage:"prompt",createdAt:Date.now()});
+   await i.update({content:"Log channel: <#"+i.values[0]+">. Now send me a description of what you want to improve. I'll only propose existing /fix actions; nothing changes without confirmation.",components:[]});return;
+  }
+ }
+ const mode=i.customId.split(":")[1];
+ if(mode==="cancel"){dmSessions.delete(userId);await i.update({content:"Cancelled. No server changes were made.",components:[]});return}
+ if(mode==="review"){
+  if(!session?.guildId||!session.logChannelId||!session.actionIds?.length||session.stage!=="confirm"){await i.reply({content:"This plan expired. Send a new DM request.",flags:MessageFlags.Ephemeral});return}
+  const guild=client.guilds.cache.get(session.guildId),member=guild?await guild.members.fetch(userId).catch(()=>null):null;
+  if(!guild||!member?.permissions.has(PermissionFlagsBits.ManageGuild)){dmSessions.delete(userId);await i.reply({content:"Manage Server permission could not be verified. No changes were made.",flags:MessageFlags.Ephemeral});return}
+  const actions=await dmBuildActions(guild),selected=session.actionIds.map(id=>actions.find(a=>a.id===id)).filter((a):a is FixAction=>!!a);
+  if(selected.length!==session.actionIds.length){dmSessions.delete(userId);await i.reply({content:"The available fixes changed since the plan was created. No changes were made; ask for a new plan.",flags:MessageFlags.Ephemeral});return}
+  const hasRoleChanges=selected.some(a=>a.kind==="role-permissions");if(hasRoleChanges&&!member.permissions.has(PermissionFlagsBits.ManageRoles)){await i.reply({content:"Your account needs Manage Roles to confirm role changes. No changes were made.",flags:MessageFlags.Ephemeral});return}
+  const highImpact=selected.some(a=>a.kind==="role-permissions"&&a.requiresDoubleConfirmation);
+  if(highImpact&&!session.summary?.includes("Double confirmation accepted")){session.summary=(session.summary??"")+"\nDouble confirmation accepted";session.createdAt=Date.now();const confirm=new ButtonBuilder().setCustomId("dm:review").setLabel("I understand — apply plan").setStyle(ButtonStyle.Danger);const cancel=new ButtonBuilder().setCustomId("dm:cancel").setLabel("Cancel").setStyle(ButtonStyle.Secondary);await i.update({content:"**Second confirmation required**\nThis plan removes Administrator from a role. Confirm only if you understand the impact.",components:[new ActionRowBuilder<ButtonBuilder>().addComponents(confirm,cancel)]});return}
+  await i.deferUpdate();
+  const applied:AppliedFix[]=[];
+  try{
+   for(const action of selected){if(action.kind==="role-permissions"&&!member.permissions.has(PermissionFlagsBits.ManageRoles))throw new Error("Your account needs Manage Roles to confirm role changes.");const log=await getLogChannel(guild,session.logChannelId);const result=await applyAction(guild,action,userId);applied.push(result);await log.send({embeds:[new EmbedBuilder().setTitle("Hexguard · DM assistant change").setDescription("**"+result.title+"**\nActor: <@"+userId+">\nConfirmed via DM assistant.").setColor(0xe67e22).setTimestamp()]})}
+   const token=randomBytes(8).toString("hex");dmUndoPlans.set(token,{guildId:guild.id,logChannelId:session.logChannelId,actions:applied,userId,createdAt:Date.now()});session.stage="undo";session.actionIds=[];session.createdAt=Date.now();
+   const undo=new ButtonBuilder().setCustomId("dm:undo:"+token).setLabel("Undo plan").setStyle(ButtonStyle.Secondary);
+   await i.message.edit({content:"**Plan applied.** All applied changes were logged in <#"+session.logChannelId+">. You can undo them while the affected settings have not changed again.",components:[new ActionRowBuilder<ButtonBuilder>().addComponents(undo)]});
+  }catch(error){let components:ActionRowBuilder<ButtonBuilder>[]=[];let note="";if(applied.length){const undoToken=randomBytes(8).toString("hex");dmUndoPlans.set(undoToken,{guildId:guild.id,logChannelId:session.logChannelId,actions:applied,userId,createdAt:Date.now()});components=[new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("dm:undo:"+undoToken).setLabel("Undo completed part").setStyle(ButtonStyle.Secondary))];note=" "+applied.length+" action(s) were already applied; use the undo button if needed."}await i.message.edit({content:"The plan stopped: "+(error instanceof Error?error.message:"Unexpected error")+"."+note,components})}
+  return;
+ }
+ if(mode==="undo"){
+  const token=i.customId.split(":")[2],pending=dmUndoPlans.get(token);if(!pending||pending.userId!==userId||Date.now()-pending.createdAt>DM_SESSION_TTL){dmUndoPlans.delete(token);await i.reply({content:"Undo session expired. No changes were reverted.",flags:MessageFlags.Ephemeral});return}
+  const guild=client.guilds.cache.get(pending.guildId),member=guild?await guild.members.fetch(userId).catch(()=>null):null;if(!guild||!member?.permissions.has(PermissionFlagsBits.ManageGuild)){await i.reply({content:"Manage Server permission could not be verified.",flags:MessageFlags.Ephemeral});return}
+  if(pending.actions.some(a=>a.kind==="role-permissions")&&!member.permissions.has(PermissionFlagsBits.ManageRoles)){await i.reply({content:"Manage Roles is required to undo role changes.",flags:MessageFlags.Ephemeral});return}
+  await i.deferUpdate();try{for(const action of [...pending.actions].reverse()){const log=await getLogChannel(guild,pending.logChannelId);await undoAction(guild,action,userId);await log.send({embeds:[new EmbedBuilder().setTitle("Hexguard · DM assistant undo").setDescription("**"+action.title+"**\nActor: <@"+userId+">").setColor(0x2ecc71).setTimestamp()]})}dmUndoPlans.delete(token);dmSessions.delete(userId);await i.message.edit({content:"**Plan reverted.** All successful reversions were logged.",components:[]})}catch(error){await i.message.edit({content:"Undo stopped: "+(error instanceof Error?error.message:"Unexpected error"),components:[]})}return;
+ }
+}
+
 client.on(Events.InteractionCreate,async i=>{
+ if(i.isButton()&&i.customId.startsWith("dm:")){await handleDmComponent(i);return;}
+ if(i.isStringSelectMenu()&&i.customId.startsWith("dm:")){await handleDmComponent(i);return;}
  if(i.isButton()){
   if(i.customId.startsWith("fix:")){await handleFixButton(i);return;}
   if(i.customId.startsWith("audit:page:")){
@@ -232,4 +345,6 @@ client.on(Events.InteractionCreate,async i=>{
   }
  }catch(e){console.error(e);if(i.deferred||i.replied)await i.editReply("No se pudo completar la consulta. Comprueba los permisos del bot y los intents necesarios.");}
 });
+client.on(Events.MessageCreate,async message=>{try{await handleDmMessage(message)}catch(error){console.error("DM assistant error:",error)}});
+setInterval(()=>{const now=Date.now();for(const [id,s] of dmSessions)if(now-s.createdAt>DM_SESSION_TTL)dmSessions.delete(id);for(const [id,s] of dmUndoPlans)if(now-s.createdAt>DM_SESSION_TTL)dmUndoPlans.delete(id)},60_000).unref();
 startDashboardServer(client);client.login(token);
