@@ -110,6 +110,7 @@ describe('v0.2 configuration audit', () => {
       'fix',
       'settings',
       'help',
+      'tickets',
     ]);
   });
 });

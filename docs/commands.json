@@ -244,5 +244,109 @@
     "subcommands": [],
     "options": [],
     "nameEs": "ayuda"
+  },
+  {
+    "name": "tickets",
+    "nameEs": "tickets",
+    "category": "settings",
+    "categoryLabel": {
+      "en": "Settings",
+      "es": "Ajustes"
+    },
+    "description": {
+      "en": "Set up private security support tickets",
+      "es": "Configura los tickets privados de seguridad"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "setup",
+        "nameEs": "configurar",
+        "description": {
+          "en": "Create the department panels",
+          "es": "Crea los paneles por departamento"
+        },
+        "options": [
+          {
+            "name": "appeals",
+            "nameEs": "apelaciones",
+            "description": {
+              "en": "Read-only channel for ban appeals",
+              "es": "Canal de solo lectura para apelaciones"
+            },
+            "required": true,
+            "type": 7
+          },
+          {
+            "name": "reports",
+            "nameEs": "reports",
+            "description": {
+              "en": "Read-only channel for security reports",
+              "es": "Canal de solo lectura para informes"
+            },
+            "required": true,
+            "type": 7
+          },
+          {
+            "name": "support",
+            "nameEs": "support",
+            "description": {
+              "en": "Read-only channel for support",
+              "es": "Canal de solo lectura para soporte"
+            },
+            "required": true,
+            "type": 7
+          },
+          {
+            "name": "staff_role_1",
+            "description": {
+              "en": "Ticket staff role",
+              "es": "Rol del equipo de soporte"
+            },
+            "required": false,
+            "type": 8
+          },
+          {
+            "name": "staff_role_2",
+            "description": {
+              "en": "Additional staff role",
+              "es": "Rol adicional del equipo"
+            },
+            "required": false,
+            "type": 8
+          },
+          {
+            "name": "staff_role_3",
+            "description": {
+              "en": "Additional staff role",
+              "es": "Rol adicional del equipo"
+            },
+            "required": false,
+            "type": 8
+          },
+          {
+            "name": "staff_role_4",
+            "description": {
+              "en": "Additional staff role",
+              "es": "Rol adicional del equipo"
+            },
+            "required": false,
+            "type": 8
+          },
+          {
+            "name": "staff_role_5",
+            "description": {
+              "en": "Additional staff role",
+              "es": "Rol adicional del equipo"
+            },
+            "required": false,
+            "type": 8
+          }
+        ]
+      }
+    ],
+    "options": []
   }
 ]

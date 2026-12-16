@@ -1,8 +1,19 @@
 import { describe, it, expect } from 'vitest';
+import * as commandExports from '../src/commands.js';
 import { commands, auditCommand } from '../src/commands.js';
 import { buildHelpEmbed } from '../src/commandHelp.js';
-import { InteractionContextType } from 'discord.js';
+import { InteractionContextType, SlashCommandBuilder } from 'discord.js';
 describe('slash command registry', () => {
+  it('registers every exported slash command builder, including tickets', () => {
+    const exportedCommands = Object.entries(commandExports).filter(
+      ([name, value]) => name.endsWith('Command') && value instanceof SlashCommandBuilder,
+    );
+
+    expect(exportedCommands.length).toBeGreaterThan(0);
+    for (const [, command] of exportedCommands) expect(commands).toContain(command);
+    expect(commands.map((command) => command.name)).toContain('tickets');
+  });
+
   it('removes the redundant audit category subcommand', () => {
     expect(auditCommand.toJSON().options?.map((option) => option.name)).not.toContain('category');
   });

@@ -216,6 +216,7 @@ export const helpCommand = new SlashCommandBuilder()
 
 export const ticketsCommand = new SlashCommandBuilder()
   .setName('tickets')
+  .setNameLocalizations(names('tickets'))
   .setDescription('Set up private security support tickets')
   .setDescriptionLocalizations(
     descriptions(
@@ -326,4 +327,5 @@ export const commands = [
   fixCommand,
   settingsCommand,
   helpCommand,
+  ticketsCommand,
 ];

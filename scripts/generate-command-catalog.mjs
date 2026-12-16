@@ -8,6 +8,7 @@ const categoryNames = {
   report: { en: 'Reports', es: 'Informes', key: 'reports' },
   fix: { en: 'Fixes', es: 'Arreglos', key: 'fixes' },
   settings: { en: 'Settings', es: 'Ajustes', key: 'settings' },
+  tickets: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   help: { en: 'General', es: 'General', key: 'general' },
 };
 const local = (values, locale, fallback) => values?.[locale] ?? fallback;
@@ -19,7 +20,7 @@ const permissionName = (value) =>
       : 'No explicit command permission';
 const toOption = (option) => ({
   name: option.name,
-  nameEs: local(option.name_localizations, 'es-ES', option.name),
+  nameEs: option.name_localizations?.['es-ES'],
   description: {
     en: local(option.description_localizations, 'en-US', option.description),
     es: local(option.description_localizations, 'es-ES', option.description),
