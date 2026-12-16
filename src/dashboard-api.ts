@@ -5,6 +5,7 @@ import { EmbedBuilder, type Client } from 'discord.js';
 import { collect } from './collect.js';
 import { runAudit } from './audit.js';
 import { buildFixActions } from './fix.js';
+import { isFixActionModuleEnabled } from './fix-modules.js';
 import {
   applyFixAction,
   undoFixAction,
@@ -26,6 +27,8 @@ const sessions = new Map<
 const states = new Map<string, number>();
 const defaults = { roles: true, channels: true, settings: true, bots: true, webhooks: true };
 const DASHBOARD_FIX_TTL = 10 * 60 * 1000;
+const MODULE_DISABLED_MESSAGE =
+  'Este módulo está desactivado en el panel. / This module is disabled in the dashboard.';
 type PendingDashboardFix = {
   sessionId: string;
   userId: string;
@@ -442,7 +445,10 @@ export function startDashboardServer(
               .startsWith('es')
               ? 'es'
               : 'en';
-            const actions = buildFixActions(snapshot, locale);
+            const modules = await getGuildModules(id);
+            const actions = buildFixActions(snapshot, locale).filter((action) =>
+              isFixActionModuleEnabled(action, modules),
+            );
             const settingsRows = await db(
               'guild_settings?guild_id=eq.' + id + '&select=log_channel_id',
             );
@@ -485,6 +491,12 @@ export function startDashboardServer(
             if (!action) {
               json(res, 409, {
                 error: 'This fix is no longer available. Refresh the action list.',
+              });
+              return;
+            }
+            if (!isFixActionModuleEnabled(action, await getGuildModules(id))) {
+              json(res, 403, {
+                error: MODULE_DISABLED_MESSAGE,
               });
               return;
             }
@@ -538,6 +550,12 @@ export function startDashboardServer(
             ) {
               pendingDashboardFixes.delete(token);
               json(res, 410, { error: 'Fix preview expired. Request a new preview.' });
+              return;
+            }
+            if (!isFixActionModuleEnabled(pending.action, await getGuildModules(id))) {
+              json(res, 403, {
+                error: MODULE_DISABLED_MESSAGE,
+              });
               return;
             }
             if (pending.action.kind === 'role-permissions' && !canManageRoles(guild)) {

@@ -33,6 +33,7 @@ import { buildHelpEmbed } from './commandHelp.js';
 import { commands } from './commands.js';
 import { registerCommands } from './registerCommands.js';
 import { buildFixActions, type FixAction } from './fix.js';
+import { isFixActionModuleEnabled } from './fix-modules.js';
 import {
   applyFixAction,
   undoFixAction,
@@ -481,7 +482,7 @@ async function dmBuildActions(guild: Guild) {
   const snapshot = await collect(guild, presences);
   const modules = await getGuildModules(guild.id);
   return buildFixActions(snapshot, 'en').filter((action) =>
-    action.kind === 'guild-setting' ? modules.settings : modules.roles,
+    isFixActionModuleEnabled(action, modules),
   );
 }
 async function dmGeneratePlan(
