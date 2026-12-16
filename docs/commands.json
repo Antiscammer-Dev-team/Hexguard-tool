@@ -1,6 +1,7 @@
 [
   {
     "name": "audit",
+    "nameEs": "auditoria",
     "category": "audit",
     "categoryLabel": {
       "en": "Audit",
@@ -13,67 +14,67 @@
     "permission": "Manage Server",
     "permissionEs": "Gestionar servidor",
     "permissionNote": null,
-    "options": [],
     "subcommands": [
       {
         "name": "full",
+        "nameEs": "completa",
         "description": {
           "en": "Run the full server audit",
           "es": "Ejecuta la auditoría completa del servidor"
         },
-        "options": [],
-        "nameEs": "completa"
+        "options": []
       },
       {
         "name": "roles",
+        "nameEs": "roles",
         "description": {
           "en": "Audit roles and permissions",
           "es": "Audita roles y permisos"
         },
-        "options": [],
-        "nameEs": "roles"
+        "options": []
       },
       {
         "name": "channels",
+        "nameEs": "canales",
         "description": {
           "en": "Audit channels and permission overwrites",
           "es": "Audita canales y sobrescrituras de permisos"
         },
-        "options": [],
-        "nameEs": "canales"
+        "options": []
       },
       {
         "name": "bots",
+        "nameEs": "bots",
         "description": {
           "en": "List bots, integrations and permissions",
           "es": "Lista bots, integraciones y permisos"
         },
-        "options": [],
-        "nameEs": "bots"
+        "options": []
       },
       {
         "name": "webhooks",
+        "nameEs": "webhooks",
         "description": {
           "en": "Audit server webhooks",
           "es": "Audita los webhooks del servidor"
         },
-        "options": [],
-        "nameEs": "webhooks"
+        "options": []
       },
       {
         "name": "settings",
+        "nameEs": "ajustes",
         "description": {
           "en": "Audit server security settings",
           "es": "Audita los ajustes de seguridad del servidor"
         },
-        "options": [],
-        "nameEs": "ajustes"
+        "options": []
       }
     ],
-    "nameEs": "auditoria"
+    "options": []
   },
   {
     "name": "check",
+    "nameEs": "comprobar",
     "category": "checks",
     "categoryLabel": {
       "en": "Checks",
@@ -86,10 +87,10 @@
     "permission": "Manage Server",
     "permissionEs": "Gestionar servidor",
     "permissionNote": null,
-    "options": [],
     "subcommands": [
       {
         "name": "role",
+        "nameEs": "rol",
         "description": {
           "en": "Review a role's permissions",
           "es": "Revisa los permisos de un rol"
@@ -97,19 +98,19 @@
         "options": [
           {
             "name": "role",
+            "nameEs": "rol",
             "description": {
               "en": "Role to inspect",
               "es": "Rol que quieres revisar"
             },
             "required": true,
-            "type": 6,
-            "nameEs": "rol"
+            "type": 8
           }
-        ],
-        "nameEs": "rol"
+        ]
       },
       {
         "name": "channel",
+        "nameEs": "canal",
         "description": {
           "en": "Review a channel's visibility and overwrites",
           "es": "Revisa la visibilidad y los permisos de un canal"
@@ -117,22 +118,22 @@
         "options": [
           {
             "name": "channel",
+            "nameEs": "canal",
             "description": {
               "en": "Channel to inspect",
               "es": "Canal que quieres revisar"
             },
             "required": true,
-            "type": 7,
-            "nameEs": "canal"
+            "type": 7
           }
-        ],
-        "nameEs": "canal"
+        ]
       }
     ],
-    "nameEs": "comprobar"
+    "options": []
   },
   {
     "name": "score",
+    "nameEs": "puntuacion",
     "category": "reports",
     "categoryLabel": {
       "en": "Reports",
@@ -146,11 +147,11 @@
     "permissionEs": "Gestionar servidor",
     "permissionNote": null,
     "subcommands": [],
-    "options": [],
-    "nameEs": "puntuacion"
+    "options": []
   },
   {
     "name": "report",
+    "nameEs": "informe",
     "category": "reports",
     "categoryLabel": {
       "en": "Reports",
@@ -163,22 +164,22 @@
     "permission": "Manage Server",
     "permissionEs": "Gestionar servidor",
     "permissionNote": null,
-    "options": [],
     "subcommands": [
       {
         "name": "export",
+        "nameEs": "exportar",
         "description": {
           "en": "Export the complete report as JSON",
           "es": "Exporta el informe completo en JSON"
         },
-        "options": [],
-        "nameEs": "exportar"
+        "options": []
       }
     ],
-    "nameEs": "informe"
+    "options": []
   },
   {
     "name": "fix",
+    "nameEs": "arreglar",
     "category": "fixes",
     "categoryLabel": {
       "en": "Fixes",
@@ -198,19 +199,19 @@
     "options": [
       {
         "name": "log_channel",
+        "nameEs": "canal_registro",
         "description": {
           "en": "Channel for logging confirmed changes",
           "es": "Canal donde registrar los cambios confirmados"
         },
         "required": true,
-        "type": 7,
-        "nameEs": "canal_registro"
+        "type": 7
       }
-    ],
-    "nameEs": "arreglar"
+    ]
   },
   {
     "name": "settings",
+    "nameEs": "ajustes",
     "category": "settings",
     "categoryLabel": {
       "en": "Settings",
@@ -224,11 +225,11 @@
     "permissionEs": "Gestionar servidor",
     "permissionNote": null,
     "subcommands": [],
-    "options": [],
-    "nameEs": "ajustes"
+    "options": []
   },
   {
     "name": "help",
+    "nameEs": "ayuda",
     "category": "general",
     "categoryLabel": {
       "en": "General",
@@ -242,8 +243,7 @@
     "permissionEs": "Gestionar servidor",
     "permissionNote": null,
     "subcommands": [],
-    "options": [],
-    "nameEs": "ayuda"
+    "options": []
   },
   {
     "name": "tickets",
@@ -281,7 +281,7 @@
           },
           {
             "name": "reports",
-            "nameEs": "reports",
+            "nameEs": "informes",
             "description": {
               "en": "Read-only channel for security reports",
               "es": "Canal de solo lectura para informes"
@@ -291,7 +291,7 @@
           },
           {
             "name": "support",
-            "nameEs": "support",
+            "nameEs": "soporte",
             "description": {
               "en": "Read-only channel for support",
               "es": "Canal de solo lectura para soporte"
@@ -300,7 +300,18 @@
             "type": 7
           },
           {
+            "name": "decisions_channel",
+            "nameEs": "canal_decisiones",
+            "description": {
+              "en": "Optional public channel for ticket decisions",
+              "es": "Canal público opcional para decisiones"
+            },
+            "required": false,
+            "type": 7
+          },
+          {
             "name": "staff_role_1",
+            "nameEs": "rol_staff_1",
             "description": {
               "en": "Ticket staff role",
               "es": "Rol del equipo de soporte"
@@ -310,6 +321,7 @@
           },
           {
             "name": "staff_role_2",
+            "nameEs": "rol_staff_2",
             "description": {
               "en": "Additional staff role",
               "es": "Rol adicional del equipo"
@@ -319,6 +331,7 @@
           },
           {
             "name": "staff_role_3",
+            "nameEs": "rol_staff_3",
             "description": {
               "en": "Additional staff role",
               "es": "Rol adicional del equipo"
@@ -328,6 +341,7 @@
           },
           {
             "name": "staff_role_4",
+            "nameEs": "rol_staff_4",
             "description": {
               "en": "Additional staff role",
               "es": "Rol adicional del equipo"
@@ -337,12 +351,43 @@
           },
           {
             "name": "staff_role_5",
+            "nameEs": "rol_staff_5",
             "description": {
               "en": "Additional staff role",
               "es": "Rol adicional del equipo"
             },
             "required": false,
             "type": 8
+          }
+        ]
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Set a department status and update its status embed",
+          "es": "Cambia el estado de un departamento y actualiza su embed"
+        },
+        "options": [
+          {
+            "name": "department",
+            "nameEs": "departamento",
+            "description": {
+              "en": "Ticket department",
+              "es": "Departamento de tickets"
+            },
+            "required": true,
+            "type": 3
+          },
+          {
+            "name": "status",
+            "nameEs": "estado",
+            "description": {
+              "en": "Department availability",
+              "es": "Disponibilidad del departamento"
+            },
+            "required": true,
+            "type": 3
           }
         ]
       }

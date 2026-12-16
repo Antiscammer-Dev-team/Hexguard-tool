@@ -8,6 +8,7 @@ import {
 
 export type TicketDepartmentKey = 'appeal' | 'report' | 'support';
 export type TicketStatus = 'open' | 'claimed' | 'closed' | 'approved' | 'denied' | 'error';
+export type TicketDepartmentStatus = 'open' | 'paused';
 
 export class TicketsNotEnabledError extends Error {
   constructor() {
@@ -65,6 +66,7 @@ export type TicketCase = {
   assigned_staff_id: string | null;
   decision_reason: string | null;
   closed_at: string | null;
+  created_at?: string;
 };
 
 export const ticketDepartments: Array<{
@@ -141,6 +143,81 @@ export const ticketDepartments: Array<{
     color: 0x2ecc71,
   },
 ];
+
+export function buildPublicTicketDecisionEmbed(input: {
+  caseNumber: string;
+  requesterUsername: string;
+  requesterMention: string;
+  reason: string;
+  approved: boolean;
+  nextAppealAt: string | null;
+  appealApplicable: boolean;
+  spanish: boolean;
+}) {
+  const dateLabel = !input.appealApplicable
+    ? input.spanish
+      ? 'No aplicable'
+      : 'Not applicable'
+    : input.nextAppealAt
+      ? new Date(input.nextAppealAt).toLocaleString(input.spanish ? 'es-ES' : 'en-US', {
+          timeZone: 'UTC',
+        }) + ' UTC'
+      : input.spanish
+        ? 'Disponible inmediatamente'
+        : 'Available immediately';
+  return new EmbedBuilder()
+    .setColor(input.approved ? 0x2ecc71 : 0xe74c3c)
+    .setTitle(
+      input.approved
+        ? input.spanish
+          ? 'Caso aprobado'
+          : 'Ticket approved'
+        : input.spanish
+          ? 'Caso denegado'
+          : 'Ticket denied',
+    )
+    .setDescription((input.spanish ? 'Solicitante: ' : 'Requester: ') + input.requesterMention)
+    .addFields(
+      { name: input.spanish ? 'Caso' : 'Case', value: input.caseNumber, inline: true },
+      {
+        name: input.spanish ? 'Solicitante' : 'Requester',
+        value: input.requesterUsername,
+        inline: true,
+      },
+      { name: input.spanish ? 'Motivo' : 'Reason', value: input.reason.slice(0, 1024) },
+      {
+        name: input.spanish ? 'Puede volver a apelar' : 'Next appeal',
+        value: dateLabel,
+      },
+    )
+    .setTimestamp();
+}
+
+export function buildTicketDepartmentStatusEmbed(
+  key: TicketDepartmentKey,
+  status: TicketDepartmentStatus,
+  spanish: boolean,
+) {
+  const department = ticketDepartments.find((item) => item.key === key);
+  const paused = status === 'paused';
+  return new EmbedBuilder()
+    .setColor(paused ? 0xe67e22 : 0x2ecc71)
+    .setTitle(
+      'Hexguard · ' +
+        (department?.title[spanish ? 'es' : 'en'] ?? key) +
+        (spanish ? ' · Estado' : ' · Status'),
+    )
+    .setDescription(
+      paused
+        ? spanish
+          ? '🔴 **PAUSADO** · No se aceptan nuevas solicitudes temporalmente.'
+          : '🔴 **PAUSED** · New requests are temporarily unavailable.'
+        : spanish
+          ? '🟢 **ABIERTO** · Se aceptan nuevas solicitudes.'
+          : '🟢 **OPEN** · New requests are being accepted.',
+    )
+    .setTimestamp();
+}
 
 export function isSpanish(locale: string) {
   return locale.toLowerCase().startsWith('es');
@@ -267,11 +344,16 @@ export async function saveTicketSetup(
   guildId: string,
   staffRoleIds: string[],
   departments: Array<{ key: TicketDepartmentKey; channelId: string }>,
+  decisionsChannelId: string | null = null,
 ) {
   await ticketsDb('tickets_settings?on_conflict=guild_id', {
     method: 'POST',
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({ guild_id: guildId, staff_role_ids: staffRoleIds }),
+    body: JSON.stringify({
+      guild_id: guildId,
+      staff_role_ids: staffRoleIds,
+      decisions_channel_id: decisionsChannelId,
+    }),
   });
 
   for (const department of departments) {
@@ -288,38 +370,57 @@ export async function saveTicketSetup(
   }
 }
 
-export async function getTicketSettings(
-  guildId: string,
-): Promise<{ staff_role_ids: string[]; cooldowns: Record<string, number> }> {
+export async function getTicketSettings(guildId: string): Promise<{
+  staff_role_ids: string[];
+  cooldowns: Record<string, number>;
+  decisions_channel_id: string | null;
+}> {
   const rows = await ticketsDb(
     'tickets_settings?guild_id=eq.' +
       encodeURIComponent(guildId) +
-      '&select=staff_role_ids,cooldowns',
+      '&select=staff_role_ids,cooldowns,decisions_channel_id',
   );
   const row = Array.isArray(rows)
-    ? (rows[0] as { staff_role_ids?: string[]; cooldowns?: Record<string, number> } | undefined)
+    ? (rows[0] as
+        | {
+            staff_role_ids?: string[];
+            cooldowns?: Record<string, number>;
+            decisions_channel_id?: string | null;
+          }
+        | undefined)
     : undefined;
 
   return {
     staff_role_ids: Array.isArray(row?.staff_role_ids) ? row.staff_role_ids : [],
     cooldowns: row?.cooldowns && typeof row.cooldowns === 'object' ? row.cooldowns : {},
+    decisions_channel_id: row?.decisions_channel_id ?? null,
   };
 }
 
 export async function getTicketDepartment(
   guildId: string,
   key: TicketDepartmentKey,
-): Promise<{ panel_channel_id: string } | null> {
+): Promise<{
+  panel_channel_id: string;
+  status: TicketDepartmentStatus;
+  status_message_id: string | null;
+} | null> {
   const rows = await ticketsDb(
     'tickets_departments?guild_id=eq.' +
       encodeURIComponent(guildId) +
       '&department_key=eq.' +
       encodeURIComponent(key) +
-      '&enabled=eq.true&select=panel_channel_id',
+      '&enabled=eq.true&select=panel_channel_id,status,status_message_id',
   );
 
   return Array.isArray(rows)
-    ? ((rows[0] as { panel_channel_id: string } | undefined) ?? null)
+    ? ((rows[0] as
+        | {
+            panel_channel_id: string;
+            status: TicketDepartmentStatus;
+            status_message_id: string | null;
+          }
+        | undefined) ?? null)
     : null;
 }
 
@@ -421,4 +522,39 @@ export async function getTicketCase(id: number): Promise<TicketCase | null> {
   const rows = await ticketsDb('tickets_cases?id=eq.' + id + '&select=*');
 
   return Array.isArray(rows) ? ((rows[0] as TicketCase | undefined) ?? null) : null;
+}
+
+export async function updateTicketDepartmentStatus(
+  guildId: string,
+  key: TicketDepartmentKey,
+  status: TicketDepartmentStatus,
+  statusMessageId: string,
+) {
+  await ticketsDb(
+    'tickets_departments?guild_id=eq.' +
+      encodeURIComponent(guildId) +
+      '&department_key=eq.' +
+      encodeURIComponent(key),
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        status,
+        status_message_id: statusMessageId,
+        updated_at: new Date().toISOString(),
+      }),
+    },
+  );
+}
+
+export async function createTicketTranscript(
+  caseId: number,
+  content: string,
+  messageCount: number,
+) {
+  await ticketsDb('tickets_transcripts', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ case_id: caseId, content, message_count: messageCount }),
+  });
 }

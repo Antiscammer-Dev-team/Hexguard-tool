@@ -46,6 +46,7 @@ import {
   handleTicketButton,
   handleTicketModal,
   setupTicketPanels,
+  updateTicketDepartmentStatusCommand,
 } from './tickets-interactions.js';
 
 const token = process.env.DISCORD_TOKEN;
@@ -1119,6 +1120,23 @@ client.on(Events.InteractionCreate, async (i) => {
             : i.locale.toLowerCase().startsWith('es')
               ? 'No se pudo configurar el módulo de tickets.'
               : 'The tickets module could not be configured.',
+        );
+      }
+      return;
+    }
+    if (commandName === 'tickets' && i.options.getSubcommand() === 'status') {
+      try {
+        await updateTicketDepartmentStatusCommand(i);
+      } catch (error) {
+        console.error('Ticket department status update failed:', error);
+        await i.editReply(
+          isMissingTicketsSchemaError(error)
+            ? i.locale.toLowerCase().startsWith('es')
+              ? 'El módulo de tickets aún no está activado. Un administrador debe aplicar supabase/tickets-pr2.sql.'
+              : 'The tickets module is not enabled yet. An administrator must apply supabase/tickets-pr2.sql.'
+            : i.locale.toLowerCase().startsWith('es')
+              ? 'No se pudo actualizar el estado del departamento.'
+              : 'The department status could not be updated.',
         );
       }
       return;

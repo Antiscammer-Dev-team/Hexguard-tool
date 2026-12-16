@@ -3,6 +3,8 @@ import {
   buildTicketPanel,
   buildTicketStaffControls,
   buildTicketSummary,
+  buildPublicTicketDecisionEmbed,
+  buildTicketDepartmentStatusEmbed,
   getTicketCooldownRemaining,
   hasManageServer,
   isMissingTicketsSchemaError,
@@ -112,11 +114,15 @@ describe('ticket persistence', () => {
         { key: 'report', channelId: 'channel-2' },
         { key: 'support', channelId: 'channel-3' },
       ],
+      'decisions-1',
     );
     expect(fetchMock).toHaveBeenCalledTimes(4);
     const calls = fetchMock.mock.calls.map(([url]) => String(url));
     expect(calls[0]).toContain('/rest/v1/tickets_settings?on_conflict=guild_id');
     expect(calls.slice(1).every((url) => url.includes('/rest/v1/tickets_departments?'))).toBe(true);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      decisions_channel_id: 'decisions-1',
+    });
     for (const [, init] of fetchMock.mock.calls) {
       expect((init as RequestInit).headers).toMatchObject({
         apikey: 'service-secret',
@@ -179,5 +185,130 @@ describe('ticket safety guards', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { getTicketSettings, TicketsNotEnabledError } = await import('../src/tickets.js');
     await expect(getTicketSettings('guild-1')).rejects.toBeInstanceOf(TicketsNotEnabledError);
+  });
+});
+
+describe('ticket PR2 public decisions and department status', () => {
+  it('builds localized green approval and red denial embeds with a rendered requester mention', () => {
+    const approved = buildPublicTicketDecisionEmbed({
+      caseNumber: 'HG-00007',
+      requesterUsername: 'ExampleUser',
+      requesterMention: '<@123456789012345678>',
+      reason: 'Evidence reviewed',
+      approved: true,
+      nextAppealAt: '2026-12-17T12:00:00.000Z',
+      appealApplicable: true,
+      spanish: true,
+    }).toJSON();
+    const denied = buildPublicTicketDecisionEmbed({
+      caseNumber: 'HG-00008',
+      requesterUsername: 'ExampleUser',
+      requesterMention: '<@123456789012345678>',
+      reason: 'Insufficient evidence',
+      approved: false,
+      nextAppealAt: null,
+      appealApplicable: true,
+      spanish: false,
+    }).toJSON();
+    expect(approved.color).toBe(0x2ecc71);
+    expect(approved.fields?.map((field) => field.name)).toContain('Puede volver a apelar');
+    expect(approved.fields?.find((field) => field.name === 'Solicitante')?.value).toBe(
+      'ExampleUser',
+    );
+    expect(approved.fields?.every((field) => !field.value.includes('<@'))).toBe(true);
+    expect(approved.description).toContain('<@123456789012345678>');
+    expect(denied.fields?.every((field) => !field.value.includes('<@'))).toBe(true);
+    expect(denied.description).toContain('<@123456789012345678>');
+    expect(denied.color).toBe(0xe74c3c);
+    expect(JSON.stringify(denied)).toContain('Available');
+  });
+
+  it('builds OPEN and PAUSED department status embeds in both languages', () => {
+    const open = buildTicketDepartmentStatusEmbed('appeal', 'open', true).toJSON();
+    const paused = buildTicketDepartmentStatusEmbed('support', 'paused', false).toJSON();
+    expect(open.description).toContain('ABIERTO');
+    expect(paused.description).toContain('PAUSED');
+    expect(open.color).toBe(0x2ecc71);
+    expect(paused.color).toBe(0xe67e22);
+  });
+
+  it('stores a transcript with its case id and message count', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://db.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-secret');
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { createTicketTranscript } = await import('../src/tickets.js');
+    await createTicketTranscript(7, '[2026-12-16T12:00:00.000Z] Staff: closed', 1);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/rest/v1/tickets_transcripts');
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      case_id: 7,
+      message_count: 1,
+      content: expect.stringContaining('Staff: closed'),
+    });
+  });
+
+  it('persists transcripts with real newline characters, not literal backslash-n sequences', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://db.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-secret');
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { persistThreadTranscript } = await import('../src/tickets-interactions.js');
+    const message = {
+      id: 'message-1',
+      createdTimestamp: Date.parse('2026-12-16T12:00:00.000Z'),
+      createdAt: new Date('2026-12-16T12:00:00.000Z'),
+      author: { tag: 'Staff#0001' },
+      content: 'First line',
+      attachments: new Map(),
+      embeds: [{ title: 'Decision', description: 'Second line' }],
+    };
+    const batch = {
+      size: 1,
+      values: () => [message],
+      last: () => ({ id: 'message-1' }),
+    };
+    const thread = {
+      messages: { fetch: vi.fn(async () => batch) },
+    } as never;
+    await persistThreadTranscript(thread, 7);
+    const saved = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(saved.content).toContain('First line');
+    expect(saved.content).toContain('\n');
+    expect(saved.content).not.toContain('\\n');
+  });
+
+  it('blocks /tickets status without Manage Server in Spanish and English', async () => {
+    const { updateTicketDepartmentStatusCommand } = await import('../src/tickets-interactions.js');
+    for (const [locale, expected] of [
+      ['es-ES', 'Necesitas el permiso Gestionar servidor'],
+      ['en-US', 'You need the Manage Server permission'],
+    ]) {
+      const editReply = vi.fn();
+      const interaction = {
+        guild: { id: 'guild-1' },
+        memberPermissions: { has: () => false },
+        locale,
+        editReply,
+      } as never;
+      await updateTicketDepartmentStatusCommand(interaction);
+      expect(editReply).toHaveBeenCalledWith(expect.stringContaining(expected));
+    }
+  });
+
+  it('persists department status and the status message id', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://db.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-secret');
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { updateTicketDepartmentStatus } = await import('../src/tickets.js');
+    await updateTicketDepartmentStatus('guild-1', 'appeal', 'paused', 'message-1');
+    expect(String(fetchMock.mock.calls[0][0])).toContain(
+      'tickets_departments?guild_id=eq.guild-1&department_key=eq.appeal',
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      status: 'paused',
+      status_message_id: 'message-1',
+    });
   });
 });
