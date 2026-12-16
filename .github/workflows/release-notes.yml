@@ -1,0 +1,33 @@
+name: Publish release notes to Discord
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish branded release embed
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
+          RELEASE_NAME: ${{ github.event.release.name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+        run: |
+          test -n "$WEBHOOK_URL" || { echo "Missing DISCORD_RELEASE_WEBHOOK_URL secret"; exit 1; }
+          jq -n --arg name "$RELEASE_NAME" --arg tag "$RELEASE_TAG" --arg url "$RELEASE_URL" --arg body "$RELEASE_BODY" '{
+            username: "Hexguard Releases",
+            avatar_url: "https://hexdrifter0.github.io/Hexguard-Discord-Bot/og-preview.svg",
+            embeds: [{
+              title: ($name | if length > 0 then . else $tag end),
+              url: $url,
+              description: (if ($body | length) > 0 then . else "A new Hexguard release is available." end),
+              color: 58879,
+              author: {name: "HEXGUARD · RELEASE NOTES"},
+              footer: {text: ("Hexguard · " + $tag)},
+              timestamp: now | todate
+            }]
+          }' > payload.json
+          curl --fail-with-body --silent --show-error -H "Content-Type: application/json" --data @payload.json "$WEBHOOK_URL"
