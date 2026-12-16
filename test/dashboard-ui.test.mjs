@@ -106,3 +106,62 @@ describe("dashboard security summary", () => {
     dom.window.close();
   });
 });
+
+describe("dashboard module settings", () => {
+  it("renders only existing modules as real switches and marks unavailable protection modules as coming soon", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/channels": { channels: [{ id: "logs", name: "security-logs" }] }
+    };
+    const { dom } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const { document } = dom.window;
+    expect([...document.querySelectorAll("[data-module]")].map(input => input.dataset.module)).toEqual(["roles", "channels", "settings", "bots", "webhooks"]);
+    expect(document.querySelectorAll(".coming-soon")).toHaveLength(2);
+    expect([...document.querySelectorAll(".coming-soon")].map(card => card.querySelector("h3").textContent)).toEqual(["Anti-nuke", "Anti-raid"]);
+    expect([...document.querySelectorAll(".coming-soon button")].every(button => button.disabled)).toBe(true);
+    dom.window.close();
+  });
+
+  it("shows a fixed unsaved bar, cancels local changes and persists module flags through the existing settings endpoint", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/channels": { channels: [{ id: "logs", name: "security-logs" }] }
+    };
+    const { dom, calls } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const { document } = dom.window;
+    const roles = document.querySelector('[data-module="roles"]');
+    const bar = document.getElementById("unsaved-bar");
+    expect(bar.hidden).toBe(true);
+    roles.click();
+    expect(bar.hidden).toBe(false);
+    expect(bar.textContent).toContain("You have unsaved changes");
+    document.getElementById("cancel-changes").click();
+    expect(roles.checked).toBe(true);
+    expect(bar.hidden).toBe(true);
+    roles.click();
+    document.getElementById("save-changes").click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const saveCall = calls.find(call => call.url === "/api/guilds/123/settings" && call.options.method === "PATCH");
+    expect(saveCall).toBeTruthy();
+    expect(JSON.parse(saveCall.options.body).modules.roles).toBe(false);
+    expect(bar.hidden).toBe(true);
+    dom.window.close();
+  });
+
+  it("keeps module cards and unsaved bar bilingual in Spanish", async () => {
+    const responses = { ...baseResponses, "/api/guilds/123": { latestAudit: null } };
+    const { dom } = dashboard(responses, "es");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const { document } = dom.window;
+    expect(document.querySelector("#settings h3")?.textContent).toBe("Módulos activos");
+    document.querySelector('[data-module="bots"]').click();
+    expect(document.getElementById("unsaved-bar").textContent).toContain("Hay cambios sin guardar");
+    expect(document.getElementById("cancel-changes").textContent).toBe("Cancelar");
+    expect(document.getElementById("save-changes").textContent).toBe("Guardar");
+    dom.window.close();
+  });
+});
