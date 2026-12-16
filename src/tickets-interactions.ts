@@ -235,13 +235,18 @@ export async function setupTicketPanels(i: ChatInputCommandInteraction) {
   );
 }
 
-async function isTicketStaff(
+export async function isTicketStaff(
   guild: NonNullable<ButtonInteraction['guild']>,
   userId: string,
   roleIds: string[],
-) {
-  const member = await guild.members.fetch(userId);
-  return isTicketStaffMember(roleIds, member.roles.cache.keys());
+): Promise<boolean> {
+  if (userId === guild.ownerId) return true;
+  const member = await guild.members.fetch(userId).catch(() => null);
+  if (!member) return false;
+  return (
+    member.permissions.has(PermissionFlagsBits.Administrator) ||
+    isTicketStaffMember(roleIds, member.roles.cache.keys())
+  );
 }
 
 export async function persistThreadTranscript(thread: ThreadChannel, caseId: number) {

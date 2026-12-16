@@ -3,8 +3,15 @@ import { PermissionFlagsBits } from 'discord.js';
 import {
   getTicketSetupPermissionErrorMessage,
   handleTicketFaqMenu,
+  isTicketStaff,
   setupTicketPanels,
 } from '../src/tickets-interactions.js';
+import {
+  getTicketSchemaErrorMessage,
+  getTicketSetupErrorMessage,
+  getTicketStatusErrorMessage,
+  runTicketHandlerSafely,
+} from '../src/ticket-safety.js';
 import {
   buildTicketPanel,
   buildTicketFaqMenu,
@@ -491,5 +498,177 @@ describe('ticket PR2 public decisions and department status', () => {
       status: 'paused',
       status_message_id: 'message-1',
     });
+  });
+});
+
+describe('ticket staff authorization', () => {
+  it('always treats the guild owner as ticket staff without fetching membership', async () => {
+    const fetch = vi.fn();
+    const guild = { ownerId: 'owner-1', members: { fetch } } as never;
+    await expect(isTicketStaff(guild, 'owner-1', [])).resolves.toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('treats an Administrator as ticket staff without a configured staff role', async () => {
+    const member = {
+      permissions: {
+        has: (permission: bigint) => permission === PermissionFlagsBits.Administrator,
+      },
+      roles: { cache: new Map() },
+    };
+    const guild = {
+      ownerId: 'owner-1',
+      members: { fetch: vi.fn().mockResolvedValue(member) },
+    } as never;
+    await expect(isTicketStaff(guild, 'admin-1', [])).resolves.toBe(true);
+  });
+
+  it('does not treat a regular member without a configured role as staff', async () => {
+    const member = {
+      permissions: { has: () => false },
+      roles: { cache: new Map() },
+    };
+    const guild = {
+      ownerId: 'owner-1',
+      members: { fetch: vi.fn().mockResolvedValue(member) },
+    } as never;
+    await expect(isTicketStaff(guild, 'member-1', ['staff-role'])).resolves.toBe(false);
+  });
+
+  it('treats a failed member fetch as not staff', async () => {
+    const guild = {
+      ownerId: 'owner-1',
+      members: { fetch: vi.fn().mockRejectedValue(new Error('Unknown Member')) },
+    } as never;
+    await expect(isTicketStaff(guild, 'missing-1', ['staff-role'])).resolves.toBe(false);
+  });
+});
+
+describe('ticket interaction error boundary', () => {
+  it('catches a throwing handler, replies ephemerally in Spanish and never rejects', async () => {
+    const interaction = {
+      locale: 'es-ES',
+      deferred: false,
+      replied: false,
+      reply: vi.fn().mockResolvedValue(undefined),
+      followUp: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+    };
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(
+      runTicketHandlerSafely(interaction, 'Ticket button failed', async () => {
+        throw new Error('simulated handler failure');
+      }),
+    ).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledOnce();
+    expect(interaction.reply).toHaveBeenCalledWith({
+      content: 'No se pudo completar la acción de tickets. Inténtalo de nuevo más tarde.',
+      flags: 64,
+    });
+    expect(interaction.followUp).not.toHaveBeenCalled();
+  });
+
+  it('maps setup permission error 50013 to the channel-specific permissions guidance', async () => {
+    const interaction = {
+      locale: 'es-ES',
+      deferred: false,
+      replied: false,
+      reply: vi.fn().mockResolvedValue(undefined),
+      followUp: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+    };
+    const error = Object.assign(new Error('Missing Permissions'), {
+      code: 50013,
+      channelName: 'appeals',
+    });
+    await runTicketHandlerSafely(
+      interaction,
+      'Ticket setup failed',
+      async () => {
+        throw error;
+      },
+      getTicketSetupErrorMessage,
+    );
+    expect(interaction.reply).toHaveBeenCalledWith({
+      content: expect.stringContaining('#appeals'),
+      flags: 64,
+    });
+    expect(interaction.reply.mock.calls[0][0].content).toContain('Gestionar permisos');
+  });
+
+  it('maps missing ticket schema to the setup migration path', async () => {
+    const interaction = {
+      locale: 'en-US',
+      deferred: false,
+      replied: false,
+      reply: vi.fn().mockResolvedValue(undefined),
+      followUp: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+    };
+    await runTicketHandlerSafely(
+      interaction,
+      'Ticket setup failed',
+      async () => {
+        throw new Error('PGRST205: Could not find the table tickets_settings');
+      },
+      getTicketSetupErrorMessage,
+    );
+    expect(interaction.reply.mock.calls[0][0].content).toContain('supabase/tickets.sql');
+    expect(
+      getTicketStatusErrorMessage(
+        new Error('PGRST205: Could not find the table tickets_departments'),
+        'en-US',
+      ),
+    ).toContain('supabase/tickets-pr2.sql');
+    expect(getTicketSchemaErrorMessage(new Error('Network timeout'), 'en-US')).toBeNull();
+  });
+
+  it('uses an ephemeral follow-up when the interaction was already replied', async () => {
+    const interaction = {
+      locale: 'en-US',
+      deferred: true,
+      replied: true,
+      reply: vi.fn().mockResolvedValue(undefined),
+      followUp: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+    };
+    await runTicketHandlerSafely(interaction, 'Ticket button failed', async () => {
+      throw new Error('simulated handler failure');
+    });
+    expect(interaction.reply).not.toHaveBeenCalled();
+    expect(interaction.editReply).not.toHaveBeenCalled();
+    expect(interaction.followUp).toHaveBeenCalledWith({
+      content: 'The ticket action could not be completed. Please try again later.',
+      flags: 64,
+    });
+  });
+
+  it('edits the deferred ephemeral response after a handler failure', async () => {
+    const interaction = {
+      locale: 'en-US',
+      deferred: true,
+      replied: false,
+      reply: vi.fn().mockResolvedValue(undefined),
+      followUp: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+    };
+    const error = new Error('simulated modal failure');
+    const mapError = vi.fn((_caught: unknown, locale: string) =>
+      locale === 'en-US' ? 'Mapped deferred error.' : null,
+    );
+    await expect(
+      runTicketHandlerSafely(
+        interaction,
+        'Ticket modal failed',
+        async () => {
+          throw error;
+        },
+        mapError,
+      ),
+    ).resolves.toBeUndefined();
+    expect(mapError).toHaveBeenCalledWith(error, 'en-US');
+    expect(interaction.reply).not.toHaveBeenCalled();
+    expect(interaction.editReply).toHaveBeenCalledWith('Mapped deferred error.');
+    expect(interaction.followUp).not.toHaveBeenCalled();
   });
 });
