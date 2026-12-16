@@ -44,6 +44,7 @@ import { isSpanishRequest, noFixesReply, selectAllowedFixIds } from './dm-assist
 import { isMissingTicketsSchemaError } from './tickets.js';
 import {
   handleTicketButton,
+  handleTicketFaqMenu,
   handleTicketModal,
   setupTicketPanels,
   updateTicketDepartmentStatusCommand,
@@ -1033,6 +1034,26 @@ client.on(Events.InteractionCreate, async (i) => {
             : i.locale.toLowerCase().startsWith('es')
               ? 'No se pudo completar la acción del ticket.'
               : 'The ticket action could not be completed.',
+          flags: MessageFlags.Ephemeral,
+        })
+        .catch(() => undefined);
+    }
+    return;
+  }
+  if (i.isStringSelectMenu() && i.customId.startsWith('tickets:faq:')) {
+    try {
+      await handleTicketFaqMenu(i);
+    } catch (error) {
+      console.error('Ticket FAQ failed:', error);
+      await i
+        .reply({
+          content: isMissingTicketsSchemaError(error)
+            ? i.locale.toLowerCase().startsWith('es')
+              ? 'El módulo de tickets aún no está activado. Un administrador debe aplicar supabase/tickets.sql.'
+              : 'The tickets module is not enabled yet. An administrator must apply supabase/tickets.sql.'
+            : i.locale.toLowerCase().startsWith('es')
+              ? 'No se pudo cargar la respuesta. Inténtalo de nuevo más tarde.'
+              : 'The answer could not be loaded. Please try again later.',
           flags: MessageFlags.Ephemeral,
         })
         .catch(() => undefined);

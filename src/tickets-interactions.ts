@@ -11,12 +11,14 @@ import {
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type ModalSubmitInteraction,
+  type StringSelectMenuInteraction,
   type TextChannel,
   type NewsChannel,
   type ThreadChannel,
 } from 'discord.js';
 import {
   buildTicketPanel,
+  buildTicketFaqAnswer,
   buildPublicTicketDecisionEmbed,
   buildTicketDepartmentStatusEmbed,
   buildTicketStaffControls,
@@ -35,10 +37,12 @@ import {
   isSpanish,
   saveTicketSetup,
   ticketDepartments,
+  ticketFaqs,
   updateTicketCase,
   updateTicketDepartmentStatus,
   type TicketDepartmentKey,
   type TicketDepartmentStatus,
+  type TicketFaqKey,
 } from './tickets.js';
 
 export async function setupTicketPanels(i: ChatInputCommandInteraction) {
@@ -264,6 +268,46 @@ export async function updateTicketDepartmentStatusCommand(i: ChatInputCommandInt
       ? 'Estado actualizado: ' + (status === 'open' ? 'ABIERTO' : 'PAUSADO') + '.'
       : 'Department status updated: ' + (status === 'open' ? 'OPEN' : 'PAUSED') + '.',
   );
+}
+
+export async function handleTicketFaqMenu(i: StringSelectMenuInteraction) {
+  if (!i.guild) {
+    await i.reply({
+      content: isSpanish(i.locale)
+        ? 'Este menú solo funciona en un servidor.'
+        : 'This menu only works in a server.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  const [, action, departmentValue] = i.customId.split(':');
+  const department = departmentValue as TicketDepartmentKey;
+  if (action !== 'faq' || !ticketDepartments.some((item) => item.key === department)) {
+    await i.reply({
+      content: isSpanish(i.locale)
+        ? 'Esta pregunta frecuente no es válida.'
+        : 'This FAQ selection is invalid.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  const faq = i.values[0] as TicketFaqKey;
+  if (!ticketFaqs[department].some((option) => option.value === faq)) {
+    await i.reply({
+      content: isSpanish(i.locale)
+        ? 'Esta pregunta frecuente no es válida.'
+        : 'This FAQ selection is invalid.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  const settings = faq === 'appeal_cooldown' ? await getTicketSettings(i.guild.id) : null;
+  const cooldown = Number(settings?.cooldowns.appeal ?? 0);
+  await i.reply({
+    content: buildTicketFaqAnswer(department, faq, cooldown, isSpanish(i.locale)),
+    flags: MessageFlags.Ephemeral,
+    allowedMentions: { parse: [] },
+  });
 }
 
 export async function handleTicketButton(i: ButtonInteraction) {

@@ -3,6 +3,7 @@ import {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
+  StringSelectMenuBuilder,
   type ColorResolvable,
 } from 'discord.js';
 
@@ -223,6 +224,155 @@ export function isSpanish(locale: string) {
   return locale.toLowerCase().startsWith('es');
 }
 
+export type TicketFaqKey =
+  'response_time' | 'evidence' | 'appeal_cooldown' | 'after_submit' | 'compromised_account';
+
+export const ticketFaqs: Record<
+  TicketDepartmentKey,
+  Array<{ value: TicketFaqKey; label: { en: string; es: string } }>
+> = {
+  appeal: [
+    {
+      value: 'response_time',
+      label: { en: 'How long does a review take?', es: '¿Cuánto tarda una revisión?' },
+    },
+    {
+      value: 'evidence',
+      label: { en: 'What evidence should I provide?', es: '¿Qué pruebas debo aportar?' },
+    },
+    {
+      value: 'appeal_cooldown',
+      label: { en: 'When can I appeal again?', es: '¿Cuándo puedo volver a apelar?' },
+    },
+    {
+      value: 'compromised_account',
+      label: { en: 'My account was compromised', es: 'Han comprometido mi cuenta' },
+    },
+  ],
+  report: [
+    {
+      value: 'response_time',
+      label: { en: 'How long does a report take?', es: '¿Cuánto tarda un informe?' },
+    },
+    {
+      value: 'evidence',
+      label: { en: 'What evidence should I provide?', es: '¿Qué pruebas debo aportar?' },
+    },
+    {
+      value: 'after_submit',
+      label: {
+        en: 'What happens after I submit my case?',
+        es: '¿Qué pasa después de enviar mi caso?',
+      },
+    },
+    {
+      value: 'compromised_account',
+      label: { en: 'Report a compromised account', es: 'Reportar una cuenta comprometida' },
+    },
+  ],
+  support: [
+    {
+      value: 'response_time',
+      label: { en: 'How long does support take?', es: '¿Cuánto tarda soporte?' },
+    },
+    {
+      value: 'evidence',
+      label: { en: 'What details should I include?', es: '¿Qué información debo incluir?' },
+    },
+    {
+      value: 'after_submit',
+      label: {
+        en: 'What happens after I submit my case?',
+        es: '¿Qué pasa después de enviar mi caso?',
+      },
+    },
+    {
+      value: 'compromised_account',
+      label: { en: 'My account was compromised', es: 'Han comprometido mi cuenta' },
+    },
+  ],
+};
+
+export function buildTicketFaqMenu(department: TicketDepartmentKey, spanish: boolean) {
+  const language = spanish ? 'es' : 'en';
+  return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId('tickets:faq:' + department)
+      .setPlaceholder(spanish ? 'Preguntas frecuentes' : 'Frequently asked questions')
+      .addOptions(
+        ticketFaqs[department].map((faq) => ({
+          label: faq.label[language],
+          value: faq.value,
+        })),
+      ),
+  );
+}
+
+function formatFaqDuration(seconds: number, spanish: boolean) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return spanish ? '0 segundos' : '0 seconds';
+  const units: Array<[number, string, string]> = [
+    [86400, 'día', 'day'],
+    [3600, 'hora', 'hour'],
+    [60, 'minuto', 'minute'],
+  ];
+  let remaining = Math.floor(seconds);
+  const parts: string[] = [];
+  for (const [size, es, en] of units) {
+    const count = Math.floor(remaining / size);
+    if (count > 0) {
+      parts.push(
+        count + ' ' + (spanish ? es + (count === 1 ? '' : 's') : en + (count === 1 ? '' : 's')),
+      );
+      remaining %= size;
+    }
+  }
+  if (remaining > 0 || parts.length === 0) {
+    parts.push(remaining + (spanish ? ' segundo' : ' second') + (remaining === 1 ? '' : 's'));
+  }
+  return parts.join(spanish ? ' ' : ' ');
+}
+
+export function buildTicketFaqAnswer(
+  department: TicketDepartmentKey,
+  faq: TicketFaqKey,
+  appealCooldownSeconds: number,
+  spanish: boolean,
+) {
+  if (faq === 'appeal_cooldown') {
+    if (appealCooldownSeconds <= 0) {
+      return spanish
+        ? 'No hay un tiempo de espera adicional configurado para volver a apelar. Si tu caso sigue abierto, espera a que el equipo lo resuelva.'
+        : 'No additional waiting period is configured before appealing again. If your case is still open, wait for the team to resolve it.';
+    }
+    return spanish
+      ? 'El tiempo de espera configurado para nuevas apelaciones es de ' +
+          formatFaqDuration(appealCooldownSeconds, true) +
+          ' desde el cierre del último caso. El sistema comprobará el tiempo restante automáticamente.'
+      : 'The configured waiting period for new appeals is ' +
+          formatFaqDuration(appealCooldownSeconds, false) +
+          ' from the previous case closing. The system checks the remaining time automatically.';
+  }
+  const answers: Record<Exclude<TicketFaqKey, 'appeal_cooldown'>, { en: string; es: string }> = {
+    response_time: {
+      en: 'The team reviews requests as soon as staff availability allows. Response times vary; submitting multiple tickets will not speed up the review.',
+      es: 'El equipo revisa las solicitudes según la disponibilidad del personal. El tiempo puede variar; enviar varios tickets no acelera la revisión.',
+    },
+    evidence: {
+      en: 'Include a clear timeline, relevant usernames, message links, screenshots and any steps already taken. Share only information relevant to the case; never send passwords, tokens or recovery codes.',
+      es: 'Incluye una cronología clara, nombres de usuario, enlaces a mensajes, capturas y las medidas que ya hayas tomado. Comparte solo información relevante; nunca envíes contraseñas, tokens ni códigos de recuperación.',
+    },
+    after_submit: {
+      en: 'After you submit your case, the team reviews the information and may ask for additional details. You can follow updates in your ticket thread; please avoid opening duplicate cases.',
+      es: 'Después de enviar tu caso, el equipo revisará la información y puede pedirte más detalles. Puedes seguir las novedades en el hilo de tu ticket; evita abrir casos duplicados.',
+    },
+    compromised_account: {
+      en: 'If your account is compromised, secure the email account first, change your Discord password, enable MFA, review active sessions and revoke suspicious authorized apps. Tell the team what happened, but never share passwords, tokens or recovery codes.',
+      es: 'Si han comprometido tu cuenta, protege primero el correo asociado, cambia la contraseña de Discord, activa la autenticación multifactor, revisa las sesiones y revoca aplicaciones autorizadas sospechosas. Explica al equipo lo ocurrido, pero nunca compartas contraseñas, tokens ni códigos de recuperación.',
+    },
+  };
+  return answers[faq][spanish ? 'es' : 'en'];
+}
+
 export function buildTicketPanel(department: (typeof ticketDepartments)[number], spanish: boolean) {
   const embed = new EmbedBuilder()
     .setColor(department.color)
@@ -245,7 +395,10 @@ export function buildTicketPanel(department: (typeof ticketDepartments)[number],
 
   return {
     embeds: [embed],
-    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)],
+    components: [
+      new ActionRowBuilder<ButtonBuilder>().addComponents(button),
+      buildTicketFaqMenu(department.key, spanish),
+    ],
   };
 }
 
