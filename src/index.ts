@@ -6,6 +6,7 @@ import {
   saveAuditHistory,
   consumeDmAiQuota,
   getGuildModules,
+  getAntiNukeSettings,
 } from './dashboard-api.js';
 import {
   ActionRowBuilder,
@@ -27,6 +28,12 @@ import {
   type Guild,
 } from 'discord.js';
 import { collect } from './collect.js';
+import {
+  AntiNukeWindow,
+  buildAntiNukeEmbed,
+  classifyAntiNukeEntry,
+  isAntiNukeTrusted,
+} from './antinuke.js';
 import { filterFindings, runAudit } from './audit.js';
 import { buildAuditPages } from './embed.js';
 import { buildHelpEmbed } from './commandHelp.js';
@@ -68,6 +75,7 @@ const presences = process.env.ENABLE_PRESENCES === 'true';
 const intents = [
   GatewayIntentBits.Guilds,
   GatewayIntentBits.GuildMembers,
+  GatewayIntentBits.GuildModeration,
   GatewayIntentBits.DirectMessages,
 ];
 if (presences) intents.push(GatewayIntentBits.GuildPresences);
@@ -77,6 +85,57 @@ process.on('uncaughtException', (error) => console.error('Uncaught exception:', 
 client.on('error', (error) => console.error('Discord client error:', error));
 client.on('shardError', (error) => console.error('Discord shard error:', error));
 client.once(Events.ClientReady, (c) => console.log('Conectado como ' + c.user.tag));
+
+const antiNukeWindow = new AntiNukeWindow();
+client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
+  try {
+    const settings = await getAntiNukeSettings(guild.id);
+    if (!settings.enabled) return;
+    const executorId = entry.executorId;
+    if (!executorId || isAntiNukeTrusted(executorId, guild.ownerId, settings.trustedUserIds)) {
+      return;
+    }
+    const classification = classifyAntiNukeEntry(entry, guild);
+    if (!classification) return;
+    const alert = antiNukeWindow.record(
+      guild.id,
+      executorId,
+      classification.kind,
+      settings,
+      Date.now(),
+      entry.targetId ?? null,
+      classification.immediate,
+    );
+    if (!alert) return;
+    const locale = guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
+    const embed = buildAntiNukeEmbed(alert, locale);
+    const payload = {
+      embeds: [embed],
+      allowedMentions: { parse: [] as never[] },
+    };
+    const logChannel = settings.logChannelId
+      ? guild.channels.cache.get(settings.logChannelId)
+      : null;
+    if (logChannel?.isTextBased() && 'send' in logChannel) {
+      try {
+        await logChannel.send(payload);
+      } catch (error) {
+        console.error('Anti-nuke log alert could not be delivered:', error);
+      }
+    } else {
+      console.warn('Anti-nuke alert channel is unavailable for guild ' + guild.id);
+    }
+    try {
+      const owner = await guild.fetchOwner();
+      await owner.send(payload);
+    } catch (error) {
+      console.warn('Anti-nuke owner DM could not be delivered for guild ' + guild.id, error);
+    }
+  } catch (error) {
+    console.error('Anti-nuke audit alert handler failed:', error);
+  }
+});
+
 const commandAliases: Record<string, string> = {
   auditoria: 'audit',
   comprobar: 'check',

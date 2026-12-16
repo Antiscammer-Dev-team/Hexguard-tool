@@ -119,8 +119,8 @@ describe("dashboard module settings", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     const { document } = dom.window;
     expect([...document.querySelectorAll("[data-module]")].map(input => input.dataset.module)).toEqual(["roles", "channels", "settings", "bots", "webhooks"]);
-    expect(document.querySelectorAll(".coming-soon")).toHaveLength(2);
-    expect([...document.querySelectorAll(".coming-soon")].map(card => card.querySelector("h3").textContent)).toEqual(["Anti-nuke", "Anti-raid"]);
+    expect(document.querySelectorAll(".coming-soon")).toHaveLength(1);
+    expect([...document.querySelectorAll(".coming-soon")].map(card => card.querySelector("h3").textContent)).toEqual(["Anti-raid"]);
     expect([...document.querySelectorAll(".coming-soon button")].every(button => button.disabled)).toBe(true);
     dom.window.close();
   });
