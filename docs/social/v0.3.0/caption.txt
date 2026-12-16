@@ -1,0 +1,11 @@
+🛡️ Hexguard v0.3.0: security posture management for Discord.
+
+v0.3.0 — 2026-12-16 • Add alert-only Anti-nuke monitoring with per-event thresholds, trusted-user exclusions, owner exemption, and bilingual audit-log alerts. • Add secure per-server data deletion with Manage Server authorization, Origin and CSRF protections, and exact server-name confirmation.
+
+New in v0.3.0: v0.3.0 — 2026-12-16 • Add alert-only Anti-nuke monitoring with per-event thresholds, trusted-user exclusions, owner exemption, and bilingual audit-log alerts. • Add secure per-server data deletion with Manage Server authorization, Origin and CSRF protections, and exact server-name confirmation.
+
+Free. Open source. Least privilege by design.
+
+🔗 Link in bio · /audit
+
+#discord #discordbot #cybersecurity #opensource
