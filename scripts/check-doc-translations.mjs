@@ -155,7 +155,7 @@ if ((community.match(/<article class="feature-card">/g) || []).length !== 3)
 if (!community.includes('https://discord.gg/MTAwtMN7Fz'))
   failures.push('Community Discord invitation is missing');
 for (const page of ['guide.html', 'community.html', 'privacy.html', 'terms.html', 'legal.html']) {
-  if (!(await read(page)).includes('href="mailto:marcosgn237@icloud.com"'))
+  if (!(await read(page)).includes('href="mailto:hexguard.bot@gmail.com"'))
     failures.push(page + ': contact email link is missing');
 }
 if (!css.includes('overflow-x:clip') || !css.includes('.ambient-two'))

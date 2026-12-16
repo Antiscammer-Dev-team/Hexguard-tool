@@ -1,9 +1,8 @@
 // Canonical public Render origin for dashboard links.
 const PUBLIC_BASE_URL = "https://hexguard-4uhp.onrender.com";
 
-// Paste the public UptimeRobot Status Page URL here when it is ready.
-// Leave empty to keep the status badge hidden.
-const STATUS_PAGE_URL = "";
+// Public UptimeRobot Status Page URL used by the footer badge and status page.
+const STATUS_PAGE_URL = "https://stats.uptimerobot.com/EArcGFCPnl";
 
 for (const link of document.querySelectorAll("[data-panel-link]")) {
   link.href = new URL("/dashboard", PUBLIC_BASE_URL).href;
