@@ -213,6 +213,111 @@ export const helpCommand = new SlashCommandBuilder()
   )
   .setDefaultMemberPermissions(manage)
   .setContexts(InteractionContextType.Guild);
+
+export const ticketsCommand = new SlashCommandBuilder()
+  .setName('tickets')
+  .setDescription('Set up private security support tickets')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Set up private security support tickets',
+      'Configura los tickets privados de seguridad',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('setup')
+      .setNameLocalizations(names('configurar'))
+      .setDescription('Create the department panels')
+      .setDescriptionLocalizations(
+        descriptions('Create the department panels', 'Crea los paneles por departamento'),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('appeals')
+          .setNameLocalizations(names('apelaciones'))
+          .setDescription('Read-only channel for ban appeals')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Read-only channel for ban appeals',
+              'Canal de solo lectura para apelaciones',
+            ),
+          )
+          .addChannelTypes(ChannelType.GuildText)
+          .setRequired(true),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('reports')
+          .setNameLocalizations(names('informes'))
+          .setDescription('Read-only channel for security reports')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Read-only channel for security reports',
+              'Canal de solo lectura para informes',
+            ),
+          )
+          .addChannelTypes(ChannelType.GuildText)
+          .setRequired(true),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('support')
+          .setNameLocalizations(names('soporte'))
+          .setDescription('Read-only channel for support')
+          .setDescriptionLocalizations(
+            descriptions('Read-only channel for support', 'Canal de solo lectura para soporte'),
+          )
+          .addChannelTypes(ChannelType.GuildText)
+          .setRequired(true),
+      )
+      .addRoleOption((o) =>
+        o
+          .setName('staff_role_1')
+          .setDescription('Ticket staff role')
+          .setDescriptionLocalizations(
+            descriptions('Ticket staff role', 'Rol del equipo de soporte'),
+          )
+          .setRequired(false),
+      )
+      .addRoleOption((o) =>
+        o
+          .setName('staff_role_2')
+          .setDescription('Additional staff role')
+          .setDescriptionLocalizations(
+            descriptions('Additional staff role', 'Rol adicional del equipo'),
+          )
+          .setRequired(false),
+      )
+      .addRoleOption((o) =>
+        o
+          .setName('staff_role_3')
+          .setDescription('Additional staff role')
+          .setDescriptionLocalizations(
+            descriptions('Additional staff role', 'Rol adicional del equipo'),
+          )
+          .setRequired(false),
+      )
+      .addRoleOption((o) =>
+        o
+          .setName('staff_role_4')
+          .setDescription('Additional staff role')
+          .setDescriptionLocalizations(
+            descriptions('Additional staff role', 'Rol adicional del equipo'),
+          )
+          .setRequired(false),
+      )
+      .addRoleOption((o) =>
+        o
+          .setName('staff_role_5')
+          .setDescription('Additional staff role')
+          .setDescriptionLocalizations(
+            descriptions('Additional staff role', 'Rol adicional del equipo'),
+          )
+          .setRequired(false),
+      ),
+  );
 export const commands = [
   auditCommand,
   checkCommand,

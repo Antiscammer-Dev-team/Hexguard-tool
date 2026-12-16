@@ -64,7 +64,10 @@ describe('dashboard audit modules', () => {
   it('enables every module when no settings row exists', async () => {
     vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('[]', { status: 200 })),
+    );
 
     await expect(getGuildModules('guild-1')).resolves.toEqual(DEFAULT_AUDIT_MODULES);
   });
@@ -72,7 +75,10 @@ describe('dashboard audit modules', () => {
   it('enables every module when the Supabase settings query fails', async () => {
     vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('temporary failure', { status: 500 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('temporary failure', { status: 500 })),
+    );
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     await expect(getGuildModules('guild-1')).resolves.toEqual(DEFAULT_AUDIT_MODULES);

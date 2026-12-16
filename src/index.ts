@@ -41,6 +41,12 @@ import {
   type AppliedFix,
 } from './fix-executor.js';
 import { isSpanishRequest, noFixesReply, selectAllowedFixIds } from './dm-assistant.js';
+import { isMissingTicketsSchemaError } from './tickets.js';
+import {
+  handleTicketButton,
+  handleTicketModal,
+  setupTicketPanels,
+} from './tickets-interactions.js';
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Falta DISCORD_TOKEN en .env');
@@ -995,6 +1001,43 @@ async function handleDmComponent(
 }
 
 client.on(Events.InteractionCreate, async (i) => {
+  if (i.isModalSubmit() && i.customId.startsWith('tickets:')) {
+    try {
+      await handleTicketModal(i);
+    } catch (error) {
+      console.error('Ticket modal failed:', error);
+      const content = isMissingTicketsSchemaError(error)
+        ? i.locale.toLowerCase().startsWith('es')
+          ? 'El módulo de tickets aún no está activado. Un administrador debe aplicar supabase/tickets.sql.'
+          : 'The tickets module is not enabled yet. An administrator must apply supabase/tickets.sql.'
+        : i.locale.toLowerCase().startsWith('es')
+          ? 'No se pudo procesar el ticket. Inténtalo de nuevo o contacta con el equipo.'
+          : 'The ticket could not be processed. Try again or contact the support team.';
+      if (i.deferred || i.replied) await i.editReply(content);
+      else await i.reply({ content, flags: MessageFlags.Ephemeral });
+    }
+    return;
+  }
+  if (i.isButton() && i.customId.startsWith('tickets:')) {
+    try {
+      await handleTicketButton(i);
+    } catch (error) {
+      console.error('Ticket button failed:', error);
+      await i
+        .reply({
+          content: isMissingTicketsSchemaError(error)
+            ? i.locale.toLowerCase().startsWith('es')
+              ? 'El módulo de tickets aún no está activado. Un administrador debe aplicar supabase/tickets.sql.'
+              : 'The tickets module is not enabled yet. An administrator must apply supabase/tickets.sql.'
+            : i.locale.toLowerCase().startsWith('es')
+              ? 'No se pudo completar la acción del ticket.'
+              : 'The ticket action could not be completed.',
+          flags: MessageFlags.Ephemeral,
+        })
+        .catch(() => undefined);
+    }
+    return;
+  }
   if (i.isButton() && i.customId.startsWith('dm:')) {
     await handleDmComponent(i);
     return;
@@ -1063,6 +1106,23 @@ client.on(Events.InteractionCreate, async (i) => {
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   try {
     const commandName = normalizeCommand(i.commandName);
+    if (commandName === 'tickets' && i.options.getSubcommand() === 'setup') {
+      try {
+        await setupTicketPanels(i);
+      } catch (error) {
+        console.error('Ticket setup failed:', error);
+        await i.editReply(
+          isMissingTicketsSchemaError(error)
+            ? i.locale.toLowerCase().startsWith('es')
+              ? 'El módulo de tickets aún no está activado. Un administrador debe aplicar supabase/tickets.sql.'
+              : 'The tickets module is not enabled yet. An administrator must apply supabase/tickets.sql.'
+            : i.locale.toLowerCase().startsWith('es')
+              ? 'No se pudo configurar el módulo de tickets.'
+              : 'The tickets module could not be configured.',
+        );
+      }
+      return;
+    }
     if (commandName === 'help') {
       await i.editReply({
         embeds: [buildHelpEmbed(commands, i.locale.toLowerCase().startsWith('es'))],

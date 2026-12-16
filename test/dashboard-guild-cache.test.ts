@@ -24,9 +24,12 @@ describe('Discord guild cache', () => {
 
   it('deduplicates concurrent requests for the same session', async () => {
     let finish!: (value: ReturnType<typeof response>) => void;
-    const fetcher = vi.fn(() => new Promise<ReturnType<typeof response>>((resolve) => {
-      finish = resolve;
-    }));
+    const fetcher = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof response>>((resolve) => {
+          finish = resolve;
+        }),
+    );
     const cache = createDiscordGuildCache(fetcher);
     const first = cache.get('session-a', 'token');
     const second = cache.get('session-a', 'token');
@@ -36,7 +39,8 @@ describe('Discord guild cache', () => {
   });
 
   it('waits for retry_after and retries one Discord 429', async () => {
-    const fetcher = vi.fn()
+    const fetcher = vi
+      .fn()
       .mockResolvedValueOnce(response(429, { retry_after: 1.25 }))
       .mockResolvedValueOnce(response(200, guilds));
     const sleep = vi.fn().mockResolvedValue(undefined);
@@ -47,7 +51,8 @@ describe('Discord guild cache', () => {
   });
 
   it('caps the retry sleep at five seconds', async () => {
-    const fetcher = vi.fn()
+    const fetcher = vi
+      .fn()
       .mockResolvedValueOnce(response(429, { retry_after: 30 }))
       .mockResolvedValueOnce(response(200, guilds));
     const sleep = vi.fn().mockResolvedValue(undefined);
@@ -60,6 +65,9 @@ describe('Discord guild cache', () => {
   it('preserves status and retry delay when Discord rate limits again', async () => {
     const fetcher = vi.fn().mockResolvedValue(response(429, { retry_after: 2 }));
     const cache = createDiscordGuildCache(fetcher, 60_000, vi.fn().mockResolvedValue(undefined));
-    await expect(cache.get('session-a', 'token')).rejects.toMatchObject({ status: 429, retryAfterMs: 2000 });
+    await expect(cache.get('session-a', 'token')).rejects.toMatchObject({
+      status: 429,
+      retryAfterMs: 2000,
+    });
   });
 });

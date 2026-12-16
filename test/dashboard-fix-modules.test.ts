@@ -81,19 +81,23 @@ async function startApi() {
         status: 200,
       });
     if (url.endsWith('/users/@me/guilds'))
-      return new Response(JSON.stringify([{
-        id: '123',
-        name: 'Test server',
-        icon: null,
-        permissions: '268435488',
-      }]), { status: 200 });
+      return new Response(
+        JSON.stringify([
+          {
+            id: '123',
+            name: 'Test server',
+            icon: null,
+            permissions: '268435488',
+          },
+        ]),
+        { status: 200 },
+      );
     if (url.startsWith('https://supabase.example/')) {
       if (url.includes('select=modules'))
         return new Response(JSON.stringify([{ modules }]), { status: 200 });
       if (url.includes('select=log_channel_id'))
         return new Response(JSON.stringify([{ log_channel_id: 'log-1' }]), { status: 200 });
-      if (url.includes('dashboard_change_history'))
-        return new Response('', { status: 201 });
+      if (url.includes('dashboard_change_history')) return new Response('', { status: 201 });
     }
     return realFetch(input, init);
   });
@@ -105,15 +109,17 @@ async function startApi() {
   if (!address || typeof address === 'string') throw new Error('Dashboard server did not bind');
   const base = 'http://127.0.0.1:' + address.port;
   const login = await realFetch(base + '/auth/discord', { redirect: 'manual' });
-  const stateCookie = login.headers.get('set-cookie')?.match(/hexguard_oauth_state=[^;,]+/)?.[0] ?? '';
+  const stateCookie =
+    login.headers.get('set-cookie')?.match(/hexguard_oauth_state=[^;,]+/)?.[0] ?? '';
   const authUrl = new URL(login.headers.get('location') ?? '');
   const callback = await realFetch(
     base + '/auth/discord/callback?code=test-code&state=' + authUrl.searchParams.get('state'),
     { headers: { Cookie: stateCookie }, redirect: 'manual' },
   );
-  const sessionCookie = callback.headers.get('set-cookie')?.match(/hexguard_session=[^;,]+/)?.[0] ?? '';
+  const sessionCookie =
+    callback.headers.get('set-cookie')?.match(/hexguard_session=[^;,]+/)?.[0] ?? '';
   const me = await realFetch(base + '/api/me', { headers: { Cookie: sessionCookie } });
-  const meBody = await me.json() as { csrfToken: string };
+  const meBody = (await me.json()) as { csrfToken: string };
   const headers = {
     Cookie: sessionCookie,
     Origin: 'https://' + new URL(base).host,
@@ -125,10 +131,12 @@ async function startApi() {
     headers,
     server,
     client,
-    setModules(value: Record<string, boolean>) { modules = moduleFlags(value); },
+    setModules(value: Record<string, boolean>) {
+      modules = moduleFlags(value);
+    },
     close: async () => {
       await new Promise<void>((resolve, reject) =>
-        server.close((error) => error ? reject(error) : resolve()),
+        server.close((error) => (error ? reject(error) : resolve())),
       );
       client.destroy();
     },
@@ -144,7 +152,7 @@ describe('dashboard fix module enforcement', () => {
         method: 'POST',
         headers: api.headers,
       });
-      const body = await response.json() as { actions: Array<{ id: string }> };
+      const body = (await response.json()) as { actions: Array<{ id: string }> };
       expect(response.status).toBe(200);
       expect(body.actions.map((action) => action.id)).toEqual(['explicit-filter']);
     } finally {
@@ -163,7 +171,8 @@ describe('dashboard fix module enforcement', () => {
       });
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
-        error: 'Este módulo está desactivado en el panel. / This module is disabled in the dashboard.',
+        error:
+          'Este módulo está desactivado en el panel. / This module is disabled in the dashboard.',
       });
       expect(mocks.applyFixAction).not.toHaveBeenCalled();
     } finally {
@@ -180,7 +189,7 @@ describe('dashboard fix module enforcement', () => {
         body: JSON.stringify({ actionId: roleAction.id }),
       });
       expect(preview.status).toBe(200);
-      const { token } = await preview.json() as { token: string };
+      const { token } = (await preview.json()) as { token: string };
       api.setModules({ roles: false });
       const confirm = await fetch(api.base + '/api/guilds/123/fix/confirm', {
         method: 'POST',
@@ -189,7 +198,8 @@ describe('dashboard fix module enforcement', () => {
       });
       expect(confirm.status).toBe(403);
       expect(await confirm.json()).toEqual({
-        error: 'Este módulo está desactivado en el panel. / This module is disabled in the dashboard.',
+        error:
+          'Este módulo está desactivado en el panel. / This module is disabled in the dashboard.',
       });
       expect(mocks.applyFixAction).not.toHaveBeenCalled();
     } finally {
@@ -206,7 +216,7 @@ describe('dashboard fix module enforcement', () => {
         body: JSON.stringify({ actionId: settingAction.id }),
       });
       expect(preview.status).toBe(200);
-      const { token } = await preview.json() as { token: string };
+      const { token } = (await preview.json()) as { token: string };
       const confirm = await fetch(api.base + '/api/guilds/123/fix/confirm', {
         method: 'POST',
         headers: api.headers,
