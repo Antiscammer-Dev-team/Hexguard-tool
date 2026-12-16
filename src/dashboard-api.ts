@@ -164,6 +164,27 @@ async function db(path: string, init: RequestInit = {}) {
   return t ? JSON.parse(t) : null;
 }
 
+export async function getGuildModules(guildId: string) {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return { ...defaults };
+  }
+  try {
+    const rows = await db('guild_settings?guild_id=eq.' + guildId + '&select=modules');
+    const saved = rows[0]?.modules;
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return { ...defaults };
+    return {
+      roles: typeof saved.roles === 'boolean' ? saved.roles : defaults.roles,
+      channels: typeof saved.channels === 'boolean' ? saved.channels : defaults.channels,
+      settings: typeof saved.settings === 'boolean' ? saved.settings : defaults.settings,
+      bots: typeof saved.bots === 'boolean' ? saved.bots : defaults.bots,
+      webhooks: typeof saved.webhooks === 'boolean' ? saved.webhooks : defaults.webhooks,
+    };
+  } catch (error) {
+    console.warn('No se pudieron cargar los módulos del panel; se usarán todos activados:', error);
+    return { ...defaults };
+  }
+}
+
 export function isMissingDashboardChangeHistoryTableError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   const markers = ['Supabase request failed (404)', 'PGRST205', '42P01', 'schema cache'];
@@ -402,7 +423,7 @@ export function startDashboardServer(
           }
           if (section === 'audit') {
             const snapshot = await collect(serverGuild, process.env.ENABLE_PRESENCES === 'true');
-            const audit = runAudit(snapshot);
+            const audit = runAudit(snapshot, undefined, await getGuildModules(id));
             await saveAuditHistory(id, serverGuild.name, audit.score, audit.findings);
             json(res, 200, {
               audit: {

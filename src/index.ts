@@ -1,7 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { INVITE_LINKS } from './invites.js';
 import 'dotenv/config';
-import { startDashboardServer, saveAuditHistory, consumeDmAiQuota } from './dashboard-api.js';
+import {
+  startDashboardServer,
+  saveAuditHistory,
+  consumeDmAiQuota,
+  getGuildModules,
+} from './dashboard-api.js';
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -474,7 +479,10 @@ function dmSession(userId: string) {
 }
 async function dmBuildActions(guild: Guild) {
   const snapshot = await collect(guild, presences);
-  return buildFixActions(snapshot, 'en');
+  const modules = await getGuildModules(guild.id);
+  return buildFixActions(snapshot, 'en').filter((action) =>
+    action.kind === 'guild-setting' ? modules.settings : modules.roles,
+  );
 }
 async function dmGeneratePlan(
   userId: string,
@@ -495,7 +503,11 @@ async function dmGeneratePlan(
     session.stage = 'prompt';
     session.createdAt = Date.now();
     dmSessions.set(userId, session);
-    const audit = runAudit(await collect(guild, presences));
+    const audit = runAudit(
+      await collect(guild, presences),
+      undefined,
+      await getGuildModules(guild.id),
+    );
     const spanish = isSpanishRequest(request);
     await channel.send(noFixesReply(audit.score, spanish));
     return;
@@ -1103,7 +1115,7 @@ client.on(Events.InteractionCreate, async (i) => {
       return;
     }
     const snap = await collect(i.guild, presences);
-    const result = runAudit(snap);
+    const result = runAudit(snap, undefined, await getGuildModules(i.guild.id));
     if (commandName === 'audit') {
       const sub = normalizeSubcommand(i.options.getSubcommand());
       const category = sub === 'full' ? null : sub;
