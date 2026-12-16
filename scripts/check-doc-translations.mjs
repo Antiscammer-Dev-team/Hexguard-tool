@@ -31,6 +31,7 @@ const expectedOrder = [
   'privacy.html',
   'terms.html',
   'legal.html',
+  'changelog.html',
 ];
 
 let expectedNav;
