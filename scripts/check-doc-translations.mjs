@@ -185,7 +185,7 @@ const commandPage = await read('commands.html');
 if (
   !commandPage.includes('id="command-search"') ||
   !commandPage.includes('id="command-category"') ||
-  !commandPage.includes('src="commands.js"')
+  !/src="commands\.js(?:\?[^"]*)?"/.test(commandPage)
 )
   failures.push('Commands page search, category filter or renderer is missing');
 
