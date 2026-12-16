@@ -46,6 +46,17 @@ describe('Discord guild cache', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it('caps the retry sleep at five seconds', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response(429, { retry_after: 30 }))
+      .mockResolvedValueOnce(response(200, guilds));
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const cache = createDiscordGuildCache(fetcher, 60_000, sleep);
+    await expect(cache.get('session-a', 'token')).resolves.toEqual(guilds);
+    expect(sleep).toHaveBeenCalledWith(5_000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('preserves status and retry delay when Discord rate limits again', async () => {
     const fetcher = vi.fn().mockResolvedValue(response(429, { retry_after: 2 }));
     const cache = createDiscordGuildCache(fetcher, 60_000, vi.fn().mockResolvedValue(undefined));

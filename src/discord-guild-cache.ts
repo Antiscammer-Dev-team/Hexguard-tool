@@ -52,7 +52,7 @@ export function createDiscordGuildCache(
         const body = await response.json().catch(() => null);
         const delay = getRetryAfterMs(response, body);
         if (attempt === 0 && delay !== null) {
-          await sleep(delay);
+          await sleep(Math.min(delay, 5_000));
           continue;
         }
         throw new DiscordApiError(429, delay);
