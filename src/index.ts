@@ -28,7 +28,7 @@ import { buildHelpEmbed } from './commandHelp.js';
 import { commands } from './commands.js';
 import { registerCommands } from './registerCommands.js';
 import { buildFixActions, type FixAction, type GuildSetting } from './fix.js';
-import { selectAllowedFixIds } from './dm-assistant.js';
+import { isSpanishRequest, noFixesReply, selectAllowedFixIds } from './dm-assistant.js';
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Falta DISCORD_TOKEN en .env');
@@ -629,9 +629,9 @@ async function dmGeneratePlan(
     session.stage = 'prompt';
     session.createdAt = Date.now();
     dmSessions.set(userId, session);
-    await channel.send(
-      'There are no supported automatic fixes available in this server. I can only propose actions already implemented in /fix.',
-    );
+    const audit = runAudit(await collect(guild, presences));
+    const spanish = isSpanishRequest(request);
+    await channel.send(noFixesReply(audit.score, spanish));
     return;
   }
   if (!(await consumeDmAiQuota(userId, DM_DAILY_LIMIT)))
@@ -828,7 +828,9 @@ async function handleDmComponent(
       const channels = guild.channels.cache
         .filter(
           (ch) =>
-            (ch.type === ChannelType.GuildText || ch.type === ChannelType.GuildAnnouncement) &&
+            ch.isTextBased() &&
+            !ch.isDMBased() &&
+            'send' in ch &&
             guild.members.me
               ?.permissionsIn(ch)
               .has([
@@ -840,8 +842,7 @@ async function handleDmComponent(
         .first(25);
       if (!channels.length) {
         await i.reply({
-          content:
-            'No accessible text or announcement channel is available for audit logs. To make a channel appear, grant the bot **View Channel**. To use it for logs, also grant **Send Messages** and **Embed Links**.',
+          content: 'The bot has no accessible text channel for audit logs in that server.',
           flags: MessageFlags.Ephemeral,
         });
         return;
