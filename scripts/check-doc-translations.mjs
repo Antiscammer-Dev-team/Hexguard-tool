@@ -13,51 +13,90 @@ const requiredPages = [
   'privacy.html',
   'terms.html',
   'legal.html',
+  'changelog.html',
 ];
 const failures = [];
 const read = (file) => readFile(path.join(docsDir, file), 'utf8');
 const css = await read('style.css');
 const siteJs = await read('site.js');
-const navPattern = /<nav id="primary-nav"[\s\S]*?<\/nav>/;
+const navPattern = /<nav id="home-navigation"[\s\S]*?<\/nav>/;
 const footerPattern = /<footer class="site-footer wrap">[\s\S]*?<\/footer>/;
+const homeFooterPattern = /<footer class="home-footer">[\s\S]*?<\/footer>/;
 const expectedOrder = [
-  'index.html',
-  'features.html',
+  'index.html#inicio',
+  'index.html#funciones',
   'guide.html',
-  'commands.html',
-  '#dashboard',
+  'dashboard.html',
   'roadmap.html',
   'community.html',
   'privacy.html',
   'terms.html',
   'legal.html',
-  'changelog.html',
 ];
 
 let expectedNav;
 let expectedFooter;
 for (const page of requiredPages) {
   const source = await read(page);
+  const isHome = page === 'index.html';
   const nav = source.match(navPattern)?.[0];
-  const footer = source.match(footerPattern)?.[0];
+  const footer = source.match(isHome ? homeFooterPattern : footerPattern)?.[0];
   if (!nav || !footer) {
-    failures.push(page + ': shared navigation or footer is missing');
+    failures.push(page + ': page navigation or footer is missing');
     continue;
   }
-  if (expectedNav === undefined) {
-    expectedNav = nav;
-    expectedFooter = footer;
+  if (isHome) {
+    const requiredHomeLinks = [
+      'index.html#inicio',
+      'index.html#funciones',
+      'guide.html',
+      'dashboard.html',
+      'roadmap.html',
+      'community.html',
+      'privacy.html',
+      'terms.html',
+      'legal.html',
+    ];
+    const homeLinks = [...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+    for (const href of requiredHomeLinks) {
+      if (!homeLinks.includes(href))
+        failures.push('index.html: homepage navigation is missing ' + href);
+    }
+    const requiredFooterLinks = [
+      'guide.html',
+      'roadmap.html',
+      'privacy.html',
+      'terms.html',
+      'legal.html',
+      'changelog.html',
+      'dashboard.html',
+      'commands.html',
+    ];
+    for (const href of requiredFooterLinks) {
+      if (!footer.includes('href="' + href + '"'))
+        failures.push('index.html: homepage footer is missing ' + href);
+    }
+    if (
+      !footer.includes('https://discord.gg/MTAwtMN7Fz') ||
+      !footer.includes('mailto:hexguard.bot@gmail.com')
+    )
+      failures.push('index.html: homepage footer is missing community or support links');
   } else {
-    if (nav !== expectedNav)
-      failures.push(page + ': navigation markup differs from the shared version');
-    if (footer !== expectedFooter)
-      failures.push(page + ': footer markup differs from the shared version');
+    if (expectedNav === undefined) {
+      expectedNav = nav;
+      expectedFooter = footer;
+    } else {
+      if (nav !== expectedNav)
+        failures.push(page + ': navigation markup differs from the shared version');
+      if (footer !== expectedFooter)
+        failures.push(page + ': footer markup differs from the shared version');
+    }
+    const navLinks = [...nav.matchAll(/<a href="([^"]+)" data-en=/g)]
+      .map((match) => match[1])
+      .slice(0, expectedOrder.length);
+    if (JSON.stringify(navLinks) !== JSON.stringify(expectedOrder))
+      failures.push(page + ': navigation order is incorrect');
   }
-  const navLinks = [...nav.matchAll(/href="([^"]+)"/g)]
-    .map((match) => match[1])
-    .filter((href) => href.endsWith('.html') || href === '#dashboard');
-  if (JSON.stringify(navLinks) !== JSON.stringify(expectedOrder))
-    failures.push(page + ': navigation order is incorrect');
   if (!source.includes('<meta name="viewport"'))
     failures.push(page + ': responsive viewport metadata is missing');
   if (!source.includes('data-title-en=') || !source.includes('data-title-es='))
@@ -161,6 +200,12 @@ for (const page of ['guide.html', 'community.html', 'privacy.html', 'terms.html'
 }
 if (!css.includes('overflow-x:clip') || !css.includes('.ambient-two'))
   failures.push('Horizontal overflow safeguards are missing');
+if (
+  !css.includes('.page > h1') ||
+  !css.includes('.page .section-intro h2') ||
+  !css.includes('background-clip:text')
+)
+  failures.push('Shared gradient heading accents are missing from interior pages');
 if (!css.includes('fonts.googleapis.com/css2?family=Inter'))
   failures.push('Inter font is not loaded');
 if (!css.includes('.top.menu-open .menu-toggle span:nth-child(1)'))
@@ -183,5 +228,5 @@ if (failures.length) {
   console.error('Site consistency checks failed:\n' + failures.join('\n'));
   process.exitCode = 1;
 } else {
-  console.log('Site consistency checks passed across all ten canonical pages.');
+  console.log('Site consistency checks passed across all eleven canonical pages.');
 }
