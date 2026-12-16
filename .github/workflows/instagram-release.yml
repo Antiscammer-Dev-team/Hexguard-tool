@@ -1,0 +1,114 @@
+name: Instagram release carousel
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Choose a release carousel or the prebuilt introduction carousel
+        type: choice
+        required: true
+        default: release
+        options:
+          - release
+          - intro
+      dry_run:
+        description: Render and upload an artifact without publishing or committing
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: instagram-release-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  carousel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'release' }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || '' }}
+      PUBLIC_BASE_URL: https://hexdrifter0.github.io/Hexguard-Discord-Bot
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Resolve latest release tag for manual release runs
+        if: github.event_name == 'workflow_dispatch' && env.MODE == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release view --json tagName --jq .tagName)"
+          if [ -z "$tag" ]; then
+            echo "No published release tag could be resolved."
+            exit 1
+          fi
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Install Playwright Chromium
+        if: env.MODE == 'release' || env.MODE == 'intro'
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Prepare release carousel
+        if: env.MODE == 'release'
+        run: node scripts/render-release-slides.mjs
+      - name: Prepare introduction carousel
+        if: env.MODE == 'intro'
+        run: node scripts/render-intro-slides.mjs
+      - name: Build release caption
+        if: env.MODE == 'release'
+        run: node scripts/build-social-caption.mjs > "docs/social/$RELEASE_TAG/caption.txt"
+      - name: Validate commit scope
+        if: env.DRY_RUN != 'true'
+        run: |
+          git add -- docs/social/
+          if ! git diff --cached --name-only | grep -q .; then
+            echo "No social assets to commit."
+            exit 0
+          fi
+          if git diff --cached --name-only | grep -v '^docs/social/' ; then
+            echo "Refusing to commit files outside docs/social/."
+            exit 1
+          fi
+      - name: Commit social assets to Pages branch
+        if: env.DRY_RUN != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(social): add Instagram carousel assets"
+            if [ "$(git diff-tree --no-commit-id --name-only -r HEAD | grep -vc '^docs/social/')" -ne 0 ]; then
+              echo "Refusing to push a commit containing files outside docs/social/."
+              exit 1
+            fi
+            git push origin "HEAD:main"
+          fi
+      - name: Wait for public GitHub Pages images
+        if: env.DRY_RUN != 'true'
+        run: node scripts/wait-for-social-images.mjs
+      - name: Mask Instagram access token
+        if: env.DRY_RUN != 'true'
+        run: echo "::add-mask::$IG_ACCESS_TOKEN"
+      - name: Publish Instagram carousel
+        if: env.DRY_RUN != 'true'
+        run: node scripts/publish-instagram-carousel.mjs
+      - name: Upload carousel slides
+        uses: actions/upload-artifact@v4
+        with:
+          name: hexguard-instagram-${{ env.MODE }}-${{ env.RELEASE_TAG }}
+          path: ${{ env.MODE == 'intro' && 'docs/social/intro/intro-*.png' || format('docs/social/{0}/*.jpg', env.RELEASE_TAG) }}
+          if-no-files-found: error
+          retention-days: 30

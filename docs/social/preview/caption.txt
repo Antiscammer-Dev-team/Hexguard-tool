@@ -1,0 +1,15 @@
+🛡️ Hexguard v0.2: security posture management for Discord.
+
+Most Discord servers are not hacked through exploits. They're compromised through misconfiguration: dangerous permissions on @everyone, admin roles handed out freely, stale invites and unmonitored webhooks.
+
+Hexguard audits your server against 31 security checks and gives you a clear risk score, with findings ranked by severity. Every fix follows a controlled change process: preview, explicit confirmation, full audit log and one-click rollback. Nothing changes without your approval.
+
+New in v0.2: a web dashboard with score history, and an AI assistant in your DMs that turns plain requests into reviewed fix plans.
+
+Free. Open source. Least privilege by design.
+
+🇪🇸 La mayoría de servidores no caen por un hackeo, sino por una mala configuración. Hexguard revisa 31 puntos de seguridad, te da una puntuación de riesgo y arregla con vista previa, confirmación y deshacer.
+
+🔗 Link in bio · /audit
+
+#discord #discordbot #cybersecurity #opensource

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1350" viewBox="0 0 1080 1350">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#07111d"/>
+      <stop offset=".62" stop-color="#0b1b2b"/>
+      <stop offset="1" stop-color="#07111d"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#0c5263" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#0c5263" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mascotHalo">
+      <stop stop-color="#20d5e5" stop-opacity=".34"/>
+      <stop offset=".58" stop-color="#0c9bad" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#0c9bad" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mascotBottomFade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="white"/>
+      <stop offset=".75" stop-color="white"/>
+      <stop offset="1" stop-color="black"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="1350" fill="url(#bg)"/>
+  <ellipse cx="900" cy="170" rx="450" ry="400" fill="url(#glow)"/>
+  <g opacity=".12" stroke="#36d8e6">
+    <path d="M0 100H1080M0 200H1080M0 300H1080M0 400H1080M0 500H1080M0 600H1080M0 700H1080M0 800H1080M0 900H1080M0 1000H1080M0 1100H1080M0 1200H1080"/>
+    <path d="M100 0V1350M200 0V1350M300 0V1350M400 0V1350M500 0V1350M600 0V1350M700 0V1350M800 0V1350M900 0V1350M1000 0V1350"/>
+  </g>
+  <g fill="none" stroke="#27d5e8" stroke-width="3">
+    <path d="M118 95 150 77 182 95V131L150 149 118 131Z"/>
+  </g>
+  <text x="205" y="125" fill="#8beeff" font-family="Arial,sans-serif" font-size="30" font-weight="bold" letter-spacing="8">HEXGUARD</text>
+  <text x="90" y="370" fill="#36dce9" font-family="Arial,sans-serif" font-size="24" font-weight="bold" letter-spacing="5"><tspan x="90" dy="0">RELEASE UPDATE</tspan></text>
+  <text x="90" y="500" fill="#effaff" font-family="Arial,sans-serif" font-size="86" font-weight="bold" letter-spacing="-2"><tspan x="90" dy="0">Security clarity.</tspan><tspan x="90" dy="100">Without the noise.</tspan></text>
+  <text x="90" y="710" fill="#a9c3d2" font-family="Arial,sans-serif" font-size="30" font-weight="normal" letter-spacing="0"><tspan x="90" dy="0">Hexguard v0.2.0 — a clearer view of your</tspan><tspan x="90" dy="48">Discord server’s security posture.</tspan></text>
+  <rect x="90" y="840" width="180" height="7" rx="4" fill="#20d5e5"/>
+  <ellipse cx="840" cy="1015" rx="220" ry="220" fill="url(#mascotHalo)"/>
+  <image xlink:href="../../centinel-transparent.png" x="690" y="865" width="300" height="300" preserveAspectRatio="xMidYMid meet" mask="url(#mascotBottomFade)"/>
+  <text x="90" y="1260" fill="#608294" font-family="Arial,sans-serif" font-size="17" letter-spacing="3">DISCORD SECURITY · v0.2.0</text>
+  <text x="920" y="1260" fill="#43dce9" font-family="Arial,sans-serif" font-size="20">01 / 04</text>
+</svg>
