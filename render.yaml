@@ -3,10 +3,12 @@ services:
     name: hexguard
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: node dist/index.js
     healthCheckPath: /health
     envVars:
+      - key: NODE_ENV
+        value: production
       - key: DISCORD_TOKEN
         sync: false
       - key: CLIENT_ID

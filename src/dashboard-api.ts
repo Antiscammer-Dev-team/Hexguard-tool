@@ -167,14 +167,16 @@ export function validDashboardMutation(
 ) {
   return (!origin || origin === 'https://' + host) && token === expected;
 }
-function allowedTurnstileOrigin(origin: string | undefined): origin is string {
+export function allowedTurnstileOrigin(origin: string | undefined): origin is string {
   if (!origin) return false;
   try {
     const parsed = new URL(origin);
     return (
       origin === 'https://hexdrifter0.github.io' ||
       origin === 'https://hexguard.pages.dev' ||
-      (parsed.protocol === 'http:' && parsed.hostname === 'localhost')
+      (process.env.NODE_ENV !== 'production' &&
+        parsed.protocol === 'http:' &&
+        parsed.hostname === 'localhost')
     );
   } catch {
     return false;

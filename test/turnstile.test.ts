@@ -3,12 +3,16 @@ import { isAllowedTurnstileHostname, verifyTurnstileToken } from '../src/turnsti
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('Cloudflare Turnstile verification', () => {
-  it('accepts only configured widget hostnames', () => {
+  it('accepts production widget hostnames and allows localhost only outside production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
     expect(isAllowedTurnstileHostname('hexdrifter0.github.io')).toBe(true);
     expect(isAllowedTurnstileHostname('hexguard.pages.dev')).toBe(true);
+    expect(isAllowedTurnstileHostname('localhost')).toBe(false);
+    vi.stubEnv('NODE_ENV', 'development');
     expect(isAllowedTurnstileHostname('localhost')).toBe(true);
     expect(isAllowedTurnstileHostname('hexguard-4uhp.onrender.com')).toBe(false);
     expect(isAllowedTurnstileHostname(undefined)).toBe(false);

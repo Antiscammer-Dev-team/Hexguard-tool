@@ -1,12 +1,10 @@
 const TURNSTILE_SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-const ALLOWED_TURNSTILE_HOSTNAMES = new Set([
-  'hexdrifter0.github.io',
-  'hexguard.pages.dev',
-  'localhost',
-]);
+const ALLOWED_TURNSTILE_HOSTNAMES = new Set(['hexdrifter0.github.io', 'hexguard.pages.dev']);
 
 export function isAllowedTurnstileHostname(hostname: unknown): hostname is string {
-  return typeof hostname === 'string' && ALLOWED_TURNSTILE_HOSTNAMES.has(hostname);
+  if (typeof hostname !== 'string') return false;
+  if (ALLOWED_TURNSTILE_HOSTNAMES.has(hostname)) return true;
+  return process.env.NODE_ENV !== 'production' && hostname === 'localhost';
 }
 
 export async function verifyTurnstileToken(

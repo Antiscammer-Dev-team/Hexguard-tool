@@ -2,6 +2,7 @@ import { Client } from 'discord.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DASHBOARD_SECURITY,
+  allowedTurnstileOrigin,
   isMissingDashboardChangeHistoryTableError,
   startDashboardServer,
   validateTicketDashboardSettings,
@@ -11,6 +12,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
+describe('Turnstile CORS origin policy', () => {
+  it('allows localhost only outside production and keeps the hosted origins available', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(allowedTurnstileOrigin('https://hexdrifter0.github.io')).toBe(true);
+    expect(allowedTurnstileOrigin('https://hexguard.pages.dev')).toBe(true);
+    expect(allowedTurnstileOrigin('http://localhost:3000')).toBe(false);
+
+    vi.stubEnv('NODE_ENV', 'development');
+    expect(allowedTurnstileOrigin('http://localhost:3000')).toBe(true);
+    expect(allowedTurnstileOrigin('https://localhost:3000')).toBe(false);
+    expect(allowedTurnstileOrigin('http://attacker.example')).toBe(false);
+  });
+});
+
 describe('dashboard session security', () => {
   it('uses a same-origin HttpOnly Secure Lax cookie', () => {
     expect(DASHBOARD_SECURITY.sessionCookie).toContain('HttpOnly');
