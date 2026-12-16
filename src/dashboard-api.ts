@@ -156,10 +156,46 @@ async function db(path: string, init: RequestInit = {}) {
       ...(init.headers ?? {}),
     },
   });
-  if (!r.ok) throw new Error('Supabase request failed (' + r.status + ')');
+  if (!r.ok) {
+    const detail = await r.text();
+    throw new Error(`Supabase request failed (${r.status}): ${detail.slice(0, 500)}`);
+  }
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
+
+export function isMissingDashboardChangeHistoryTableError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  const markers = ['Supabase request failed (404)', 'PGRST205', '42P01', 'schema cache'];
+  return markers.some((marker) => message.includes(marker));
+}
+
+async function recordDashboardChange(
+  guildId: string,
+  actor: { id: string; username: string },
+  action: string,
+  summary: string,
+  details: Record<string, unknown>,
+) {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
+  try {
+    await db('dashboard_change_history', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        guild_id: guildId,
+        actor_id: actor.id,
+        actor_username: actor.username,
+        action,
+        summary,
+        details,
+      }),
+    });
+  } catch (error) {
+    console.warn('No se pudo guardar el historial de cambios del panel:', error);
+  }
+}
+
 async function authorized(
   client: Client,
   session: { id: string; accessToken: string },
@@ -334,7 +370,7 @@ export function startDashboardServer(
         return;
       }
       const match = url.pathname.match(
-        /^\/api\/guilds\/(\d+)(?:\/(settings|history|channels|audit|fix\/actions|fix\/preview|fix\/confirm|fix\/undo))?$/,
+        /^\/api\/guilds\/(\d+)(?:\/(settings|history|changes|channels|audit|fix\/actions|fix\/preview|fix\/confirm|fix\/undo))?$/,
       );
       if (match) {
         const id = match[1]!,
@@ -504,6 +540,10 @@ export function startDashboardServer(
               current.value.user.id,
             );
             pendingDashboardFixes.delete(token);
+            await recordDashboardChange(id, current.value.user, 'fix.applied', applied.title, {
+              kind: applied.kind,
+              change: applied,
+            });
             const undoToken = randomBytes(24).toString('base64url');
             pendingDashboardUndos.set(undoToken, {
               sessionId: current.id,
@@ -555,6 +595,13 @@ export function startDashboardServer(
               return;
             }
             await undoFixAction(serverGuild, pending.applied, current.value.user.id);
+            await recordDashboardChange(
+              id,
+              current.value.user,
+              'fix.undone',
+              pending.applied.title,
+              { kind: pending.applied.kind, change: pending.applied },
+            );
             pendingDashboardUndos.delete(token);
             try {
               const log = await getFixLogChannel(serverGuild, pending.logChannelId);
@@ -587,6 +634,27 @@ export function startDashboardServer(
               '&select=id,score,findings,created_at&order=created_at.desc&limit=1',
           );
           json(res, 200, { latestAudit: rows[0] ?? null });
+          return;
+        }
+        if (req.method === 'GET' && section === 'changes') {
+          try {
+            const rows = await db(
+              'dashboard_change_history?guild_id=eq.' +
+                id +
+                '&select=id,actor_id,actor_username,action,summary,details,created_at' +
+                '&order=created_at.desc&limit=100',
+            );
+            json(res, 200, { history: rows, available: true });
+          } catch (error) {
+            if (!isMissingDashboardChangeHistoryTableError(error)) throw error;
+            json(res, 200, {
+              history: [],
+              available: false,
+              warning:
+                'Change history is not available yet. Run the dashboard-change-history SQL migration ' +
+                'and expose the public table in Supabase Data API settings.',
+            });
+          }
           return;
         }
         if (req.method === 'GET' && section === 'history') {
@@ -642,6 +710,10 @@ export function startDashboardServer(
             json(res, 400, { error: 'Log channel must be a text channel in this server' });
             return;
           }
+          const previousRows = await db(
+            'guild_settings?guild_id=eq.' + id + '&select=log_channel_id,modules',
+          );
+          const previous = previousRows[0] ?? { log_channel_id: null, modules: defaults };
           const row = {
             guild_id: id,
             guild_name: guild.name,
@@ -654,6 +726,31 @@ export function startDashboardServer(
             headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
             body: JSON.stringify(row),
           });
+          const previousModules = { ...defaults, ...(previous.modules ?? {}) };
+          if (previous.log_channel_id !== logId) {
+            const channelName =
+              logId && client.guilds.cache.get(id)?.channels.cache.get(logId)?.name;
+            await recordDashboardChange(
+              id,
+              current.value.user,
+              'log_channel.updated',
+              logId
+                ? 'Audit log channel changed to #' + (channelName ?? logId)
+                : 'Audit log channel cleared',
+              { field: 'log_channel_id', before: previous.log_channel_id ?? null, after: logId },
+            );
+          }
+          for (const key of Object.keys(defaults) as Array<keyof typeof defaults>) {
+            if (previousModules[key] !== mods[key]) {
+              await recordDashboardChange(
+                id,
+                current.value.user,
+                'module.toggled',
+                key + ' module ' + (mods[key] ? 'enabled' : 'disabled'),
+                { field: key, before: previousModules[key], after: mods[key] },
+              );
+            }
+          }
           json(res, 200, { settings: saved?.[0] ?? row });
           return;
         }
@@ -673,7 +770,7 @@ export function startDashboardServer(
         });
         return;
       }
-      json(res, 500, { error: error instanceof Error ? error.message : 'Internal server error' });
+      json(res, 500, { error: 'Internal server error' });
     }
   });
   server.listen(port, '0.0.0.0', () =>

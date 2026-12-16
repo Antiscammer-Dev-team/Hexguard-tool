@@ -124,6 +124,7 @@
    <div class="module-group"><p class="sidebar-heading" data-en="Workspace" data-es="Espacio de trabajo">Workspace</p>
     <button class="module-link" type="button" data-module-target="summary" aria-current="page"><span data-en="Overview" data-es="Resumen">Overview</span></button>
     <button class="module-link" type="button" data-module-target="audit"><span data-en="Audit" data-es="Auditoría">Audit</span></button>
+    <button class="module-link" type="button" data-module-target="changes"><span data-en="Change history" data-es="Historial de cambios">Change history</span></button>
     <button class="module-link" type="button" data-module-target="fixes"><span data-en="Fixes" data-es="Arreglos">Fixes</span></button>
     <button class="module-link" type="button" data-module-target="logs"><span data-en="Logs" data-es="Logs">Logs</span></button>
     <button class="module-link" type="button" data-module-target="assistant"><span data-en="AI assistant" data-es="Asistente IA">AI assistant</span></button>
@@ -150,6 +151,7 @@
   </section>
   <section class="module-panel" data-module-panel="summary"><div class="panel"><div class="dashboard-content-head"><h2 data-en="Security overview" data-es="Resumen de seguridad">Security overview</h2><button id="audit-now" class="primary" disabled data-en="Run audit" data-es="Ejecutar auditoría">Run audit</button></div><div id="overview-action-status" class="status muted" role="status" aria-live="polite"></div><div id="overview" class="muted">Choose a server to load its latest audit.</div></div></section>
   <section class="module-panel" data-module-panel="audit" hidden><div class="panel"><h2 data-en="Audit history" data-es="Historial de auditorías">Audit history</h2><div id="history" class="muted">Choose a server.</div></div></section>
+  <section class="module-panel" data-module-panel="changes" hidden><div class="panel"><h2 data-en="Change history" data-es="Historial de cambios">Change history</h2><p class="muted" data-en="Who changed what, and when." data-es="Quién cambió qué y cuándo.">Who changed what, and when.</p><div id="changes" class="change-history muted">Choose a server.</div></div></section>
   <section class="module-panel" data-module-panel="fixes" hidden><div class="panel"><div class="dashboard-content-head"><h2 data-en="Recommended fixes" data-es="Arreglos recomendados">Recommended fixes</h2><button id="fix-open" disabled data-en="Load fixes" data-es="Cargar arreglos">Load fixes</button></div><div id="fix-workflow" class="fix-workflow hidden"><h3 data-en="Safe fix workflow" data-es="Flujo de arreglo seguro">Safe fix workflow</h3><label for="fix-actions" data-en="Available reversible fixes" data-es="Arreglos reversibles disponibles">Available reversible fixes</label><select id="fix-actions"></select><div class="actions"><button id="fix-preview" class="primary" data-en="Preview selected fix" data-es="Previsualizar arreglo">Preview selected fix</button><button id="fix-close" data-en="Close" data-es="Cerrar">Close</button></div><div id="fix-preview-card" class="fix-preview hidden"><b data-en="Change preview — nothing has changed" data-es="Vista previa — no se ha cambiado nada">Change preview — nothing has changed</b><p id="fix-description"></p><label id="fix-risk-wrap" class="hidden"><input id="fix-risk" type="checkbox"><span data-en="I understand this high-impact change" data-es="Entiendo el impacto de este cambio">I understand this high-impact change</span></label><div class="actions"><button id="fix-confirm" class="primary" data-en="Confirm change" data-es="Confirmar cambio">Confirm change</button><button id="fix-cancel" data-en="Cancel" data-es="Cancelar">Cancel</button></div></div><button id="fix-undo" class="hidden" data-en="Undo change" data-es="Deshacer cambio">Undo change</button></div></div></section>
   <section class="module-panel" data-module-panel="logs" hidden><div class="panel module-placeholder"><h2 data-en="Security logs" data-es="Registros de seguridad">Security logs</h2><p class="muted" data-en="The logs module will appear here when its event feed is connected." data-es="El módulo de registros aparecerá aquí cuando se conecte el flujo de eventos.">The logs module will appear here when its event feed is connected.</p><span class="pill" data-en="Module shell" data-es="Estructura del módulo">Module shell</span></div></section>
   <section class="module-panel" data-module-panel="assistant" hidden><div class="panel module-placeholder"><h2 data-en="AI assistant" data-es="Asistente IA">AI assistant</h2><p class="muted" data-en="Guided security recommendations will be available here." data-es="Aquí estarán disponibles las recomendaciones de seguridad guiadas.">Guided security recommendations will be available here.</p><span class="pill" data-en="Module shell" data-es="Estructura del módulo">Module shell</span></div></section>
@@ -242,11 +244,31 @@ async function openFindingFix(finding,button){
   actionMessage(t("Review the exact proposed change. Nothing has been applied.","Revisa el cambio propuesto. Todavía no se ha aplicado nada."));
  }catch(error){actionMessage(error.message,true)}finally{button.disabled=false;button.textContent=original}
 }
+function renderChangeHistory(data){
+ const root=$("changes");root.replaceChildren();
+ if(data.available===false){root.append(node("p","status error",t("Change history is not available yet. Run the SQL migration in Supabase and expose the public table in Data API settings.","El historial aún no está disponible. Ejecuta la migración SQL en Supabase y expón la tabla pública en los ajustes de Data API.")));return}
+ if(!Array.isArray(data.history)||!data.history.length){root.append(node("p","muted",t("No dashboard changes recorded yet.","Todavía no hay cambios del panel registrados.")));return}
+ for(const entry of data.history){
+  const item=node("article","row change-entry"),copy=node("div","change-entry-copy");
+  const actor=entry.actor_username||entry.actor_id||t("Unknown user","Usuario desconocido");
+  let summary=entry.summary||entry.action||t("Dashboard change","Cambio del panel");
+  if(language==="es"){
+   if(entry.action==="module.toggled")summary=(entry.details?.field||"Módulo")+" "+(entry.details?.after?"activado":"desactivado");
+   else if(entry.action==="log_channel.updated")summary=entry.details?.after?"Canal de registros actualizado":"Canal de registros eliminado";
+   else if(entry.action==="settings.updated")summary="Ajustes del panel actualizados";
+   else if(entry.action==="fix.applied")summary="Arreglo aplicado: "+summary;
+   else if(entry.action==="fix.undone")summary="Arreglo deshecho: "+summary;
+  }
+  copy.append(node("b","",summary));
+  copy.append(node("small","muted",actor+" · "+new Date(entry.created_at).toLocaleString(language==="es"?"es-ES":"en-US")));
+  item.append(copy);root.append(item);
+ }
+}
 async function selectGuild(id,name){
  if(selected&&id!==selected&&hasUnsavedChanges()&&!window.confirm(t("Discard unsaved changes and switch servers?","¿Descartar los cambios sin guardar y cambiar de servidor?")))return;
  selected=id;selectedName=name;renderGuilds(window.__guilds||[]);message(t("Loading ","Cargando ")+name+"…");$("overview").textContent=t("Loading…","Cargando…");$("settings").textContent=t("Loading…","Cargando…");$("history").textContent=t("Loading…","Cargando…");$("save").disabled=true;$("audit-now").disabled=false;$("fix-open").disabled=false;
  try{
-  const [overview,history,config,channelData]=await Promise.all([api("/api/guilds/"+id),api("/api/guilds/"+id+"/history"),api("/api/guilds/"+id+"/settings"),api("/api/guilds/"+id+"/channels")]);
+  const [overview,history,config,channelData,changeData]=await Promise.all([api("/api/guilds/"+id),api("/api/guilds/"+id+"/history"),api("/api/guilds/"+id+"/settings"),api("/api/guilds/"+id+"/channels"),api("/api/guilds/"+id+"/changes")]);
   $("overview").replaceChildren();
   if(overview.latestAudit){
    renderScoreGauge($("overview"),overview.latestAudit.score,overview.latestAudit.created_at);
@@ -264,7 +286,7 @@ async function selectGuild(id,name){
   $("history").replaceChildren();
   if(!history.history?.length)$("history").append(node("p","muted",t("No audit history yet.","Todavía no hay historial de auditorías.")));
   else{renderScoreChart($("history"),history.history);for(const h of history.history){const row=node("div","row"),label=node("span","",new Date(h.created_at).toLocaleString(language==="es"?"es-ES":"en-US")),score=node("b","",h.score+"/100");row.append(label,score);$("history").append(row)}}
-  settings=config.settings;channels=channelData.channels||[];renderSettings();await refreshSetupWizard(overview.latestAudit);message(t("Loaded ","Cargado ")+name);
+  renderChangeHistory(changeData);settings=config.settings;channels=channelData.channels||[];renderSettings();await refreshSetupWizard(overview.latestAudit);message(t("Loaded ","Cargado ")+name);
  }catch(error){message(error.message,true)}
 }
 

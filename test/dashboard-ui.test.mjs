@@ -28,7 +28,8 @@ const baseResponses = {
   "/api/guilds": { guilds: [{ id: "123", name: "Test server" }] },
   "/api/guilds/123/history": { history: [{ score: 78, created_at: "2026-12-15T10:00:00.000Z" }] },
   "/api/guilds/123/settings": { settings: { guild_id: "123", log_channel_id: "logs", modules: {} } },
-  "/api/guilds/123/channels": { channels: [] }
+  "/api/guilds/123/channels": { channels: [] },
+  "/api/guilds/123/changes": { available: true, history: [] }
 };
 
 describe("dashboard security summary", () => {
@@ -231,6 +232,35 @@ describe("dashboard setup wizard", () => {
     expect(document.getElementById("setup-step-audit").dataset.state).toBe("pending");
     expect(document.getElementById("setup-step-fixes").dataset.state).toBe("pending");
     expect(calls.some(url => url.endsWith("/fix/actions"))).toBe(false);
+    dom.window.close();
+  });
+});
+
+describe("dashboard change history", () => {
+  it("shows who changed what and when, with localized labels", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123/changes": {
+        available: true,
+        history: [{ actor_id: "42", actor_username: "Moderator", action: "module.toggled", summary: "webhooks module disabled", created_at: "2026-12-16T10:00:00.000Z", details: { field: "webhooks", before: true, after: false } }]
+      }
+    };
+    const { dom } = dashboard(responses, "es");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(dom.window.document.querySelector('[data-module-panel="changes"] h2')?.textContent).toBe("Historial de cambios");
+    expect(dom.window.document.getElementById("changes").textContent).toContain("Moderator");
+    expect(dom.window.document.getElementById("changes").textContent).toContain("webhooks desactivado");
+    dom.window.close();
+  });
+
+  it("shows a bilingual setup warning when the change-history table is missing", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123/changes": { available: false, history: [] }
+    };
+    const { dom } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(dom.window.document.getElementById("changes").textContent).toContain("not available yet");
     dom.window.close();
   });
 });
