@@ -43,6 +43,7 @@ document.querySelectorAll("[data-en][data-es]").forEach(reserveTranslationSpace)
 const apply=(animate=false)=>{
  document.documentElement.lang=lang;
  document.querySelectorAll("[data-en][data-es]").forEach(el=>setLocalizedText(el,el.dataset[lang],animate));
+ document.querySelectorAll("[data-alt-en][data-alt-es]").forEach(el=>el.setAttribute("alt",el.dataset[lang==="en"?"altEn":"altEs"]));
  document.querySelectorAll("[data-lang]").forEach(el=>{el.hidden=el.dataset.lang!==lang});
  if(button){button.textContent=lang==="en"?"ES":"EN";button.setAttribute("aria-label",lang==="en"?"Cambiar idioma a español":"Switch language to English")}
  const brand=document.querySelector(".brand");if(brand)brand.setAttribute("aria-label",lang==="en"?"Hexguard home":"Inicio de Hexguard");if(nav)nav.setAttribute("aria-label",lang==="en"?"Main navigation":"Navegación principal");
