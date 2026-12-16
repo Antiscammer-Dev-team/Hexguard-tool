@@ -20,6 +20,7 @@ import {
 } from './fix-executor.js';
 import { DiscordApiError, createDiscordGuildCache } from './discord-guild-cache.js';
 import { isMissingTicketsSchemaError } from './tickets.js';
+import { verifyTurnstileToken } from './turnstile.js';
 import {
   DEFAULT_ANTINUKE_SETTINGS,
   validateAntiNukeSettings,
@@ -37,6 +38,10 @@ const sessions = new Map<
   }
 >();
 const states = new Map<string, number>();
+const turnstileProofs = new Map<string, number>();
+const TURNSTILE_PROOF_TTL = 5 * 60 * 1000;
+const TURNSTILE_LOGIN_URL =
+  'https://hexdrifter0.github.io/Hexguard-Discord-Bot/dashboard.html?turnstile=required';
 const defaults = { roles: true, channels: true, settings: true, bots: true, webhooks: true };
 const DASHBOARD_FIX_TTL = 10 * 60 * 1000;
 const antiNukeCache = new Map<string, { settings: AntiNukeSettings; expiresAt: number }>();
@@ -154,6 +159,24 @@ export function validDashboardMutation(
   expected: string,
 ) {
   return (!origin || origin === 'https://' + host) && token === expected;
+}
+function allowedTurnstileOrigin(origin: string | undefined): origin is string {
+  if (!origin) return false;
+  try {
+    const parsed = new URL(origin);
+    return (
+      origin === 'https://hexdrifter0.github.io' ||
+      origin === 'https://hexguard.pages.dev' ||
+      (parsed.protocol === 'http:' && parsed.hostname === 'localhost')
+    );
+  } catch {
+    return false;
+  }
+}
+function setTurnstileCors(res: ServerResponse, origin: string) {
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Vary', 'Origin');
 }
 export function validGuildDataDeletionMutation(
   origin: string | undefined,
@@ -526,7 +549,63 @@ export function startDashboardServer(
         res.end('ok');
         return;
       }
+      if (req.method === 'OPTIONS' && url.pathname === '/auth/turnstile') {
+        const origin = req.headers.origin;
+        if (!allowedTurnstileOrigin(origin)) {
+          json(res, 403, { error: 'Turnstile origin is not allowed' });
+          return;
+        }
+        setTurnstileCors(res, origin);
+        res.writeHead(204, {
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type',
+        });
+        res.end();
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/turnstile') {
+        const origin = req.headers.origin;
+        if (!allowedTurnstileOrigin(origin)) {
+          json(res, 403, { error: 'Turnstile origin is not allowed' });
+          return;
+        }
+        setTurnstileCors(res, origin);
+        const secret = process.env.TURNSTILE_SECRET_KEY;
+        if (!secret) {
+          json(res, 503, { error: 'Turnstile verification is not configured' });
+          return;
+        }
+        const data = await readBody(req);
+        const token = typeof data.token === 'string' ? data.token : '';
+        if (!token || token.length > 2048) {
+          json(res, 400, { error: 'A valid Turnstile token is required' });
+          return;
+        }
+        const forwardedIp = req.headers['cf-connecting-ip'];
+        const remoteIp = typeof forwardedIp === 'string' ? forwardedIp : req.socket.remoteAddress;
+        const verified = await verifyTurnstileToken(token, secret, remoteIp);
+        if (!verified) {
+          json(res, 403, { error: 'Turnstile verification failed. Please try again.' });
+          return;
+        }
+        const now = Date.now();
+        for (const [ticket, expiry] of turnstileProofs) {
+          if (expiry <= now) turnstileProofs.delete(ticket);
+        }
+        const ticket = randomBytes(32).toString('base64url');
+        turnstileProofs.set(ticket, now + TURNSTILE_PROOF_TTL);
+        json(res, 200, { ok: true, ticket });
+        return;
+      }
       if (req.method === 'GET' && url.pathname === '/auth/discord') {
+        const ticket = url.searchParams.get('turnstile_ticket') ?? '';
+        const ticketExpiry = turnstileProofs.get(ticket);
+        turnstileProofs.delete(ticket);
+        if (!ticket || !ticketExpiry || ticketExpiry <= Date.now()) {
+          res.writeHead(302, { Location: TURNSTILE_LOGIN_URL, 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
         const clientId = process.env.CLIENT_ID,
           redirect = process.env.OAUTH_REDIRECT_URI;
         if (

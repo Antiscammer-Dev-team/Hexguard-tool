@@ -65,6 +65,7 @@ async function startApi() {
     after: 2,
   });
   vi.stubEnv('SESSION_SECRET', 'test-session-secret');
+  vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-turnstile-secret');
   vi.stubEnv('CLIENT_ID', 'test-client');
   vi.stubEnv('DISCORD_CLIENT_SECRET', 'test-discord-secret');
   vi.stubEnv('OAUTH_REDIRECT_URI', 'https://dashboard.example/auth/discord/callback');
@@ -74,6 +75,8 @@ async function startApi() {
   let modules = moduleFlags();
   const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
+    if (url.endsWith('/turnstile/v0/siteverify'))
+      return new Response(JSON.stringify({ success: true, hostname: 'hexguard.pages.dev' }), { status: 200 });
     if (url.endsWith('/oauth2/token'))
       return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
     if (url.endsWith('/users/@me'))
@@ -108,7 +111,13 @@ async function startApi() {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Dashboard server did not bind');
   const base = 'http://127.0.0.1:' + address.port;
-  const login = await realFetch(base + '/auth/discord', { redirect: 'manual' });
+  const challenge = await realFetch(base + '/auth/turnstile', {
+    method: 'POST',
+    headers: { Origin: 'https://hexguard.pages.dev', 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ token: 'test-turnstile-token' }),
+  });
+  const challengeBody = (await challenge.json()) as { ticket: string };
+  const login = await realFetch(base + '/auth/discord?turnstile_ticket=' + challengeBody.ticket, { redirect: 'manual' });
   const stateCookie =
     login.headers.get('set-cookie')?.match(/hexguard_oauth_state=[^;,]+/)?.[0] ?? '';
   const authUrl = new URL(login.headers.get('location') ?? '');
