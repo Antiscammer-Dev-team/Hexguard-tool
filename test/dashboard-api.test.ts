@@ -327,3 +327,113 @@ describe('dashboard ticket management', () => {
     });
   });
 });
+
+describe('server data deletion', () => {
+  it('requires Manage Server, a same-origin request, CSRF and the exact server name; deletes only guild-scoped tables and tolerates missing tables', async () => {
+    const realFetch = globalThis.fetch;
+    const client = new Client({ intents: [] });
+    const guildId = '123';
+    client.guilds.cache.set(guildId, { id: guildId, name: 'Test server' } as never);
+    vi.stubEnv('SESSION_SECRET', 'test-session-secret');
+    vi.stubEnv('CLIENT_ID', 'test-client');
+    vi.stubEnv('DISCORD_CLIENT_SECRET', 'test-discord-secret');
+    vi.stubEnv('OAUTH_REDIRECT_URI', 'https://dashboard.example/auth/discord/callback');
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    let discordPermissions = '32';
+    const deletes: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/oauth2/token'))
+          return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
+        if (url.endsWith('/users/@me'))
+          return new Response(JSON.stringify({ id: 'user-1', username: 'Tester', avatar: null }), { status: 200 });
+        if (url.endsWith('/users/@me/guilds'))
+          return new Response(JSON.stringify([
+            { id: guildId, name: 'Test server', icon: null, permissions: discordPermissions },
+          ]), { status: 200 });
+        if (url.startsWith('https://supabase.example/')) {
+          if (init?.method === 'DELETE') {
+            deletes.push(url);
+            if (url.includes('/antinuke_trusted_users?') || url.includes('/antinuke_settings?') || url.includes('/dashboard_change_history?'))
+              return new Response(JSON.stringify({ code: 'PGRST205', message: 'table missing from schema cache' }), { status: 404 });
+            return new Response(null, { status: 204 });
+          }
+          return new Response('[]', { status: 200 });
+        }
+        return realFetch(input, init);
+      }),
+    );
+    vi.resetModules();
+    const { startDashboardServer: startTestDashboardServer } = await import('../src/dashboard-api.js');
+    const server = startTestDashboardServer(client, 0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Dashboard server did not bind a TCP port');
+    const baseUrl = 'http://127.0.0.1:' + address.port;
+    const origin = 'https://127.0.0.1:' + address.port;
+    const login = async () => {
+      const authorization = await realFetch(baseUrl + '/auth/discord', { redirect: 'manual' });
+      const stateCookie = authorization.headers.get('set-cookie')?.match(/hexguard_oauth_state=[^;,]+/)?.[0];
+      const state = new URL(authorization.headers.get('location') ?? '').searchParams.get('state');
+      const callback = await realFetch(
+        baseUrl + '/auth/discord/callback?code=test-code&state=' + state,
+        { headers: { Cookie: stateCookie ?? '' }, redirect: 'manual' },
+      );
+      return callback.headers.get('set-cookie')?.match(/hexguard_session=[^;,]+/)?.[0] ?? '';
+    };
+    try {
+      const cookie = await login();
+      const meResponse = await realFetch(baseUrl + '/api/me', { headers: { Cookie: cookie } });
+      const me = (await meResponse.json()) as { csrfToken: string };
+      const endpoint = baseUrl + '/api/guilds/' + guildId + '/data';
+      const request = (headers: Record<string, string>, confirmation = 'Test server') =>
+        realFetch(endpoint, {
+          method: 'DELETE',
+          headers: { Cookie: cookie, 'Content-Type': 'application/json', ...headers },
+          body: JSON.stringify({ confirmation }),
+        });
+
+      const missingCsrf = await request({ Origin: origin });
+      expect(missingCsrf.status).toBe(403);
+      const missingOrigin = await request({ 'X-CSRF-Token': me.csrfToken });
+      expect(missingOrigin.status).toBe(403);
+      const wrongOrigin = await request({ Origin: 'https://attacker.example', 'X-CSRF-Token': me.csrfToken });
+      expect(wrongOrigin.status).toBe(403);
+      const wrongName = await request({ Origin: origin, 'X-CSRF-Token': me.csrfToken }, 'Test Server');
+      expect(wrongName.status).toBe(400);
+      expect(deletes).toHaveLength(0);
+
+      const deleted = await request({ Origin: origin, 'X-CSRF-Token': me.csrfToken });
+      expect(deleted.status).toBe(200);
+      const body = (await deleted.json()) as { deletedTables: string[]; skippedTables: string[] };
+      expect(body.deletedTables).toEqual([
+        'tickets_cases', 'tickets_departments', 'tickets_settings', 'audit_history', 'guild_settings',
+      ]);
+      expect(body.skippedTables).toEqual([
+        'antinuke_trusted_users', 'antinuke_settings', 'dashboard_change_history',
+      ]);
+      expect(deletes).toHaveLength(8);
+      expect(deletes.every((url) => url.includes('guild_id=eq.123'))).toBe(true);
+      expect(deletes.some((url) => url.includes('dm_ai_usage'))).toBe(false);
+      expect(deletes.some((url) => url.includes('tickets_transcripts'))).toBe(false);
+
+      discordPermissions = '0';
+      const unauthorizedCookie = await login();
+      const unauthorized = await realFetch(endpoint, {
+        method: 'DELETE',
+        headers: { Cookie: unauthorizedCookie, Origin: origin, 'X-CSRF-Token': me.csrfToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmation: 'Test server' }),
+      });
+      expect(unauthorized.status).toBe(403);
+      expect(deletes).toHaveLength(8);
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+      client.destroy();
+    }
+  });
+});
