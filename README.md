@@ -3,7 +3,7 @@ Bot de auditoría de seguridad de Discord, solo lectura.
 
 Requiere Node.js 20+, bot de Discord y Server Members Intent activado. Presence Intent es opcional para la detección offline.
 
-Copia .env.example a .env y define DISCORD_TOKEN, CLIENT_ID y GUILD_ID. Nunca subas el token.
+Copia .env.example a .env y define DISCORD_TOKEN, CLIENT_ID y GUILD_ID. La URL pública canónica del servicio se define como `PUBLIC_BASE_URL=https://hexguard-4uhp.onrender.com`. Nunca subas el token.
 
 ```sh
 npm install
@@ -26,11 +26,11 @@ Hexguard puede ejecutarse como **Render Free Web Service**. El servicio expone u
    - `CLIENT_ID`: ID de la aplicación de Discord.
    - `ENABLE_PRESENCES`: permanece en `false` salvo que configures expresamente el intent de presencia.
 4. Espera a que termine el primer deploy. Render instalará dependencias con `npm install`, compilará TypeScript y arrancará `node dist/index.js`.
-5. Comprueba el endpoint sustituyendo el nombre por el subdominio asignado a tu servicio: `https://<servicio>.onrender.com/health`. La respuesta esperada es HTTP 200 con el texto `ok`.
+5. Comprueba el endpoint sustituyendo el nombre por el subdominio asignado a tu servicio: `${PUBLIC_BASE_URL}/health`. La respuesta esperada es HTTP 200 con el texto `ok`.
 
 ### Mantener despierto el servicio
 
-El plan Free puede suspender el servicio tras un periodo de inactividad y puede reiniciarlo. Para intentar mantenerlo activo, crea una cuenta gratuita en [UptimeRobot](https://uptimerobot.com/) y configura un monitor **HTTP(s)** a `https://<servicio>.onrender.com/health` con un intervalo de **5 minutos**. Los pings de keep-alive no garantizan disponibilidad continua ni evitan todas las suspensiones o reinicios: el comportamiento y los límites dependen del plan gratuito de Render.
+El plan Free puede suspender el servicio tras un periodo de inactividad y puede reiniciarlo. Para intentar mantenerlo activo, crea una cuenta gratuita en [UptimeRobot](https://uptimerobot.com/) y configura un monitor **HTTP(s)** a `${PUBLIC_BASE_URL}/health` con un intervalo de **5 minutos**. Los pings de keep-alive no garantizan disponibilidad continua ni evitan todas las suspensiones o reinicios: el comportamiento y los límites dependen del plan gratuito de Render.
 
 ### Registrar los comandos de Discord
 

@@ -9,7 +9,7 @@ const css = await read("style.css");
 const siteJs = await read("site.js");
 const navPattern = /<nav id="primary-nav"[\s\S]*?<\/nav>/;
 const footerPattern = /<footer class="site-footer wrap">[\s\S]*?<\/footer>/;
-const expectedOrder = ["index.html","features.html","guide.html","commands.html","https://hexguard.onrender.com/dashboard","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
+const expectedOrder = ["index.html","features.html","guide.html","commands.html","#dashboard","roadmap.html","community.html","privacy.html","terms.html","legal.html"];
 
 let expectedNav;
 let expectedFooter;
@@ -28,7 +28,7 @@ for (const page of requiredPages) {
     if (nav !== expectedNav) failures.push(page + ": navigation markup differs from the shared version");
     if (footer !== expectedFooter) failures.push(page + ": footer markup differs from the shared version");
   }
-  const navLinks = [...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1]).filter((href) => href.endsWith(".html") || href === "https://hexguard.onrender.com/dashboard");
+  const navLinks = [...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1]).filter((href) => href.endsWith(".html") || href === "#dashboard");
   if (JSON.stringify(navLinks) !== JSON.stringify(expectedOrder)) failures.push(page + ": navigation order is incorrect");
   if (!source.includes('<meta name="viewport"')) failures.push(page + ": responsive viewport metadata is missing");
   if (!source.includes('data-title-en=') || !source.includes('data-title-es=')) failures.push(page + ": bilingual document title is missing");
