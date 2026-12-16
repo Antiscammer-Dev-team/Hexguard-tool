@@ -5,6 +5,27 @@
 
 .top-actions{display:flex;align-items:center;gap:10px}.top-actions #language{padding:7px 10px;color:var(--cyan);font-weight:750;font-size:.75rem}
 .score-large{font-size:clamp(3.4rem,8vw,5.5rem);line-height:1.05;letter-spacing:-.06em;margin:4px 0 8px;text-shadow:0 0 30px #00d5ee20}
+.security-score{display:grid;justify-items:center;gap:8px;padding:16px 10px 20px}
+.score-gauge{width:min(190px,52vw);height:auto;overflow:visible}
+.score-gauge-track{fill:none;stroke:#263946;stroke-width:12}
+.score-gauge-value{fill:none;stroke:var(--cyan);stroke-width:12;stroke-linecap:round;transition:stroke-dashoffset .35s ease}
+.score-gauge-number{fill:var(--text);font-size:35px;font-weight:850;text-anchor:middle;dominant-baseline:central}
+.score-gauge-total{fill:var(--muted);font-size:12px;text-anchor:middle}
+.security-score-date{color:var(--muted);font-size:.78rem;text-align:center}
+.security-notices{margin-top:8px}
+.security-notices>h3{font-size:1rem;margin:18px 0 8px}
+.security-notice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}
+.security-notice:last-child{border-bottom:0}
+.security-notice-copy{min-width:0}
+.security-notice-copy b{display:block;font-size:.9rem}
+.security-notice-copy p{color:var(--muted);font-size:.82rem;margin:4px 0 0;overflow-wrap:anywhere}
+.security-notice .actions{margin:0}
+.security-notice button{white-space:nowrap}
+.audit-empty{display:grid;justify-items:start;gap:12px;padding:24px 18px;border:1px dashed #365061;border-radius:14px;background:#0b141d}
+.audit-empty p{margin:0;color:var(--muted)}
+@media(max-width:520px){.security-notice{grid-template-columns:minmax(0,1fr);align-items:start}.security-notice button{justify-self:start}.security-score{padding:10px 8px 16px}}
+@media(prefers-reduced-motion:reduce){.score-gauge-value{transition:none}}
+
 .score-caption{display:block;color:var(--muted);font-size:.7rem;font-weight:800;letter-spacing:.14em}
 .severity-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0 12px}
 .severity-count{display:flex;align-items:center;gap:8px;padding:10px 9px;border:1px solid var(--line);border-radius:10px;background:#0b141d}
@@ -109,7 +130,7 @@ function applyLanguage(){document.documentElement.lang=language;document.querySe
 function node(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
 function message(text,error=false){$("status").textContent=text;$("status").className="status "+(error?"error":"success")}
 function actionMessage(text,error=false){$("overview-action-status").textContent=text;$("overview-action-status").className="status "+(error?"error":"success")}
-const post=(path,body={})=>api(path,{method:"POST",headers:{"X-CSRF-Token":csrf},body:JSON.stringify(body)});
+const post=(path,body={})=>api(path,{method:"POST",headers:{"X-CSRF-Token":csrf,"Accept-Language":language},body:JSON.stringify(body)});
 function showFindings(parent,findings){
  if(!Array.isArray(findings)||!findings.length){parent.append(node("p","muted",t("No findings stored in this audit.","Esta auditoría no contiene hallazgos guardados.")));return}
  const severities=["critical","warning","info","ok"],labels={critical:t("Critical","Crítico"),warning:t("Warning","Advertencia"),info:t("Info","Información"),ok:t("OK","Correcto")};
@@ -136,13 +157,84 @@ function renderScoreChart(parent,history){
  wrap.append(svg);parent.append(wrap);
 }
 function renderGuilds(guilds){const root=$("guilds"),query=$("guild-filter").value.trim().toLocaleLowerCase();root.replaceChildren();const filtered=guilds.filter(g=>g.name.toLocaleLowerCase().includes(query));if(!filtered.length){root.append(node("p","muted",query?t("No servers match this filter.","Ningún servidor coincide con este filtro."):t("No eligible servers found. Invite Hexguard or check your Manage Server permission.","No hay servidores disponibles. Invita a Hexguard o revisa el permiso Gestionar servidor.")));return}for(const g of filtered){const b=node("button","server",g.name);b.type="button";b.setAttribute("aria-pressed",String(g.id===selected));b.addEventListener("click",()=>{selectGuild(g.id,g.name);closeSidebar()});root.append(b)}}
-async function selectGuild(id,name){selected=id;selectedName=name;renderGuilds(window.__guilds||[]);message("Loading "+name+"…");$("overview").textContent="Loading…";$("settings").textContent="Loading…";$("history").textContent="Loading…";$("save").disabled=true;try{const [overview,history,config,channelData]=await Promise.all([api("/api/guilds/"+id),api("/api/guilds/"+id+"/history"),api("/api/guilds/"+id+"/settings"),api("/api/guilds/"+id+"/channels")]);$("overview").replaceChildren();if(overview.latestAudit){const score=node("div","score score-large",overview.latestAudit.score+"/100");$("overview").append(node("small","score-caption",t("SECURITY SCORE","PUNTUACIÓN DE SEGURIDAD")),score,node("small","muted",new Date(overview.latestAudit.created_at).toLocaleString(language==="es"?"es-ES":"en-US")));showFindings($("overview"),overview.latestAudit.findings)}else $("overview").append(node("p","muted","No completed audit has been stored yet. Run /audit in Discord."));$("history").replaceChildren();if(!history.history?.length)$("history").append(node("p","muted",t("No audit history yet.","Todavía no hay historial de auditorías.")));else{renderScoreChart($("history"),history.history);for(const h of history.history){const row=node("div","row"),label=node("span","",new Date(h.created_at).toLocaleString(language==="es"?"es-ES":"en-US")),score=node("b","",h.score+"/100");row.append(label,score);$("history").append(row)}}settings=config.settings;channels=channelData.channels||[];renderSettings();message("Loaded "+name)}catch(e){message(e.message,true)}}
+
+function renderScoreGauge(parent,score,createdAt){
+ const value=Math.max(0,Math.min(100,Number(score))),circumference=2*Math.PI*76;
+ const wrap=node("div","security-score"),svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+ svg.setAttribute("viewBox","0 0 180 180");svg.setAttribute("class","score-gauge");svg.setAttribute("role","img");
+ svg.setAttribute("aria-label",t("Security score ","Puntuación de seguridad ")+value+t(" out of 100"," de 100"));
+ const circle=(cls)=>{const el=document.createElementNS("http://www.w3.org/2000/svg","circle");el.setAttribute("cx","90");el.setAttribute("cy","90");el.setAttribute("r","76");el.setAttribute("class",cls);return el};
+ svg.append(circle("score-gauge-track"));const progress=circle("score-gauge-value");
+ progress.setAttribute("stroke-dasharray",String(circumference));progress.setAttribute("stroke-dashoffset",String(circumference*(1-value/100)));
+ progress.setAttribute("transform","rotate(-90 90 90)");progress.setAttribute("stroke",value>=80?"#61e6ad":value>=50?"#ffc66d":"#ff7585");svg.append(progress);
+ const number=document.createElementNS("http://www.w3.org/2000/svg","text");number.setAttribute("x","90");number.setAttribute("y","85");number.setAttribute("class","score-gauge-number");number.textContent=String(value);svg.append(number);
+ const total=document.createElementNS("http://www.w3.org/2000/svg","text");total.setAttribute("x","90");total.setAttribute("y","112");total.setAttribute("class","score-gauge-total");total.textContent="/ 100";svg.append(total);
+ wrap.append(node("small","score-caption",t("SECURITY SCORE","PUNTUACIÓN DE SEGURIDAD")),svg);
+ wrap.append(node("div","security-score-date",new Date(createdAt).toLocaleString(language==="es"?"es-ES":"en-US")));parent.append(wrap);
+}
+function showModule(target){document.querySelectorAll("[data-module-panel]").forEach(panel=>{panel.hidden=panel.dataset.modulePanel!==target});document.querySelectorAll("[data-module-target]").forEach(item=>{if(item.dataset.moduleTarget===target)item.setAttribute("aria-current","page");else item.removeAttribute("aria-current")});closeSidebar()}
+function renderSecurityNotices(parent,findings){
+ const section=node("section","security-notices");section.append(node("h3","",t("Alerts","Avisos")));
+ const alerts=(Array.isArray(findings)?findings:[]).filter(f=>f.severity==="critical"||f.severity==="warning");
+ if(!alerts.length){section.append(node("p","muted",t("No actionable security alerts in this audit.","Esta auditoría no contiene avisos de seguridad accionables.")));parent.append(section);return}
+ for(const finding of alerts){
+  const item=node("article","security-notice"),copy=node("div","security-notice-copy"),title=node("b","",finding.title||t("Security finding","Hallazgo de seguridad"));
+  const detail=node("p","",finding.detail||finding.fixHint||"");
+  copy.append(title,node("span","severity-label severity-"+finding.severity,t(finding.severity==="critical"?"Critical":"Warning",finding.severity==="critical"?"Crítico":"Advertencia")),detail);
+  if(finding.fixHint&&finding.detail)copy.append(node("p","",finding.fixHint));
+  item.append(copy);
+  const canPreview=(finding.rule==="explicit-filter")||(finding.rule==="role-permissions"&&typeof finding.roleId==="string"&&finding.roleId.length>0);
+  if(canPreview){const button=node("button","primary",t("Fix","Arreglar"));button.type="button";button.addEventListener("click",()=>openFindingFix(finding,button));item.append(button)}
+  section.append(item);
+ }
+ parent.append(section);
+}
+async function openFindingFix(finding,button){
+ if(!selected)return;const original=button.textContent;button.disabled=true;button.textContent=t("Loading…","Cargando…");
+ try{
+  const data=await post("/api/guilds/"+selected+"/fix/actions");
+  const actionId=finding.rule==="explicit-filter"?"explicit-filter":"role-"+finding.roleId;
+  const action=(data.actions||[]).find(item=>item.id===actionId);
+  if(!action)throw new Error(t("No matching safe fix is currently available. Refresh the audit or follow the recommendation shown above.","No hay un arreglo seguro compatible disponible. Actualiza la auditoría o sigue la recomendación indicada."));
+  const select=$( "fix-actions");select.replaceChildren();
+  for(const available of data.actions||[]){const option=node("option","",available.title);option.value=available.id;select.append(option)}
+  select.value=actionId;showModule("fixes");$("fix-workflow").classList.remove("hidden");$("fix-preview-card").classList.add("hidden");$("fix-undo").classList.add("hidden");fixPreviewToken="";fixUndoToken="";
+  const preview=await post("/api/guilds/"+selected+"/fix/preview",{actionId});
+  fixPreviewToken=preview.token;$("fix-description").textContent=preview.action.title+"\n"+preview.action.description;
+  $("fix-risk-wrap").classList.toggle("hidden",!preview.action.requiresDoubleConfirmation);$("fix-risk").checked=false;$("fix-preview-card").classList.remove("hidden");
+  actionMessage(t("Review the exact proposed change. Nothing has been applied.","Revisa el cambio propuesto. Todavía no se ha aplicado nada."));
+ }catch(error){actionMessage(error.message,true)}finally{button.disabled=false;button.textContent=original}
+}
+async function selectGuild(id,name){
+ selected=id;selectedName=name;renderGuilds(window.__guilds||[]);message(t("Loading ","Cargando ")+name+"…");$("overview").textContent=t("Loading…","Cargando…");$("settings").textContent=t("Loading…","Cargando…");$("history").textContent=t("Loading…","Cargando…");$("save").disabled=true;$("audit-now").disabled=false;$("fix-open").disabled=false;
+ try{
+  const [overview,history,config,channelData]=await Promise.all([api("/api/guilds/"+id),api("/api/guilds/"+id+"/history"),api("/api/guilds/"+id+"/settings"),api("/api/guilds/"+id+"/channels")]);
+  $("overview").replaceChildren();
+  if(overview.latestAudit){
+   renderScoreGauge($("overview"),overview.latestAudit.score,overview.latestAudit.created_at);
+   renderSecurityNotices($("overview"),overview.latestAudit.findings);
+   const findings=Array.isArray(overview.latestAudit.findings)?overview.latestAudit.findings:[];
+   const counts=["critical","warning","info","ok"].map(severity=>({severity,count:findings.filter(f=>f.severity===severity).length}));
+   const summary=node("div","severity-summary");
+   const labels={critical:t("Critical","Crítico"),warning:t("Warning","Advertencia"),info:t("Info","Información"),ok:t("OK","Correcto")};
+   for(const item of counts){const card=node("div","severity-count severity-"+item.severity);card.append(node("strong","",String(item.count)),node("span","",labels[item.severity]));summary.append(card)}
+   $("overview").append(summary);
+  }else{
+   const empty=node("div","audit-empty");empty.append(node("b","",t("No audit data yet","Todavía no hay datos de auditoría")),node("p","",t("Run an audit to calculate the real security score and show findings for this server.","Ejecuta una auditoría para calcular la puntuación real y mostrar los hallazgos de este servidor.")));
+   const run=node("button","primary",t("Run audit","Ejecutar auditoría"));run.type="button";run.addEventListener("click",()=>$("audit-now").click());empty.append(run);$("overview").append(empty);
+  }
+  $("history").replaceChildren();
+  if(!history.history?.length)$("history").append(node("p","muted",t("No audit history yet.","Todavía no hay historial de auditorías.")));
+  else{renderScoreChart($("history"),history.history);for(const h of history.history){const row=node("div","row"),label=node("span","",new Date(h.created_at).toLocaleString(language==="es"?"es-ES":"en-US")),score=node("b","",h.score+"/100");row.append(label,score);$("history").append(row)}}
+  settings=config.settings;channels=channelData.channels||[];renderSettings();message(t("Loaded ","Cargado ")+name);
+ }catch(error){message(error.message,true)}
+}
 function renderSettings(){const root=$("settings");root.replaceChildren();const select=node("select");select.id="log-channel";const none=node("option","","No log channel selected");none.value="";select.append(none);for(const ch of channels){const o=node("option","", "#"+ch.name);o.value=ch.id;select.append(o)}select.value=settings.log_channel_id||"";const line=node("div","row");line.append(node("span","", "Audit log channel"),select);root.append(line);for(const key of ["roles","channels","settings","bots","webhooks"]){const label=node("label","");const input=document.createElement("input");input.type="checkbox";input.checked=settings.modules?.[key]!==false;input.dataset.module=key;label.append(input,node("span","",key.charAt(0).toUpperCase()+key.slice(1)+" module"));const row=node("div","row");row.append(label,node("small","muted","Workspace preference"));root.append(row)}$("save").disabled=false;$("audit-now").disabled=false;$("fix-open").disabled=false}
 const closeSidebar=()=>{$("app").classList.remove("sidebar-open");$("sidebar-toggle").setAttribute("aria-expanded","false")};
 $("guild-filter").addEventListener("input",()=>renderGuilds(window.__guilds||[]));
 $("sidebar-toggle").addEventListener("click",()=>{const open=$("app").classList.toggle("sidebar-open");$("sidebar-toggle").setAttribute("aria-expanded",String(open))});
 $("sidebar-backdrop").addEventListener("click",closeSidebar);
-document.querySelectorAll("[data-module-target]").forEach(button=>button.addEventListener("click",()=>{const target=button.dataset.moduleTarget;document.querySelectorAll("[data-module-panel]").forEach(panel=>{panel.hidden=panel.dataset.modulePanel!==target});document.querySelectorAll("[data-module-target]").forEach(item=>{if(item===button)item.setAttribute("aria-current","page");else item.removeAttribute("aria-current")});closeSidebar()}));
+document.querySelectorAll("[data-module-target]").forEach(button=>button.addEventListener("click",()=>showModule(button.dataset.moduleTarget)));
 $("save").addEventListener("click",async()=>{if(!selected||!settings)return;const modules={};document.querySelectorAll("[data-module]").forEach(el=>modules[el.dataset.module]=el.checked);try{const data=await api("/api/guilds/"+selected+"/settings",{method:"PATCH",headers:{"X-CSRF-Token":csrf},body:JSON.stringify({log_channel_id:$("log-channel").value||null,modules})});settings=data.settings;message("Settings saved.")}catch(e){message(e.message,true)}});
 $("language").addEventListener("click",()=>{language=language==="en"?"es":"en";localStorage.setItem("hexguard-dashboard-language",language);applyLanguage();if(selected)selectGuild(selected,selectedName)});
 $("audit-now").addEventListener("click",async()=>{if(!selected)return;const button=$("audit-now");button.disabled=true;actionMessage(t("Running a fresh audit…","Ejecutando una auditoría nueva…"));try{await post("/api/guilds/"+selected+"/audit");await selectGuild(selected,window.__guilds.find(g=>g.id===selected)?.name||selected);actionMessage(t("Audit completed and saved to history.","Auditoría completada y guardada en el historial."))}catch(e){actionMessage(e.message,true)}finally{button.disabled=false}});
