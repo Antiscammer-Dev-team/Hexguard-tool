@@ -4,6 +4,7 @@ import {
   DASHBOARD_SECURITY,
   isMissingDashboardChangeHistoryTableError,
   startDashboardServer,
+  validateTicketDashboardSettings,
 } from '../src/dashboard-api.js';
 
 afterEach(() => {
@@ -133,5 +134,196 @@ describe('dashboard API error responses', () => {
       });
       client.destroy();
     }
+  });
+});
+describe('dashboard ticket management', () => {
+  it('enforces server permission and CSRF, validates roles/channels/cooldowns, and persists existing ticket tables', async () => {
+    const realFetch = globalThis.fetch;
+    const client = new Client({ intents: [] });
+    const roleId = '222222222222222222';
+    const channelId = '333333333333333333';
+    const guild = {
+      id: '123',
+      roles: {
+        cache: new Map([[roleId, { id: roleId, name: 'Ticket staff', managed: false }]]),
+      },
+      channels: {
+        cache: new Map([[channelId, { id: channelId, name: 'tickets', type: 0 }]]),
+      },
+    };
+    client.guilds.cache.set('123', guild as never);
+    vi.stubEnv('SESSION_SECRET', 'test-session-secret');
+    vi.stubEnv('CLIENT_ID', 'test-client');
+    vi.stubEnv('DISCORD_CLIENT_SECRET', 'test-discord-secret');
+    vi.stubEnv('OAUTH_REDIRECT_URI', 'https://dashboard.example/auth/discord/callback');
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    let discordPermissions = '32';
+    const databaseWrites: Array<{ url: string; method: string; body: unknown }> = [];
+    const savedDepartments = new Map<string, Record<string, unknown>>([
+      ['report', { status: 'open', status_message_id: '444444444444444444' }],
+    ]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/oauth2/token')) {
+          return new Response(JSON.stringify({ access_token: 'test-access-token' }), {
+            status: 200,
+          });
+        }
+        if (url.endsWith('/users/@me')) {
+          return new Response(JSON.stringify({ id: 'user-1', username: 'Tester', avatar: null }), {
+            status: 200,
+          });
+        }
+        if (url.endsWith('/users/@me/guilds')) {
+          return new Response(
+            JSON.stringify([
+              { id: '123', name: 'Test server', icon: null, permissions: discordPermissions },
+            ]),
+            { status: 200 },
+          );
+        }
+        if (url.startsWith('https://supabase.example/')) {
+          const method = init?.method ?? 'GET';
+          if (method !== 'GET') {
+            const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+            databaseWrites.push({ url, method, body });
+            if (url.includes('/tickets_departments?') && method === 'POST' && body) {
+              const key = String((body as { department_key: string }).department_key);
+              savedDepartments.set(key, { ...(savedDepartments.get(key) ?? {}), ...body });
+            }
+          }
+          return new Response('[]', { status: 200 });
+        }
+        return realFetch(input, init);
+      }),
+    );
+    vi.resetModules();
+    const { startDashboardServer: startTestDashboardServer } =
+      await import('../src/dashboard-api.js');
+    const server = startTestDashboardServer(client, 0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string')
+      throw new Error('Dashboard server did not bind a TCP port');
+    const baseUrl = 'http://127.0.0.1:' + address.port;
+    const login = async () => {
+      const authorization = await realFetch(baseUrl + '/auth/discord', { redirect: 'manual' });
+      const stateCookie = authorization.headers
+        .get('set-cookie')
+        ?.match(/hexguard_oauth_state=[^;,]+/)?.[0];
+      const state = new URL(authorization.headers.get('location') ?? '').searchParams.get('state');
+      const callback = await realFetch(
+        baseUrl + '/auth/discord/callback?code=test-code&state=' + state,
+        { headers: { Cookie: stateCookie ?? '' }, redirect: 'manual' },
+      );
+      const cookie = callback.headers.get('set-cookie')?.match(/hexguard_session=[^;,]+/)?.[0];
+      return cookie ?? '';
+    };
+    try {
+      const sessionCookie = await login();
+      const meResponse = await realFetch(baseUrl + '/api/me', {
+        headers: { Cookie: sessionCookie },
+      });
+      const me = (await meResponse.json()) as { csrfToken: string };
+      const endpoint = baseUrl + '/api/guilds/123/tickets';
+      const basePayload = {
+        staffRoleIds: [roleId],
+        cooldowns: { appeal: 3600, report: 600, support: 0 },
+        departments: {
+          appeal: { enabled: true, channelId },
+          report: { enabled: false, channelId: null },
+          support: { enabled: true, channelId },
+        },
+      };
+      const request = (payload: unknown, csrf = me.csrfToken, acceptLanguage = 'en-US') =>
+        realFetch(endpoint, {
+          method: 'PATCH',
+          headers: {
+            Cookie: sessionCookie,
+            'Content-Type': 'application/json',
+            'Accept-Language': acceptLanguage,
+            ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+          },
+          body: JSON.stringify(payload),
+        });
+
+      const csrfFailure = await request(basePayload, '');
+      expect(csrfFailure.status).toBe(403);
+      expect(databaseWrites).toHaveLength(0);
+
+      const invalidRole = await request({ ...basePayload, staffRoleIds: ['444444444444444444'] });
+      expect(invalidRole.status).toBe(400);
+
+      const invalidChannel = await request({
+        ...basePayload,
+        departments: {
+          ...basePayload.departments,
+          appeal: { enabled: true, channelId: '555555555555555555' },
+        },
+      });
+      expect(invalidChannel.status).toBe(400);
+
+      const invalidCooldown = await request(
+        { ...basePayload, cooldowns: { ...basePayload.cooldowns, report: 2_592_001 } },
+        me.csrfToken,
+        'es-ES,es;q=0.9',
+      );
+      expect(invalidCooldown.status).toBe(400);
+      expect((await invalidCooldown.json()).error).toContain('segundos enteros');
+      expect(databaseWrites).toHaveLength(0);
+
+      const saved = await request(basePayload);
+      expect(saved.status).toBe(200);
+      expect(databaseWrites.filter((write) => write.method === 'POST')).toHaveLength(5);
+      expect(databaseWrites.some((write) => write.url.includes('/tickets_settings?'))).toBe(true);
+      const departmentWrites = databaseWrites.filter((write) =>
+        write.url.includes('/tickets_departments?'),
+      );
+      expect(departmentWrites).toHaveLength(3);
+      expect(
+        departmentWrites.map((write) => (write.body as { department_key: string }).department_key),
+      ).toEqual(['appeal', 'report', 'support']);
+      expect(departmentWrites[1]?.body).toMatchObject({ enabled: false, panel_channel_id: null });
+      expect(departmentWrites.every((write) => write.method === 'POST')).toBe(true);
+      expect(databaseWrites.some((write) => write.method === 'DELETE')).toBe(false);
+      expect(savedDepartments.get('report')).toMatchObject({
+        enabled: false, panel_channel_id: null, status: 'open', status_message_id: '444444444444444444',
+      });
+
+      discordPermissions = '0';
+      const unauthorizedCookie = await login();
+      const unauthorized = await realFetch(endpoint, { headers: { Cookie: unauthorizedCookie } });
+      expect(unauthorized.status).toBe(403);
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+      client.destroy();
+    }
+  });
+
+  it('rejects more than five staff roles and cooldowns outside the supported range', () => {
+    const roleIds = Array.from({ length: 6 }, (_, index) => String(200000000000000000 + index));
+    const roles = new Map(roleIds.map((id) => [id, { id, managed: false }]));
+    const guild = {
+      id: '123',
+      roles: { cache: roles },
+      channels: { cache: new Map([['333333333333333333', { id: '333333333333333333', type: 0 }]]) },
+    } as never;
+    const value = {
+      staffRoleIds: roleIds,
+      cooldowns: { appeal: 0, report: 0, support: 0 },
+      departments: {
+        appeal: { enabled: true, channelId: '333333333333333333' },
+        report: { enabled: false, channelId: '333333333333333333' },
+        support: { enabled: false, channelId: '333333333333333333' },
+      },
+    };
+    expect(validateTicketDashboardSettings(value, guild)).toMatchObject({
+      error: expect.any(String),
+    });
   });
 });
