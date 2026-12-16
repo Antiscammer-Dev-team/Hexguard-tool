@@ -58,6 +58,41 @@ describe("dashboard security summary", () => {
     dom.window.close();
   });
 
+  it("saves the selected audit-history retention period with server settings", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/settings": { settings: { guild_id: "123", log_channel_id: "logs", modules: {}, audit_history_retention_days: 0 } }
+    };
+    const { dom, calls } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const { document } = dom.window;
+    const retention = document.getElementById("audit-history-retention");
+    expect(retention.value).toBe("0");
+    retention.value = "180";
+    retention.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(document.getElementById("unsaved-bar").hidden).toBe(false);
+    document.getElementById("save-changes").click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const saveCall = calls.find(call => call.url === "/api/guilds/123/settings" && call.options.method === "PATCH");
+    expect(JSON.parse(saveCall.options.body).audit_history_retention_days).toBe(180);
+    dom.window.close();
+  });
+
+  it("requires confirmation and sends a CSRF-protected request to delete this server's audit history", async () => {
+    const { dom, calls } = dashboard(baseResponses);
+    dom.window.confirm = () => true;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const button = dom.window.document.getElementById("clear-audit-history");
+    expect(button.disabled).toBe(false);
+    button.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const deletion = calls.find(call => call.url === "/api/guilds/123/history" && call.options.method === "DELETE");
+    expect(deletion).toBeTruthy();
+    expect(deletion.options.headers["X-CSRF-Token"]).toBe("csrf");
+    dom.window.close();
+  });
+
   it("opens the existing preview flow for a finding with a matching #41 action without confirming it", async () => {
     const responses = {
       ...baseResponses,

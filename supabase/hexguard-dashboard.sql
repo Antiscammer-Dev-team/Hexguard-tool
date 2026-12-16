@@ -4,6 +4,7 @@ create table if not exists public.guild_settings (
   guild_name text not null,
   log_channel_id text,
   modules jsonb not null default '{"roles":true,"channels":true,"settings":true,"bots":true,"webhooks":true}'::jsonb,
+  audit_history_retention_days integer not null default 0 check (audit_history_retention_days in (0, 30, 90, 180, 365)),
   updated_by text not null,
   updated_at timestamptz not null default now()
 );
