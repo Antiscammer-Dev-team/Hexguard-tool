@@ -23,7 +23,7 @@ function makeEmbed(title: string, description: string, color: number) {
   const embed = new EmbedBuilder()
     .setTitle(title)
     .setColor(color)
-    .setFooter({ text: 'Hexguard • /audit' })
+    .setFooter({ text: 'Hexguard v0.3.0 • /audit' })
     .setTimestamp();
   if (description) embed.setDescription(description);
   return embed;
