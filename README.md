@@ -34,12 +34,9 @@ El plan Free puede suspender el servicio tras un periodo de inactividad y puede 
 
 ### Registrar los comandos de Discord
 
-Para registrar o actualizar `/audit` automáticamente desde Render:
+Los comandos globales se sincronizan solos en cada arranque/deploy: el bot compara un hash de la definición local con la de Discord y solo hace PUT si cambió. Para desactivarlo explícitamente, pon `REGISTER_COMMANDS=never`.
 
-1. En el panel de Render, abre **Environment** y cambia `REGISTER_COMMANDS` a `true`.
-2. Guarda los cambios y haz un **Manual Deploy → Deploy latest commit** (o espera al redeploy).
-3. Revisa los logs y confirma el mensaje `Comandos globales registrados: 7`. Si falla, el error aparecerá en el log; el bot seguirá arrancando.
-4. Vuelve a **Environment**, cambia `REGISTER_COMMANDS` a `false` y guarda. Así evitas registrar los comandos en cada reinicio.
+Comprueba la versión desplegada en `/version` (JSON con versión y commit) o en las cabeceras `X-Hexguard-Version` / `X-Hexguard-Commit` de `/health`.
 
 El registro global es idempotente: repetirlo actualiza la definición de los comandos y no crea duplicados.
 

@@ -1,3 +1,4 @@
+import { BUILD_INFO } from './build-info.js';
 import { randomBytes } from 'node:crypto';
 import {
   claimEarlySupporterSlot,
@@ -115,12 +116,14 @@ import {
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Falta DISCORD_TOKEN en .env');
-if (process.env.REGISTER_COMMANDS === 'true') {
+// Global commands are synchronised on every start (a hash check skips unchanged sets).
+// Set REGISTER_COMMANDS=never only to opt out explicitly.
+if (process.env.REGISTER_COMMANDS !== 'never') {
   const clientId = process.env.CLIENT_ID;
-  if (!clientId)
-    console.warn('REGISTER_COMMANDS=true, pero falta CLIENT_ID; se omite el registro.');
+  if (!clientId) console.warn('Falta CLIENT_ID; se omite el registro global de comandos.');
   else void registerCommands(new REST().setToken(token), clientId);
 }
+console.log('Hexguard build ' + BUILD_INFO.version + ' (' + BUILD_INFO.commit + ')');
 const presences = process.env.ENABLE_PRESENCES === 'true';
 const intents = [
   GatewayIntentBits.Guilds,

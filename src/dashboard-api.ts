@@ -1,3 +1,4 @@
+import { BUILD_INFO } from './build-info.js';
 import type { SecurityTactic } from './tactics.js';
 import { getCounterBaselineSuggestions } from './counter-baselines.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -1195,8 +1196,17 @@ export function startDashboardServer(
         return;
       }
       if (req.method === 'GET' && url.pathname === '/health') {
-        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.writeHead(200, {
+          'Content-Type': 'text/plain',
+          'Cache-Control': 'no-store',
+          'X-Hexguard-Version': BUILD_INFO.version,
+          'X-Hexguard-Commit': BUILD_INFO.commit,
+        });
         res.end('ok');
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/version') {
+        json(res, 200, BUILD_INFO);
         return;
       }
       if (req.method === 'OPTIONS' && url.pathname === '/auth/turnstile') {

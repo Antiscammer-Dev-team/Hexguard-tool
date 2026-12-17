@@ -40,4 +40,4 @@ services:
       - key: ENABLE_PRESENCES
         value: "false"
       - key: REGISTER_COMMANDS
-        value: "false"
+        value: "true"
