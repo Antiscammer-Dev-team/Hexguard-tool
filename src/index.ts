@@ -1168,6 +1168,7 @@ async function dmGeneratePlan(
         const a = allowed.get(id)!;
         const me = guild.members.me;
         let note = '';
+        let desc = a.description;
         if (a.kind === 'role-permissions' && me) {
           // Same rule as /fix: never promise removing what Hexguard couldn't give back.
           const grantable = grantablePermissions(
@@ -1181,10 +1182,17 @@ async function dmGeneratePlan(
             (name) =>
               (grantable & PermissionFlagsBits[name as keyof typeof PermissionFlagsBits]) === 0n,
           );
-          if (kept.length)
-            note = "\n   ⚠️ Won't be removed (Hexguard couldn't restore it): " + kept.join(', ');
+          if (kept.length) {
+            const removable = a.permissions.filter((name) => !kept.includes(name));
+            desc = removable.length
+              ? 'Remove only: ' +
+                removable.join(', ') +
+                '. Other role permissions remain unchanged.'
+              : 'No permissions will be removed.';
+            note = "\n⚠️ Won't be removed (Hexguard couldn't restore it): " + kept.join(', ');
+          }
         }
-        return n + 1 + '. ' + a.title + ' — ' + a.description + note;
+        return n + 1 + '. ' + a.title + ' — ' + desc + note;
       })
       .join('\n') +
     '\n\nLog channel: #' +
