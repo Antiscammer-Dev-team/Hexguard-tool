@@ -1,0 +1,19 @@
+name: zap-baseline
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: 'https://hexguard.pages.dev'
+          cmd_options: '-a'
+          allow_issue_writing: true
+          fail_action: false
