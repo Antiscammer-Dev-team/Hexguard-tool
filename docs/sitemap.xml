@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/</loc></url>
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/features.html</loc></url>
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/guide.html</loc></url>
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/commands.html</loc></url>
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/roadmap.html</loc></url>
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/community.html</loc></url>
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/privacy.html</loc></url>
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/terms.html</loc></url>
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/legal.html</loc></url>
-  <url><loc>https://hexdrifter0.github.io/Hexguard-Discord-Bot/status.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/</loc></url>
+  <url><loc>https://hexguard.pages.dev/features.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/guide.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/commands.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/roadmap.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/community.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/trust.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/dashboard.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/security.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/status.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/changelog.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/hall-of-fame.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/privacy.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/terms.html</loc></url>
+  <url><loc>https://hexguard.pages.dev/legal.html</loc></url>
 </urlset>

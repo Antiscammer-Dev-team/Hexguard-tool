@@ -57,7 +57,8 @@ describe("homepage responsive visual rules", () => {
   it("stacks section labels and uses the transparent Sentinel asset without image masks", () => {
     expect(siteCss).toContain(".section-heading{\n  display:flex;\n  flex-direction:column;");
     expect(siteCss).not.toMatch(/(?:-webkit-)?mask-image:[^;}]*radial-gradient/i);
-    expect(homepageHtml.match(/(?:src|href)="centinel-transparent[.]png"/g)).toHaveLength(3);
+    expect(homepageHtml.match(/(?:src|href)="centinel-transparent[.]webp"/g)).toHaveLength(3);
+    expect(homepageHtml).not.toMatch(/(?:src|href)="centinel-transparent[.]png"/);
     expect(homepageHtml).not.toContain("Centinel.png");
     expect(siteCss).toContain(".hero-actions .button-ghost .play-icon");
   });

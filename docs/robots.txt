@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://hexdrifter0.github.io/Hexguard-Discord-Bot/sitemap.xml
+Sitemap: https://hexguard.pages.dev/sitemap.xml
