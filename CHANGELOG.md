@@ -4,6 +4,19 @@ All notable changes to Hexguard are documented here.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-17
+
+### Added
+
+- Opt-in daily structure snapshots (`/snapshot enable|disable|now|status|list`): roles, channels, permission overwrites and server settings only, never members or messages; at most 7 kept per server, 24 KiB each, deleted when Hexguard leaves and covered by delete-my-data (#170).
+- Guided restore (`/snapshot restore`): preview of roles, role permissions, channels/categories and overwrites that differ from a snapshot, then explicit confirmation. Non-destructive: it only re-creates missing items and puts permissions back, never deletes anything newer or touches members, skips permissions Hexguard cannot grant, and logs the result to the log channel (#173, #174).
+
+### Fixed
+
+- Restore buttons acknowledge immediately and report failures or partial results instead of timing out; extra @everyone/role overwrites added after a snapshot are detected; categories are labelled 📁; snapshot times use Discord timestamps (#174).
+- Restore is idempotent: re-created roles and channels are matched by name (and type/parent) so a second restore reports "already matches"; permission removals always apply, and permissions Hexguard cannot grant are listed in the preview and result instead of being dropped silently (#175, #176).
+- Keep-alive self-ping every 10 minutes so the free Render instance does not spin down and drop the Discord connection (#174).
+
 ## [0.7.1] - 2026-12-17
 
 ### Changed
