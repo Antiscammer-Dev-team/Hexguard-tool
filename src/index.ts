@@ -82,6 +82,8 @@ import {
   applyFixAction,
   undoFixAction,
   getFixLogChannel,
+  encodeAppliedFix,
+  decodeAppliedFix,
   type AppliedFix,
 } from './fix-executor.js';
 import {
@@ -796,7 +798,7 @@ async function handleFixButton(i: ButtonInteraction) {
         { source: 'discord', kind: applied.kind },
       );
       pendingFixes.delete(token);
-      const undoToken = i.id + String(index);
+      const undoToken = BigInt(i.id).toString(36) + String(index);
       pendingUndos.set(undoToken, {
         guildId: i.guild.id,
         userId: i.user.id,
@@ -838,7 +840,7 @@ async function handleFixButton(i: ButtonInteraction) {
           : 'The change was applied, but the log message could not be delivered.';
       }
       const undo = new ButtonBuilder()
-        .setCustomId('fix:undo:' + undoToken)
+        .setCustomId('fix:undo:' + undoToken + ':' + encodeAppliedFix(applied, i.user.id))
         .setLabel(i.locale.toLowerCase().startsWith('es') ? 'Deshacer cambio' : 'Undo change')
         .setStyle(ButtonStyle.Secondary);
       await i.editReply({
@@ -869,7 +871,19 @@ async function handleFixButton(i: ButtonInteraction) {
     return;
   }
   if (mode === 'undo') {
-    const pending = pendingUndos.get(token);
+    const decoded = decodeAppliedFix(parts.slice(3));
+    // In-memory session first; after a restart, rebuild it from the button (state is re-checked before undo).
+    const pending: PendingUndo | undefined =
+      pendingUndos.get(token) ??
+      (decoded
+        ? {
+            guildId: i.guild.id,
+            userId: decoded.userId,
+            logChannelId: '',
+            applied: decoded.applied,
+            createdAt: Date.now(),
+          }
+        : undefined);
     if (
       !pending ||
       pending.guildId !== i.guild.id ||
@@ -899,7 +913,9 @@ async function handleFixButton(i: ButtonInteraction) {
     }
     await i.deferUpdate();
     try {
-      const log = await getFixLogChannel(i.guild, pending.logChannelId);
+      const log = pending.logChannelId
+        ? await getFixLogChannel(i.guild, pending.logChannelId).catch(() => null)
+        : null;
       await undoFixAction(i.guild, pending.applied, i.user.id);
       void recordDashboardChange(
         i.guild.id,
@@ -913,6 +929,7 @@ async function handleFixButton(i: ButtonInteraction) {
         ? 'La reversión quedó registrada.'
         : 'The reversal was logged.';
       try {
+        if (!log) throw new Error('no log channel');
         await log.send({
           embeds: [
             new EmbedBuilder()
@@ -943,8 +960,12 @@ async function handleFixButton(i: ButtonInteraction) {
           (i.locale.toLowerCase().startsWith('es')
             ? '**No se pudo deshacer.** '
             : '**Could not undo.** ') +
-          (error instanceof Error ? error.message : 'Unexpected error'),
-        components: [],
+          (error instanceof Error ? error.message : 'Unexpected error') +
+          (i.locale.toLowerCase().startsWith('es')
+            ? '\nPuedes volver a intentarlo.'
+            : '\nYou can try again.'),
+        // Keep the Undo button so a transient failure (e.g. rate limit) can be retried.
+        components: i.message.components as never,
       });
     }
   }

@@ -102,10 +102,16 @@ async function sendLog(
       inline: true,
     });
   }
-  await channel.send({
-    embeds: [embed],
-    allowedMentions: { parse: [] },
-  });
+  try {
+    await channel.send({
+      embeds: [embed],
+      allowedMentions: { parse: [] },
+    });
+  } catch (error) {
+    // Logging must never turn a successful action into a failure.
+    console.warn('Raid log send failed for ' + guild.id + ': ' + describeDiscordError(error));
+    return false;
+  }
   return true;
 }
 function previousOverwriteOptions(
@@ -303,11 +309,19 @@ async function applyLockdown(guild: Guild, actorId: string) {
       'Hexguard needs Manage Channels and Manage Server to apply a reversible lockdown.',
     );
   const channels = await guild.channels.fetch();
+  // Keep the log channel writable for Hexguard: denying Send to @everyone there
+  // would also block the bot's own lockdown log (Discord 50013).
+  const keepOpen = new Set(
+    [(await getRaidSettings(guild.id)).logChannelId ?? guild.systemChannelId].filter(
+      (id): id is string => Boolean(id),
+    ),
+  );
   const invitesWereDisabled = guild.features.includes('INVITES_DISABLED');
   const snapshots: RaidOverwriteSnapshot[] = [];
   const skippedChannelIds: string[] = [];
   for (const channel of channels.values()) {
     if (!channel || !writable(channel)) continue;
+    if (keepOpen.has(channel.id)) continue;
     if (!canLockChannel(channel.permissionsFor(bot))) {
       skippedChannelIds.push(channel.id);
       continue;

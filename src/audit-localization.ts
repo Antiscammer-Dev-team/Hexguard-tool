@@ -479,6 +479,16 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
       break;
     }
     case 'staff-overwrites': {
+      if (result.severity === 'ok') {
+        result.title =
+          locale === 'es' ? 'Canales internos protegidos' : 'Internal channels protected';
+        result.detail =
+          locale === 'es'
+            ? 'No se detectan canales internos expuestos a @everyone.'
+            : 'No internal channels are exposed to @everyone.';
+        delete result.fixHint;
+        break;
+      }
       const channel = result.title.replace('Canal interno expuesto: #', '');
       result.title =
         locale === 'es'
@@ -615,7 +625,12 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
 }
 
 export function localizeAuditFindings(findings: Finding[], locale: AuditLocale): Finding[] {
-  return findings.map((finding) => localizeFinding(finding, locale));
+  return findings.map((finding) => {
+    const localized = localizeFinding(finding, locale);
+    // Passing checks carry no recommendation.
+    if (localized.severity === 'ok') delete localized.fixHint;
+    return localized;
+  });
 }
 
 export function formatScoreSummary(

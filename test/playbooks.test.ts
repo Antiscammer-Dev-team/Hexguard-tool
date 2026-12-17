@@ -23,8 +23,8 @@ describe('reversible playbook definitions', () => {
 describe('playbook apply and undo UX', () => {
   it('exposes a separate Apply then Confirm apply step and an Undo path', () => {
     const source = readFileSync(new URL('../src/playbooks.ts', import.meta.url), 'utf8');
-    expect(source).toContain("setCustomId('playbook:apply:' + i.id)");
-    expect(source).toContain("setCustomId('playbook:confirm:' + id)");
+    expect(source).toContain("setCustomId('playbook:apply:' + encodePlaybookState(i.id, pending.get(i.id)!))");
+    expect(source).toContain("setCustomId('playbook:confirm:' + encodePlaybookState(id, entry))");
     expect(source).toContain("'playbook:undo:' + run.id");
   });
 });

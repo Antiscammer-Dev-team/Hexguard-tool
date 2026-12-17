@@ -61,7 +61,37 @@ type Pending = {
 };
 
 const pending = new Map<string, Pending>();
+const PLAYBOOK_KEYS: PlaybookKey[] = ['contain-nuke', 'contain-raid', 'suspicious-bot'];
+
+/** Encode the preview state in the button so it survives restarts and other instances. */
+export function encodePlaybookState(id: string, entry: Pending): string {
+  return [
+    id,
+    PLAYBOOK_KEYS.indexOf(entry.key),
+    entry.targetId ?? '-',
+    entry.actorId,
+    entry.createdAt.toString(36),
+  ].join(':');
+}
+
+export function decodePlaybookState(
+  parts: string[],
+  guildId: string,
+): { id: string; entry: Pending } | null {
+  const [id, keyIndex, targetId, actorId, created] = parts;
+  const key = PLAYBOOK_KEYS[Number(keyIndex)];
+  const createdAt = parseInt(created ?? '', 36);
+  if (!id || !key || !actorId || !/^\d{5,25}$/.test(actorId) || !Number.isFinite(createdAt))
+    return null;
+  if (targetId !== '-' && !/^\d{5,25}$/.test(targetId ?? '')) return null;
+  return {
+    id,
+    entry: { guildId, actorId, key, targetId: targetId === '-' ? null : targetId!, createdAt },
+  };
+}
 const PREVIEW_TTL_MS = 10 * 60_000;
+/** Previews already confirmed or cancelled in this process (no double-apply via encoded state). */
+const consumed = new Set<string>();
 const RETENTION_DAYS = 30;
 
 const DEFINITIONS: Record<
@@ -604,11 +634,11 @@ export async function handlePlaybookCommand(i: ChatInputCommandInteraction): Pro
       components: [
         new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder()
-            .setCustomId('playbook:apply:' + i.id)
+            .setCustomId('playbook:apply:' + encodePlaybookState(i.id, pending.get(i.id)!))
             .setLabel(isSpanish ? 'Aplicar' : 'Apply')
             .setStyle(ButtonStyle.Danger),
           new ButtonBuilder()
-            .setCustomId('playbook:cancel:' + i.id)
+            .setCustomId('playbook:cancel:' + encodePlaybookState(i.id, pending.get(i.id)!))
             .setLabel(isSpanish ? 'Cancelar' : 'Cancel')
             .setStyle(ButtonStyle.Secondary),
         ),
@@ -625,7 +655,11 @@ export async function handlePlaybookCommand(i: ChatInputCommandInteraction): Pro
 }
 
 export async function handlePlaybookButton(i: ButtonInteraction) {
-  const [, mode, id] = i.customId.split(':');
+  const [, mode, id, ...stateParts] = i.customId.split(':');
+  const decoded = i.guild ? decodePlaybookState([id, ...stateParts], i.guild.id) : null;
+  // Prefer in-memory state; fall back to the state encoded in the button.
+  const lookup = (key: string) =>
+    pending.get(key) ?? (decoded && !consumed.has(key) ? decoded.entry : undefined);
   const isSpanish = i.locale.toLowerCase().startsWith('es');
   if (!i.guild || !canManage(i)) {
     await i.reply({
@@ -638,7 +672,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
   }
 
   if (mode === 'cancel') {
-    const entry = pending.get(id);
+    const entry = lookup(id);
     if (!entry || entry.actorId !== i.user.id) {
       await i.reply({
         content: isSpanish
@@ -650,6 +684,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
     }
 
     pending.delete(id);
+    consumed.add(id);
     await i.update({
       content: isSpanish
         ? 'Playbook cancelado. No se ha cambiado nada en el servidor.'
@@ -661,7 +696,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
   }
 
   if (mode === 'apply') {
-    const entry = pending.get(id);
+    const entry = lookup(id);
     const spanish = i.locale.toLowerCase().startsWith('es');
     if (
       !entry ||
@@ -685,11 +720,11 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
       components: [
         new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder()
-            .setCustomId('playbook:confirm:' + id)
+            .setCustomId('playbook:confirm:' + encodePlaybookState(id, entry))
             .setLabel(spanish ? 'Confirmar aplicación' : 'Confirm apply')
             .setStyle(ButtonStyle.Danger),
           new ButtonBuilder()
-            .setCustomId('playbook:cancel:' + id)
+            .setCustomId('playbook:cancel:' + encodePlaybookState(id, entry))
             .setLabel(spanish ? 'Cancelar' : 'Cancel')
             .setStyle(ButtonStyle.Secondary),
         ),
@@ -699,7 +734,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
   }
 
   if (mode === 'confirm') {
-    const entry = pending.get(id);
+    const entry = lookup(id);
     if (
       !entry ||
       entry.guildId !== i.guild.id ||
@@ -729,6 +764,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
     }
 
     pending.delete(id);
+    consumed.add(id);
     await i.deferUpdate();
     let run: Run | null = null;
     const applied: Step[] = [];

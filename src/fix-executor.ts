@@ -51,7 +51,7 @@ export async function applyFixAction(
       title: action.title,
     };
   }
-  const members = await guild.members.fetch();
+  const members = await membersForCheck(guild);
   const role = await guild.roles.fetch(action.roleId);
   if (!role) throw new Error('El rol ya no existe.');
   const owner = members.get(guild.ownerId) ?? (await guild.members.fetch(guild.ownerId));
@@ -105,6 +105,74 @@ export async function applyFixAction(
     title: action.title,
   };
 }
+/** Encode an applied fix compactly for a button customId (fits in Discord's 100-char limit). */
+export function encodeAppliedFix(applied: AppliedFix, userId: string): string {
+  if (applied.kind === 'guild-setting')
+    return ['g', applied.setting, applied.before, applied.after, userId].join(':');
+  return [
+    'r',
+    applied.roleId,
+    BigInt(applied.before).toString(36),
+    BigInt(applied.after).toString(36),
+    userId,
+  ].join(':');
+}
+
+export function decodeAppliedFix(parts: string[]): { applied: AppliedFix; userId: string } | null {
+  const snowflake = /^\d{5,25}$/;
+  const [kind, a, b, c, userId] = parts;
+  if (!userId || !snowflake.test(userId)) return null;
+  try {
+    if (kind === 'g' && a === 'explicitContentFilter') {
+      const before = Number(b);
+      const after = Number(c);
+      if (![0, 1, 2].includes(before) || ![0, 1, 2].includes(after)) return null;
+      return {
+        userId,
+        applied: {
+          kind: 'guild-setting',
+          setting: a,
+          before,
+          after,
+          title: 'Explicit content filter',
+        },
+      };
+    }
+    if (
+      kind === 'r' &&
+      snowflake.test(a ?? '') &&
+      /^[0-9a-z]+$/.test(b ?? '') &&
+      /^[0-9a-z]+$/.test(c ?? '')
+    ) {
+      const toBig = (v: string) => [...v].reduce((n, ch) => n * 36n + BigInt(parseInt(ch, 36)), 0n);
+      return {
+        userId,
+        applied: {
+          kind: 'role-permissions',
+          roleId: a!,
+          before: toBig(b!).toString(),
+          after: toBig(c!).toString(),
+          title: 'Role permissions <@&' + a + '>',
+        },
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Members from cache; a full fetch (gateway opcode 8) only when the cache is clearly incomplete, never fatal. */
+async function membersForCheck(guild: Guild) {
+  if (guild.members.cache.size >= guild.memberCount) return guild.members.cache;
+  try {
+    return await guild.members.fetch({ time: 10_000 });
+  } catch (error) {
+    console.warn('Member fetch skipped (rate limit or timeout) for ' + guild.id + ':', error);
+    return guild.members.cache;
+  }
+}
+
 export async function undoFixAction(guild: Guild, applied: AppliedFix, userId: string) {
   const reason = 'Hexguard: reversión confirmada por ' + userId;
   if (applied.kind === 'guild-setting') {
@@ -115,7 +183,7 @@ export async function undoFixAction(guild: Guild, applied: AppliedFix, userId: s
     await setGuildSetting(guild, applied.setting, applied.before, reason);
     return;
   }
-  const members = await guild.members.fetch();
+  const members = await membersForCheck(guild);
   const role = await guild.roles.fetch(applied.roleId);
   if (!role) throw new Error('El rol ya no existe.');
   if (

@@ -12,7 +12,7 @@ describe('/fix interaction response and dashboard history', () => {
     expect(handler).toContain('await i.deferUpdate();');
     expect(handler).toContain('await i.editReply({');
     expect(handler).not.toContain('i.message.edit(');
-    expect(handler).toContain(".setCustomId('fix:undo:' + undoToken)");
+    expect(handler).toContain(".setCustomId('fix:undo:' + undoToken + ':' + encodeAppliedFix(applied, i.user.id))");
   });
 
   it('requires Manage Server and the initiating user for apply and undo', () => {
