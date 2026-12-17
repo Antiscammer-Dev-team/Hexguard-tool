@@ -4,6 +4,10 @@ All notable changes to Hexguard are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard sessions now survive restarts and deploys.
+
 ### Changed
 
 - Add configurable Raid message-flood, repeated-content and webhook-spam detection, plus native AutoMod rules for mention spam and invite links.

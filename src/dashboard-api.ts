@@ -2,7 +2,14 @@ import { DM_AI_POLICY_VERSION } from './dm-assistant.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import type { SecurityTactic } from './tactics.js';
 import { getCounterBaselineSuggestions } from './counter-baselines.js';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  decryptDashboardSession,
+  encryptDashboardSession,
+  hashSessionCookie,
+  signOAuthState,
+  verifyOAuthState,
+} from './dashboard-session.js';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import {
@@ -53,16 +60,12 @@ import {
 } from './antinuke.js';
 const SESSION_TTL = 12 * 60 * 60 * 1000,
   STATE_TTL = 5 * 60 * 1000;
-const sessions = new Map<
-  string,
-  {
-    user: { id: string; username: string; avatar: string | null };
-    accessToken: string;
-    csrf: string;
-    expiresAt: number;
-  }
->();
-const states = new Map<string, number>();
+type DashboardSession = {
+  user: { id: string; username: string; avatar: string | null };
+  accessToken: string;
+  csrf: string;
+  expiresAt: number;
+};
 const turnstileProofs = new Map<string, number>();
 const TURNSTILE_PROOF_TTL = 5 * 60 * 1000;
 const TURNSTILE_LOGIN_URL =
@@ -124,11 +127,6 @@ function parseCookies(req: IncomingMessage) {
       }),
   );
 }
-function signature(id: string) {
-  return createHmac('sha256', process.env.SESSION_SECRET ?? '')
-    .update(id)
-    .digest('base64url');
-}
 function setCookie(
   res: ServerResponse,
   name: string,
@@ -161,18 +159,29 @@ function clearCookie(res: ServerResponse, name: string, sameSite: 'Lax' | 'None'
 }
 function getSession(req: IncomingMessage) {
   const raw = parseCookies(req).hexguard_session;
-  if (!raw) return null;
-  const [id, sig] = raw.split('.');
-  if (!id || !sig) return null;
-  const a = Buffer.from(signature(id)),
-    b = Buffer.from(sig);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-  const value = sessions.get(id);
-  if (!value || value.expiresAt < Date.now()) {
-    sessions.delete(id);
-    return null;
-  }
-  return { id, value };
+  if (!raw || raw.length > 4096 || !process.env.SESSION_SECRET) return null;
+  const value = decryptDashboardSession<DashboardSession>(raw, process.env.SESSION_SECRET);
+  if (!value) return null;
+  return { id: hashSessionCookie(raw), value };
+}
+
+function revokeDiscordAccessToken(accessToken: string) {
+  const clientId = process.env.CLIENT_ID;
+  const clientSecret = process.env.DISCORD_CLIENT_SECRET;
+  if (!clientId || !clientSecret || !accessToken) return;
+  const body = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    token: accessToken,
+    token_type_hint: 'access_token',
+  });
+  void fetch('https://discord.com/api/oauth2/token/revoke', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  }).catch((error) => {
+    console.warn('Discord OAuth token revocation failed (best effort):', error);
+  });
 }
 
 async function readBody(req: IncomingMessage) {
@@ -1465,11 +1474,15 @@ export function startDashboardServer(
           json(res, 503, { error: 'Discord OAuth is not configured on Render' });
           return;
         }
-        for (const [key, expiry] of states) if (expiry < Date.now()) states.delete(key);
-        for (const [key, value] of sessions) if (value.expiresAt < Date.now()) sessions.delete(key);
         const state = randomBytes(32).toString('base64url');
-        states.set(state, Date.now() + STATE_TTL);
-        setCookie(res, 'hexguard_oauth_state', state, 300, 'Lax');
+        const stateExpiry = Date.now() + STATE_TTL;
+        setCookie(
+          res,
+          'hexguard_oauth_state',
+          signOAuthState(state, stateExpiry, process.env.SESSION_SECRET!),
+          300,
+          'Lax',
+        );
         const target = new URL('https://discord.com/oauth2/authorize');
         target.searchParams.set('client_id', clientId);
         target.searchParams.set('redirect_uri', redirect);
@@ -1482,11 +1495,14 @@ export function startDashboardServer(
       }
       if (req.method === 'GET' && url.pathname === '/auth/discord/callback') {
         const state = url.searchParams.get('state') ?? '',
-          cookie = parseCookies(req).hexguard_oauth_state,
-          expiry = states.get(state);
-        states.delete(state);
+          cookie = parseCookies(req).hexguard_oauth_state;
         clearCookie(res, 'hexguard_oauth_state', 'Lax');
-        if (!state || state !== cookie || !expiry || expiry < Date.now()) {
+        if (
+          !state ||
+          !cookie ||
+          !process.env.SESSION_SECRET ||
+          !verifyOAuthState(cookie, state, process.env.SESSION_SECRET)
+        ) {
           json(res, 400, { error: 'Invalid or expired OAuth state' });
           return;
         }
@@ -1519,16 +1535,19 @@ export function startDashboardServer(
           json(res, 502, { error: 'Discord profile lookup failed' });
           return;
         }
-        const user = (await ur.json()) as { id: string; username: string; avatar: string | null },
-          id = randomBytes(32).toString('base64url'),
-          csrf = randomBytes(24).toString('base64url');
-        sessions.set(id, {
+        const user = (await ur.json()) as { id: string; username: string; avatar: string | null };
+        const session: DashboardSession = {
           user,
           accessToken: tok.access_token,
-          csrf,
+          csrf: randomBytes(24).toString('base64url'),
           expiresAt: Date.now() + SESSION_TTL,
-        });
-        setCookie(res, 'hexguard_session', id + '.' + signature(id), SESSION_TTL / 1000, 'Lax');
+        };
+        const sessionCookie = encryptDashboardSession(session, process.env.SESSION_SECRET!);
+        if (sessionCookie.length > 4096) {
+          json(res, 500, { error: 'Dashboard session payload is too large' });
+          return;
+        }
+        setCookie(res, 'hexguard_session', sessionCookie, SESSION_TTL / 1000, 'Lax');
         res.writeHead(302, { Location: '/dashboard', 'Cache-Control': 'no-store' });
         res.end();
         return;
@@ -1543,9 +1562,9 @@ export function startDashboardServer(
           json(res, 403, { error: 'CSRF validation failed' });
           return;
         }
-        sessions.delete(current.id);
         guildCache.clear(current.id);
         clearCookie(res, 'hexguard_session', 'Lax');
+        revokeDiscordAccessToken(current.value.accessToken);
         json(res, 200, { ok: true });
         return;
       }
@@ -1576,9 +1595,9 @@ export function startDashboardServer(
           return;
         }
         const result = await deleteUserData(current.value.user.id);
-        sessions.delete(current.id);
         guildCache.clear(current.id);
         clearCookie(res, 'hexguard_session', 'Lax');
+        revokeDiscordAccessToken(current.value.accessToken);
         json(res, 200, { ok: true, deleted: result.completed, skipped: result.skipped });
         return;
       }
