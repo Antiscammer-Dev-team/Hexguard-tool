@@ -461,14 +461,14 @@ describe('server data deletion', () => {
       expect(deleted.status).toBe(200);
       const body = (await deleted.json()) as { deletedTables: string[]; skippedTables: string[] };
       expect(body.deletedTables).toEqual([
-        'ghost_ping_settings', 'antinuke_trusted_roles', 'raid_settings', 'raid_lockdowns', 'raid_events',
+        'ghost_ping_settings', 'antinuke_counter_samples', 'antinuke_trusted_roles', 'raid_settings', 'raid_lockdowns', 'raid_events',
         'guild_security_presets', 'bot_screening_settings', 'bot_screening_cases', 'antinuke_cases', 'tickets_cases', 'tickets_departments', 'tickets_settings',
         'audit_history', 'guild_settings',
       ]);
       expect(body.skippedTables).toEqual([
         'antinuke_trusted_users', 'antinuke_settings', 'dashboard_change_history',
       ]);
-      expect(deletes).toHaveLength(17);
+      expect(deletes).toHaveLength(18);
       expect(deletes.every((url) => url.includes('guild_id=eq.123'))).toBe(true);
       expect(deletes.some((url) => url.includes('dm_ai_usage'))).toBe(false);
       expect(deletes.some((url) => url.includes('tickets_transcripts'))).toBe(false);
@@ -481,7 +481,7 @@ describe('server data deletion', () => {
         body: JSON.stringify({ confirmation: 'Test server' }),
       });
       expect(unauthorized.status).toBe(403);
-      expect(deletes).toHaveLength(17);
+      expect(deletes).toHaveLength(18);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));

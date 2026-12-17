@@ -1,4 +1,5 @@
 import type { SecurityTactic } from './tactics.js';
+import { getCounterBaselineSuggestions } from './counter-baselines.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -564,6 +565,7 @@ export function isMissingGuildDataTableError(error: unknown) {
 
 const GUILD_DATA_TABLES = [
   'ghost_ping_settings',
+  'antinuke_counter_samples',
   'antinuke_trusted_roles',
   'raid_settings',
   'raid_lockdowns',
@@ -1934,8 +1936,24 @@ export function startDashboardServer(
               '&select=case_number,severity,executor_id,event_kind,event_count,window_seconds,action,action_status,tactic,created_at&order=created_at.desc&limit=10',
           ).catch(() => []);
           const row = saved[0] ?? {};
+          const baselineSuggestions = await getCounterBaselineSuggestions(
+            id,
+            Number(row.window_seconds ?? 60),
+          );
+          const thresholdKeys = {
+            'channel-delete': ['channelDeleteThreshold', Number(row.channel_delete_threshold ?? 3)],
+            'channel-create': ['channelCreateThreshold', Number(row.channel_create_threshold ?? 5)],
+            'role-delete': ['roleDeleteThreshold', Number(row.role_delete_threshold ?? 3)],
+            'role-create': ['roleCreateThreshold', Number(row.role_create_threshold ?? 5)],
+            'ban-kick': ['banKickThreshold', Number(row.ban_kick_threshold ?? 5)],
+          } as const;
           json(res, 200, {
             cases: Array.isArray(cases) ? cases : [],
+            baselineSuggestions: baselineSuggestions.map((suggestion) => ({
+              ...suggestion,
+              settingKey: thresholdKeys[suggestion.eventKind][0],
+              currentThreshold: thresholdKeys[suggestion.eventKind][1],
+            })),
             settings: {
               enabled: row.enabled === true,
               logChannelId: row.log_channel_id ?? null,

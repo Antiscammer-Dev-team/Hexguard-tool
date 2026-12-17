@@ -95,6 +95,10 @@ import { findMatchingDeleteExecutor, GhostPingMonitor } from './ghost-pings.js';
 import { formatSecurityTactic, getAntiNukeTactic } from './tactics.js';
 import { isRaidCommandCooldownExempt } from './raid.js';
 import {
+  deleteExpiredCounterBaselineSamples,
+  recordCounterBaselineEvent,
+} from './counter-baselines.js';
+import {
   handleBotScreeningButton,
   handleBotScreeningCommand,
   registerBotScreening,
@@ -139,6 +143,13 @@ client.once(Events.ClientReady, async (c) => {
   };
   purgeExpiredAntiNukeCases();
   setInterval(purgeExpiredAntiNukeCases, 60 * 60 * 1000).unref();
+  const purgeExpiredCounterSamples = () => {
+    void deleteExpiredCounterBaselineSamples().catch((error) => {
+      console.error('Expired Anti-nuke counter baseline cleanup failed:', error);
+    });
+  };
+  purgeExpiredCounterSamples();
+  setInterval(purgeExpiredCounterSamples, 60 * 60 * 1000).unref();
 
   const savedGhostPingSettings = await getGhostPingSettings();
   for (const setting of savedGhostPingSettings) {
@@ -268,13 +279,16 @@ function scheduleAntiNukeOwnerReminder(
 
 client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   try {
+    const classification = classifyAntiNukeEntry(entry, guild);
+    if (!classification) return;
+    void recordCounterBaselineEvent(guild.id, classification.kind).catch((error) => {
+      console.warn('Anti-nuke counter baseline sample could not be recorded:', error);
+    });
     const settings = await getAntiNukeSettings(guild.id);
     if (!settings.enabled) return;
     const executorId = entry.executorId;
     if (!executorId || isAntiNukeTrusted(executorId, guild.ownerId, settings.trustedUserIds))
       return;
-    const classification = classifyAntiNukeEntry(entry, guild);
-    if (!classification) return;
     const executor = await guild.members.fetch(executorId).catch(() => null);
     if (executor && isAntiNukeMemberTrusted(executor, guild.ownerId, settings.trustedRoleIds))
       return;

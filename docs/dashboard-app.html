@@ -498,7 +498,24 @@ function renderAntiNukeSettings(data){
  const grid=node("div","module-card-grid");
  const numeric=[["channelDeleteThreshold",t("Channel deletions","Eliminaciones de canales"),3,1,100],["channelCreateThreshold",t("Channel creations","Creaciones de canales"),5,1,100],["roleDeleteThreshold",t("Role deletions","Eliminaciones de roles"),3,1,100],["roleCreateThreshold",t("Role creations","Creaciones de roles"),5,1,100],["banKickThreshold",t("Bans or kicks","Baneos o expulsiones"),5,1,100],["windowSeconds",t("Sliding window (seconds)","Ventana deslizante (segundos)"),60,10,3600],["cooldownSeconds",t("Alert cooldown (seconds)","Enfriamiento de alertas (segundos)"),60,10,3600]];
  for(const [key,labelText,defaultValue,min,max] of numeric){const card=node("label","module-card"),label=node("span","",labelText),input=document.createElement("input");input.type="number";input.min=String(min);input.max=String(max);input.step="1";input.dataset.antiNukeNumber=key;input.value=String(value[key]??defaultValue);card.append(label,input);grid.append(card)}root.append(grid);
- const trustedLabel=node("label","",t("Trusted user IDs (one per line)","IDs de usuarios de confianza (uno por línea)")),trusted=document.createElement("textarea");trusted.id="antinuke-trusted";trusted.rows=4;trusted.maxLength=2200;trusted.placeholder=t("Discord user IDs, one per line","IDs de Discord, uno por línea");trusted.value=(value.trustedUserIds||[]).filter(id=>id!==antiNukeOwnerId).join("\n");trustedLabel.append(trusted);root.append(trustedLabel);
+ const baselineHeading=node("h3","",t("Activity-based threshold suggestions","Sugerencias de umbral basadas en actividad"));root.append(baselineHeading);root.append(node("p","muted",t("Based on a rolling 30-day audit-log baseline.","Basado en una referencia móvil de 30 días del registro de auditoría.")));
+  const baselineSuggestions=data.baselineSuggestions||[];
+  if(baselineSuggestions.length){
+   const baselineGrid=node("div","module-card-grid");
+   const baselineLabels={"channel-delete":t("Channel deletions","Eliminaciones de canales"),"channel-create":t("Channel creations","Creaciones de canales"),"role-delete":t("Role deletions","Eliminaciones de roles"),"role-create":t("Role creations","Creaciones de roles"),"ban-kick":t("Bans or kicks","Baneos o expulsiones")};
+   for(const item of baselineSuggestions){
+    const card=node("article","module-card"),label=baselineLabels[item.eventKind]||item.eventKind;
+    card.append(node("strong","",label));
+    card.append(node("p","muted",t("Current threshold: ","Umbral actual: ")+item.currentThreshold+" · "+t("Suggested: ","Sugerido: ")+item.suggestedThreshold));
+    card.append(node("p","muted",t("Average: ","Media: ")+item.averageEventsPerMinute+t(" events per minute across "," eventos por minuto en ")+item.sampleBuckets+t(" active-minute buckets."," intervalos activos.")));
+    baselineGrid.append(card);
+   }
+   root.append(baselineGrid);
+  }else{
+   root.append(node("p","muted",t("Not enough aggregate audit-log history yet. Suggestions appear after at least 20 active-minute buckets per event kind.","Todavía no hay suficiente historial agregado del registro de auditoría. Las sugerencias aparecerán tras al menos 20 intervalos activos por tipo de evento.")));
+  }
+  root.append(node("p","muted",t("Suggestions only. They never change thresholds automatically; review and save any adjustment yourself.","Solo son sugerencias. Nunca cambian los umbrales automáticamente; revisa y guarda manualmente cualquier ajuste.")));
+  const trustedLabel=node("label","",t("Trusted user IDs (one per line)","IDs de usuarios de confianza (uno por línea)")),trusted=document.createElement("textarea");trusted.id="antinuke-trusted";trusted.rows=4;trusted.maxLength=2200;trusted.placeholder=t("Discord user IDs, one per line","IDs de Discord, uno por línea");trusted.value=(value.trustedUserIds||[]).filter(id=>id!==antiNukeOwnerId).join("\n");trustedLabel.append(trusted);root.append(trustedLabel);
  const trustedRoleLabel=node("label","",t("Trusted roles (one role ID per line)","Roles de confianza (un ID de rol por línea)")),trustedRoles=document.createElement("textarea");trustedRoles.id="antinuke-trusted-roles";trustedRoles.rows=4;trustedRoles.maxLength=2200;trustedRoles.placeholder=t("Role IDs from this server","IDs de roles de este servidor");trustedRoles.value=(value.trustedRoleIds||[]).join("\n");trustedRoleLabel.append(trustedRoles);root.append(trustedRoleLabel);
  addSwitch("antinuke-actions-enabled",t("Enable automated responses","Activar respuestas automáticas"),t("Requires an explicit save. Disabled by default; never act on the server owner or trusted roles.","Requiere guardar explícitamente. Desactivado por defecto; nunca actúa sobre el propietario ni los roles de confianza."),value.actionsEnabled);
  addSwitch("antinuke-dry-run",t("Dry-run mode","Modo de prueba"),t("When enabled, Hexguard records the action it would take but makes no Discord changes. Keep this on while testing.","Cuando está activado, Hexguard registra lo que haría, pero no modifica Discord. Mantén esta opción durante las pruebas."),value.dryRun!==false);
