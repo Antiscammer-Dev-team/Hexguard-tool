@@ -1,0 +1,9 @@
+🛡️ Hexguard v1.0 is here: daily snapshots and guided restore.
+
+If someone wrecks your server, Hexguard can bring its structure back. Turn on daily snapshots with /snapshot enable. They save roles, channels and permissions only, never messages or members.
+
+/snapshot restore shows you what's missing first. Nothing changes until you confirm, and it never deletes anything. If there's a permission Hexguard can't give back, it tells you instead of hiding it.
+
+Free, like everything else in Hexguard. Link in bio.
+
+#discord #discordbot #discordserver #cybersecurity #infosec #antinuke #backup #communitymanagement #hexguard
