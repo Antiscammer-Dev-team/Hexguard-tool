@@ -247,6 +247,25 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
           locale === 'es'
             ? 'Se necesita Gestionar webhooks para enumerarlos. Invita a Hexguard con Revisión completa para ampliar la cobertura.'
             : 'Manage Webhooks is required to enumerate them. Invite Hexguard with Full Review permissions to expand coverage.';
+      } else if (/^\d+ webhook\(s\) de confianza$/.test(result.title)) {
+        const n = result.title.split(' ')[0];
+        result.title = locale === 'es' ? n + ' webhook(s) de confianza' : n + ' trusted webhook(s)';
+        result.detail =
+          locale === 'es'
+            ? 'Creados por el propietario, Hexguard o una integración, y publican en canales donde @everyone no puede escribir.'
+            : 'Created by the owner, Hexguard or an integration, and posting into channels where @everyone cannot write.';
+      } else if (/^\d+ webhook\(s\) sin verificar$/.test(result.title)) {
+        const n = result.title.split(' ')[0];
+        result.title =
+          locale === 'es' ? n + ' webhook(s) sin verificar' : n + ' unverified webhook(s)';
+        result.detail =
+          locale === 'es'
+            ? 'Creados por otros miembros, con creador desconocido o en canales donde @everyone puede escribir. Revisa si siguen siendo necesarios.'
+            : 'Created by other members, with an unknown creator, or in channels where @everyone can write. Check they are still needed.';
+        result.fixHint =
+          locale === 'es'
+            ? 'Elimina los webhooks desconocidos o que ya no se utilicen.'
+            : 'Remove unknown or unused webhooks.';
       } else if (count) {
         result.title =
           locale === 'es' ? count + ' webhook(s) configurados' : count + ' configured webhook(s)';

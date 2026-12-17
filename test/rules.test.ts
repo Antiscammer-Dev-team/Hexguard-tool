@@ -564,13 +564,86 @@ describe('invites, webhooks and 2FA list (community report 2)', () => {
     expect(f?.detail).toContain('leak → #general (member)');
     expect(f?.detail).not.toContain('abc');
   });
-  it('lists each webhook with channel and creator', () => {
+  it('owner-made webhooks in read-only channels are trusted info', () => {
+    const g = g0();
+    g.webhookCount = 2;
+    g.webhooks = [
+      {
+        name: 'Announcer',
+        channelName: 'announcements',
+        creatorName: 'owner',
+        creatorId: g.ownerId,
+        everyoneCanSend: false,
+      },
+      {
+        name: 'Verified',
+        channelName: 'news',
+        creatorId: 'vb',
+        creatorIsBot: true,
+        creatorVerifiedBot: true,
+        creatorCanManageWebhooks: true,
+        everyoneCanSend: false,
+      },
+    ];
+    const f = run(g).find((x) => x.rule === 'webhooks');
+    expect(f?.severity).toBe('info');
+    expect(f?.title).toBe('2 trusted webhook(s)');
+    expect(f?.detail).toContain('✓ Announcer → #announcements (owner)');
+  });
+  it('member-made webhook in a writable channel warns; recent ones are critical', () => {
+    const g = g0();
+    g.webhookCount = 2;
+    g.webhooks = [
+      {
+        name: 'Announcer',
+        channelName: 'announcements',
+        creatorId: g.ownerId,
+        everyoneCanSend: false,
+      },
+      {
+        name: 'Spam',
+        channelName: 'general',
+        creatorName: 'member',
+        creatorId: '2',
+        everyoneCanSend: true,
+        createdAt: 0,
+      },
+    ];
+    let f = run(g).find((x) => x.rule === 'webhooks');
+    expect(f?.severity).toBe('warning');
+    expect(f?.title).toBe('1 unverified webhook(s)');
+    expect(f?.detail).toContain('⚠ Spam → #general (member)');
+    expect(f?.detail).toContain('✓ Announcer');
+    g.webhooks[1].createdAt = Date.now() - 60_000;
+    f = run(g).find((x) => x.rule === 'webhooks');
+    expect(f?.severity).toBe('critical');
+  });
+  it('unverified bots need review even in read-only channels', () => {
     const g = g0();
     g.webhookCount = 1;
-    g.webhooks = [{ name: 'Announcer', channelName: 'announcements', creatorName: 'hexdrifter' }];
-    expect(run(g).find((x) => x.rule === 'webhooks')?.detail).toContain(
-      'Announcer → #announcements (hexdrifter)',
-    );
+    g.webhooks = [
+      {
+        name: 'Bot',
+        channelName: 'news',
+        creatorId: 'ub',
+        creatorIsBot: true,
+        creatorVerifiedBot: false,
+        creatorCanManageWebhooks: true,
+        everyoneCanSend: false,
+      },
+    ];
+    expect(run(g).find((x) => x.rule === 'webhooks')?.severity).toBe('warning');
+  });
+  it('owner webhook in a channel everyone can write, or unknown creator, needs review', () => {
+    const g = g0();
+    g.webhookCount = 2;
+    g.webhooks = [
+      { name: 'Open', channelName: 'general', creatorId: g.ownerId, everyoneCanSend: true },
+      { name: 'Ghost', channelName: 'rules', everyoneCanSend: false },
+    ];
+    const f = run(g).find((x) => x.rule === 'webhooks');
+    expect(f?.severity).toBe('warning');
+    expect(f?.title).toBe('2 unverified webhook(s)');
   });
   it('does not list managed bot roles in the 2FA warning', () => {
     const f = run(g0()).find((x) => x.rule === 'moderator-2fa');

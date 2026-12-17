@@ -75,7 +75,23 @@ export interface GuildSnapshot {
     inviterName?: string;
     inviterIsBot?: boolean;
   }[];
-  webhooks?: { name: string; channelName?: string; creatorName?: string; type?: number }[];
+  webhooks?: {
+    name: string;
+    channelName?: string;
+    creatorName?: string;
+    type?: number;
+    creatorId?: string;
+    creatorIsBot?: boolean;
+    /** Discord's verified-bot flag on the creating bot. */
+    creatorVerifiedBot?: boolean;
+    /** The creating bot holds Manage Webhooks or Administrator in this server. */
+    creatorCanManageWebhooks?: boolean;
+    applicationId?: string;
+    /** Epoch ms from the webhook snowflake. */
+    createdAt?: number;
+    /** Whether @everyone can send messages in the target channel. */
+    everyoneCanSend?: boolean;
+  }[];
   vanityURLCode?: string | null;
   rulesChannelId?: string | null;
   publicUpdatesChannelId?: string | null;

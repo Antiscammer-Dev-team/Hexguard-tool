@@ -1,5 +1,5 @@
 import { INVITE_LINKS } from '../invites.js';
-import type { Rule, Finding, AuditCategory } from '../types.js';
+import type { Rule, Finding, AuditCategory, GuildSnapshot } from '../types.js';
 import { isBroadHumanRole } from './util.js';
 import checkCatalog from '../data/check-catalog.json' with { type: 'json' };
 const ok = (rule: string, title: string, category: AuditCategory): Finding => ({
@@ -34,6 +34,68 @@ const labels: Record<string, string> = Object.fromEntries(
     check.en.replace(/ permission on a role$/, ''),
   ]),
 );
+type WebhookSnap = NonNullable<GuildSnapshot['webhooks']>[number];
+const RECENT_WEBHOOK_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Trusted = made by the owner, Hexguard or a bot/app integration AND posting into a channel
+ * where @everyone cannot write. Anything else (member-made, writable channel, unknown creator)
+ * needs review.
+ */
+export function isTrustedWebhook(g: GuildSnapshot, w: WebhookSnap) {
+  // Same trust as the owner: Hexguard itself, or a Discord-verified bot the owner granted
+  // Manage Webhooks/Administrator. Unverified bots and members still need review.
+  const trustedCreator =
+    (!!w.creatorId && (w.creatorId === g.ownerId || w.creatorId === g.auditBotId)) ||
+    w.applicationId === g.auditBotId ||
+    (w.creatorIsBot === true &&
+      w.creatorVerifiedBot === true &&
+      w.creatorCanManageWebhooks === true);
+  return trustedCreator && w.everyoneCanSend === false;
+}
+function classifyWebhooks(g: GuildSnapshot, now = Date.now()): Finding {
+  const list = g.webhooks ?? [];
+  const describe = (w: WebhookSnap, trusted: boolean) =>
+    (trusted ? '✓ ' : '⚠ ') +
+    w.name +
+    ' → #' +
+    (w.channelName ?? '?') +
+    (w.creatorName ? ' (' + w.creatorName + ')' : '');
+  const untrusted = list.filter((w) => !isTrustedWebhook(g, w));
+  const trusted = list.filter((w) => isTrustedWebhook(g, w));
+  const items = [
+    ...untrusted.map((w) => describe(w, false)),
+    ...trusted.map((w) => describe(w, true)),
+  ];
+  if (!untrusted.length)
+    return {
+      rule: 'webhooks',
+      severity: 'info',
+      category: 'webhooks',
+      title: `${list.length} webhook(s) de confianza`,
+      detail:
+        'Creados por el propietario, Hexguard o una integración, y publican en canales donde @everyone no puede escribir.',
+      items,
+    };
+  const recentByMember = untrusted.some(
+    (w) =>
+      !!w.creatorId &&
+      w.creatorId !== g.ownerId &&
+      w.creatorIsBot !== true &&
+      w.createdAt !== undefined &&
+      now - w.createdAt < RECENT_WEBHOOK_MS,
+  );
+  return {
+    rule: 'webhooks',
+    severity: untrusted.length >= 10 || recentByMember ? 'critical' : 'warning',
+    category: 'webhooks',
+    weight: Math.min(4, untrusted.length),
+    title: `${untrusted.length} webhook(s) sin verificar`,
+    detail:
+      'Creados por otros miembros, con creador desconocido o en canales donde @everyone puede escribir. Revisa si siguen siendo necesarios.',
+    fixHint: 'Elimina webhooks desconocidos o que ya no se utilicen.',
+    items,
+  };
+}
 export const configurationCoverage: Rule = {
   id: 'configuration-coverage',
   name: 'Cobertura de configuración',
@@ -95,26 +157,28 @@ export const configurationCoverage: Rule = {
               INVITE_LINKS.fullReview +
               ') para enumerarlos.',
           }
-        : g.webhookCount
-          ? {
-              rule: 'webhooks',
-              severity: g.webhookCount >= 10 ? 'critical' : 'warning',
-              category: 'webhooks',
-              title: `${g.webhookCount} webhook(s) configurados`,
-              detail:
-                'Revisa sus destinos, creadores y usos. Un webhook desconocido puede publicar contenido en nombre de una integración.',
-              fixHint: 'Elimina webhooks desconocidos o que ya no se utilicen.',
-              items: (g.webhooks ?? [])
-                .slice(0, 15)
-                .map(
-                  (w) =>
-                    w.name +
-                    ' → #' +
-                    (w.channelName ?? '?') +
-                    (w.creatorName ? ' (' + w.creatorName + ')' : ''),
-                ),
-            }
-          : ok('webhooks', 'No hay webhooks configurados', 'webhooks'),
+        : g.webhookCount && g.webhooks?.length
+          ? classifyWebhooks(g)
+          : g.webhookCount
+            ? {
+                rule: 'webhooks',
+                severity: g.webhookCount >= 10 ? 'critical' : 'warning',
+                category: 'webhooks',
+                title: `${g.webhookCount} webhook(s) configurados`,
+                detail:
+                  'Revisa sus destinos, creadores y usos. Un webhook desconocido puede publicar contenido en nombre de una integración.',
+                fixHint: 'Elimina webhooks desconocidos o que ya no se utilicen.',
+                items: (g.webhooks ?? [])
+                  .slice(0, 15)
+                  .map(
+                    (w) =>
+                      w.name +
+                      ' → #' +
+                      (w.channelName ?? '?') +
+                      (w.creatorName ? ' (' + w.creatorName + ')' : ''),
+                  ),
+              }
+            : ok('webhooks', 'No hay webhooks configurados', 'webhooks'),
     );
     // Bot roles are integrations: 2FA protects humans, so they are not listed here.
     const moderationRoles = g.roles

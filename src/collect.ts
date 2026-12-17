@@ -1,4 +1,4 @@
-import { ChannelType, OverwriteType, PermissionsBitField, type Guild } from 'discord.js';
+import { ChannelType, OverwriteType, PermissionsBitField, UserFlags, type Guild } from 'discord.js';
 import type { GuildSnapshot } from './types.js';
 const names = (b: PermissionsBitField | Readonly<PermissionsBitField>) => b.toArray() as string[];
 async function collectFresh(guild: Guild, presencesAvailable: boolean): Promise<GuildSnapshot> {
@@ -46,6 +46,27 @@ async function collectFresh(guild: Guild, presencesAvailable: boolean): Promise<
           channelName: guild.channels.cache.get(w.channelId)?.name,
           creatorName: w.owner && 'username' in w.owner ? w.owner.username : undefined,
           type: w.type,
+          creatorId: w.owner?.id,
+          creatorIsBot: w.owner && 'bot' in w.owner ? w.owner.bot : undefined,
+          creatorVerifiedBot: (() => {
+            const flags = w.owner && 'flags' in w.owner ? w.owner.flags : undefined;
+            if (flags === undefined || flags === null) return undefined;
+            return typeof flags === 'number'
+              ? (flags & UserFlags.VerifiedBot) !== 0
+              : flags.has(UserFlags.VerifiedBot);
+          })(),
+          creatorCanManageWebhooks: w.owner?.id
+            ? (guild.members.cache
+                .get(w.owner.id)
+                ?.permissions.has(PermissionsBitField.Flags.ManageWebhooks) ?? false)
+            : undefined,
+          applicationId: w.applicationId ?? undefined,
+          createdAt: w.createdTimestamp,
+          everyoneCanSend: (() => {
+            const channel = guild.channels.cache.get(w.channelId);
+            const perms = channel?.permissionsFor(guild.roles.everyone);
+            return perms ? perms.has(PermissionsBitField.Flags.SendMessages) : undefined;
+          })(),
         }))
       : undefined,
     vanityURLCode: guild.vanityURLCode,
