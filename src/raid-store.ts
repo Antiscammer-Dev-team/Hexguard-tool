@@ -23,6 +23,9 @@ type SettingsRow = {
   log_channel_id?: string | null;
 };
 const cache = new Map<string, { value: RaidSettings; expiresAt: number }>();
+export function invalidateRaidSettingsCache(guildId: string) {
+  cache.delete(guildId);
+}
 async function db(path: string, init: RequestInit = {}) {
   const base = process.env.SUPABASE_URL,
     key = process.env.SUPABASE_SERVICE_ROLE_KEY;

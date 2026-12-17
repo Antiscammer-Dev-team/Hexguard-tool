@@ -29,7 +29,9 @@ const baseResponses = {
   "/api/guilds/123/history": { history: [{ score: 78, created_at: "2026-12-15T10:00:00.000Z" }] },
   "/api/guilds/123/settings": { settings: { guild_id: "123", log_channel_id: "logs", modules: {} } },
   "/api/guilds/123/channels": { channels: [] },
-  "/api/guilds/123/changes": { available: true, history: [] }
+  "/api/guilds/123/changes": { available: true, history: [] },
+  "/api/guilds/123/presets": { settings: { antiNuke: { logChannelId: "logs", quarantineRoleId: null }, raid: { logChannelId: "logs" } }, activePreset: null, previousAvailable: false, channels: [{ id: "logs", name: "security-logs" }], roles: [], botRolePosition: 10 },
+  "/api/guilds/123/antinuke": { settings: { enabled: false, logChannelId: "logs", channelDeleteThreshold: 3, channelCreateThreshold: 5, roleDeleteThreshold: 3, roleCreateThreshold: 5, banKickThreshold: 5, windowSeconds: 60, cooldownSeconds: 60, trustedUserIds: [], trustedRoleIds: [], actionsEnabled: false, dryRun: true, responseAction: "none", quarantineRoleId: null, timeoutMinutes: 60 }, ownerId: "owner", channels: [{ id: "logs", name: "security-logs" }], roles: [], botRolePosition: 10, cases: [] }
 };
 
 describe("dashboard security summary", () => {
@@ -55,6 +57,74 @@ describe("dashboard security summary", () => {
     expect(document.querySelector(".score-gauge")?.getAttribute("aria-label")).toContain("78");
     expect(document.querySelectorAll(".security-notice")).toHaveLength(3);
     expect([...document.querySelectorAll(".security-notice button")].map(button => button.textContent)).toEqual(["Fix", "Fix"]);
+    dom.window.close();
+  });
+
+  it("previews Proteger and requires an explicit checkbox before applying it", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/presets/preview": {
+        token: "preset-preview",
+        preset: "protect",
+        undo: false,
+        changes: [
+          { setting: "Anti-nuke response", before: "Alert only", after: "remove-roles" },
+          { setting: "Minimum account age", before: "0 days", after: "7 days" }
+        ]
+      },
+      "/api/guilds/123/presets/confirm": { ok: true, activePreset: "protect", previousAvailable: true }
+    };
+    const { dom, calls } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const { document } = dom.window;
+    document.querySelector('[data-module-target="presets"]').click();
+    document.querySelector('[data-security-preset="protect"]').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const confirm = document.querySelector("#security-presets .fix-preview button.primary");
+    const checkbox = document.getElementById("security-preset-confirm-check");
+    expect(document.querySelector("#security-presets .fix-preview").textContent).toContain("remove-roles");
+    expect(confirm.disabled).toBe(true);
+    expect(calls.some(call => call.url === "/api/guilds/123/presets/preview" && call.options.method === "POST")).toBe(true);
+    expect(calls.some(call => call.url === "/api/guilds/123/presets/confirm")).toBe(false);
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const applied = calls.find(call => call.url === "/api/guilds/123/presets/confirm");
+    expect(applied.options.headers["X-CSRF-Token"]).toBe("csrf");
+    expect(JSON.parse(applied.options.body)).toEqual({ token: "preset-preview" });
+    dom.window.close();
+  });
+
+  it("offers a preview of the previous preset only when a saved snapshot exists", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/presets": {
+        ...baseResponses["/api/guilds/123/presets"],
+        activePreset: "protect",
+        previousAvailable: true,
+        previousPreset: "watch"
+      },
+      "/api/guilds/123/presets/preview": {
+        token: "undo-preview",
+        preset: "previous",
+        undo: true,
+        changes: [{ setting: "Anti-nuke response", before: "remove-roles", after: "Alert only" }]
+      }
+    };
+    const { dom, calls } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    dom.window.document.querySelector('[data-module-target="presets"]').click();
+    const previous = dom.window.document.querySelector('[data-security-preset="previous"]');
+    expect(previous.disabled).toBe(false);
+    previous.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const preview = calls.find(call => call.url === "/api/guilds/123/presets/preview");
+    expect(JSON.parse(preview.options.body).preset).toBe("previous");
+    expect(dom.window.document.querySelector("#security-presets .fix-preview").textContent).toContain("Restore previous configuration");
     dom.window.close();
   });
 
@@ -144,7 +214,7 @@ describe("dashboard security summary", () => {
 });
 
 describe("dashboard module settings", () => {
-  it("renders only existing modules as real switches and marks unavailable protection modules as coming soon", async () => {
+  it("renders existing audit switches and exposes the new security presets panel", async () => {
     const responses = {
       ...baseResponses,
       "/api/guilds/123": { latestAudit: null },
@@ -156,7 +226,9 @@ describe("dashboard module settings", () => {
     expect([...document.querySelectorAll("[data-module]")].map(input => input.dataset.module)).toEqual(["roles", "channels", "settings", "bots", "webhooks"]);
     expect(document.querySelectorAll(".coming-soon")).toHaveLength(1);
     expect([...document.querySelectorAll(".coming-soon")].map(card => card.querySelector("h3").textContent)).toEqual(["Anti-raid"]);
-    expect([...document.querySelectorAll(".coming-soon button")].every(button => button.disabled)).toBe(true);
+    expect(document.querySelector('[data-module-target="presets"]')).not.toBeNull();
+    expect(document.querySelector('[data-module-panel="presets"]')).not.toBeNull();
+    expect(document.querySelectorAll("[data-security-preset]")).toHaveLength(4);
     dom.window.close();
   });
 
