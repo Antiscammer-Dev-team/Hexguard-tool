@@ -4,6 +4,13 @@ All notable changes to Hexguard are documented here.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
+- Add toxic permission-combination findings to `/audit`, including dangerous role and permission combinations with actionable recommendations (#122).
+- Add a moderation 2FA check that identifies roles requiring server-level two-factor authentication and reports the security gap (#123).
+- Add opt-in Ghost Ping detection using bounded, metadata-only in-memory monitoring; message content is never stored (#124).
+- Persist Ghost Ping opt-in settings across restarts using a service-role-only Supabase table; mention metadata remains in memory and is excluded from persistence (#125).
+
 ## [0.4.0] - 2026-12-17
 
 - Add dashboard sign-in protection with server-side Cloudflare Turnstile verification (#75, #77).
