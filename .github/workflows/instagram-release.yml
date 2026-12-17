@@ -34,7 +34,7 @@ jobs:
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
       MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'release' }}
       RELEASE_TAG: ${{ github.event.release.tag_name || '' }}
-      PUBLIC_BASE_URL: https://hexdrifter0.github.io/Hexguard-Discord-Bot
+      PUBLIC_BASE_URL: https://raw.githubusercontent.com/HexDrifter0/Hexguard-Discord-Bot/social-assets/docs
       IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
       IG_USER_ID: ${{ secrets.IG_USER_ID }}
     steps:
@@ -100,20 +100,35 @@ jobs:
             echo "Refusing to commit files outside docs/social/."
             exit 1
           fi
-      - name: Commit social assets to Pages branch
+      - name: Commit social assets to the social-assets branch (never main)
         if: env.DRY_RUN != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(social): add Instagram carousel assets"
-            if [ "$(git diff-tree --no-commit-id --name-only -r HEAD | grep -vc '^docs/social/')" -ne 0 ]; then
-              echo "Refusing to push a commit containing files outside docs/social/."
-              exit 1
-            fi
-            git push origin "HEAD:main"
+          dir="docs/social/${RELEASE_TAG}"
+          [ "$MODE" = "intro" ] && dir="docs/social/intro"
+          rm -rf /tmp/assets
+          if git ls-remote --exit-code --heads origin social-assets >/dev/null; then
+            git fetch origin social-assets
+            git worktree add /tmp/assets FETCH_HEAD
+            git -C /tmp/assets checkout -B social-assets
+          else
+            git worktree add --detach /tmp/assets
+            git -C /tmp/assets checkout --orphan social-assets
+            git -C /tmp/assets rm -rfq .
           fi
-      - name: Wait for public GitHub Pages images
+          mkdir -p "/tmp/assets/$dir"
+          cp -R "$dir/." "/tmp/assets/$dir/"
+          git -C /tmp/assets add -- docs/social/
+          if git -C /tmp/assets diff --cached --name-only | grep -v '^docs/social/'; then
+            echo "Refusing to commit files outside docs/social/."
+            exit 1
+          fi
+          if ! git -C /tmp/assets diff --cached --quiet; then
+            git -C /tmp/assets commit -m "chore(social): add Instagram carousel assets ($MODE ${RELEASE_TAG})"
+            git -C /tmp/assets push origin HEAD:refs/heads/social-assets
+          fi
+      - name: Wait for public images
         if: env.DRY_RUN != 'true'
         run: node scripts/wait-for-social-images.mjs
       - name: Mask Instagram access token
