@@ -41,6 +41,9 @@ describe('self-service privacy deletion', () => {
     const joinGatePending = requests.find((request) =>
       request.url.includes('/join_gate_pending?user_id='),
     );
+    const snapshotSettings = requests.find((request) =>
+      request.url.includes('/guild_snapshot_settings?updated_by='),
+    );
 
     const playbookActor = requests.find((request) =>
       request.url.includes('/security_playbooks?actor_id='),
@@ -67,6 +70,10 @@ describe('self-service privacy deletion', () => {
       body: { updated_by: 'deleted-user' },
     });
     expect(joinGatePending).toMatchObject({ method: 'DELETE' });
+    expect(snapshotSettings).toMatchObject({
+      method: 'PATCH',
+      body: { updated_by: 'deleted-user' },
+    });
     expect(
       requests.some(
         (request) =>
@@ -82,6 +89,7 @@ describe('self-service privacy deletion', () => {
     expect(result.completed).toContain('antinuke_cases owner response reference');
     expect(result.completed).toContain('antinuke_cases reversion reference');
     expect(result.completed).toContain('dashboard_change_history actor reference');
+    expect(result.completed).toContain('guild_snapshot_settings editor reference');
   });
 });
 
@@ -136,6 +144,8 @@ describe('server self-service privacy deletion', () => {
       'join_gate_settings',
       'join_gate_pending',
       'automod_phishing_settings',
+      'guild_snapshots',
+      'guild_snapshot_settings',
     ]) {
       expect(
         requests.some(

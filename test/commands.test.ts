@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import * as commandExports from '../src/commands.js';
-import { commands, antiNukeCommand, auditCommand, ticketsCommand, setupCommand } from '../src/commands.js';
+import {
+  commands,
+  antiNukeCommand,
+  auditCommand,
+  ticketsCommand,
+  setupCommand,
+  snapshotCommand,
+} from '../src/commands.js';
 import { buildHelpEmbed } from '../src/commandHelp.js';
 import { InteractionContextType, SlashCommandBuilder } from 'discord.js';
 
@@ -13,6 +20,18 @@ describe('slash command registry', () => {
     expect(exportedCommands.length).toBeGreaterThan(0);
     for (const [, command] of exportedCommands) expect(commands).toContain(command);
     expect(commands.map((command) => command.name)).toContain('tickets');
+  });
+
+  it('registers the opt-in structure snapshot command and all management subcommands', () => {
+    const json = snapshotCommand.toJSON();
+    expect(json.options?.map((option) => option.name)).toEqual([
+      'enable',
+      'disable',
+      'now',
+      'list',
+      'status',
+    ]);
+    expect(commands).toContain(snapshotCommand);
   });
 
   it('registers the guided setup command without configuration side effects', () => {

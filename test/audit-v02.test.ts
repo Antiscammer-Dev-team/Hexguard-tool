@@ -106,6 +106,7 @@ describe('v0.2 configuration audit', () => {
       'joingate',
       'automod-phishing',
       'soc-queue',
+      'snapshot',
       'botscreening',
       'playbook',
       'ghost-pings',

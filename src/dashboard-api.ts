@@ -582,6 +582,8 @@ const GUILD_DATA_TABLES = [
   'join_gate_settings',
   'join_gate_pending',
   'automod_phishing_settings',
+  'guild_snapshots',
+  'guild_snapshot_settings',
   'tickets_cases',
   'tickets_departments',
   'tickets_settings',
@@ -606,6 +608,84 @@ export async function deleteGuildData(guildId: string) {
     }
   }
   return { deletedTables, skippedTables };
+}
+
+export type GuildSnapshotSettingsRecord = {
+  guild_id: string;
+  enabled: boolean;
+  updated_by: string | null;
+  updated_at: string;
+};
+export type GuildSnapshotRecord = {
+  id: string;
+  created_at: string;
+  byte_size: number;
+};
+
+export async function getGuildSnapshotSettings(guildId: string) {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error('Supabase is not configured for snapshots.');
+  }
+  const rows = await db(
+    'guild_snapshot_settings?guild_id=eq.' +
+      encodeURIComponent(guildId) +
+      '&select=guild_id,enabled,updated_by,updated_at&limit=1',
+  );
+  return (rows[0] as GuildSnapshotSettingsRecord | undefined) ?? null;
+}
+
+export async function setGuildSnapshotEnabled(
+  guildId: string,
+  enabled: boolean,
+  updatedBy: string,
+) {
+  await db('guild_snapshot_settings?on_conflict=guild_id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({
+      guild_id: guildId,
+      enabled,
+      updated_by: updatedBy,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+}
+
+export async function listGuildSnapshots(guildId: string): Promise<GuildSnapshotRecord[]> {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error('Supabase is not configured for snapshots.');
+  }
+  const rows = (await db(
+    'guild_snapshots?guild_id=eq.' +
+      encodeURIComponent(guildId) +
+      '&select=id,created_at,byte_size&order=created_at.desc&limit=100',
+  )) as GuildSnapshotRecord[];
+  if (rows.length > 7) {
+    const keep = rows.slice(0, 7);
+    const keepIds = keep.map((row) => row.id).join(',');
+    await db(
+      'guild_snapshots?guild_id=eq.' + encodeURIComponent(guildId) + '&id=not.in.(' + keepIds + ')',
+      { method: 'DELETE', headers: { Prefer: 'return=minimal' } },
+    );
+    return keep;
+  }
+  return rows;
+}
+
+export async function createGuildSnapshot(
+  guildId: string,
+  snapshot: object,
+  byteSize: number,
+): Promise<GuildSnapshotRecord> {
+  const rows = (await db('guild_snapshots?select=id,created_at,byte_size', {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ guild_id: guildId, snapshot, byte_size: byteSize }),
+  })) as GuildSnapshotRecord[];
+  const saved = rows[0];
+  if (!saved) throw new Error('Supabase did not return the saved snapshot.');
+  await listGuildSnapshots(guildId);
+  return saved;
 }
 
 type UserDataDeletionOperation = {
@@ -739,6 +819,12 @@ export async function deleteUserData(userId: string) {
       path: 'dashboard_change_history?actor_id=eq.' + id,
       method: 'PATCH',
       body: { actor_id: 'deleted-user', actor_username: null },
+    },
+    {
+      label: 'guild_snapshot_settings editor reference',
+      path: 'guild_snapshot_settings?updated_by=eq.' + id,
+      method: 'PATCH',
+      body: { updated_by: 'deleted-user' },
     },
     {
       label: 'guild_settings editor reference',

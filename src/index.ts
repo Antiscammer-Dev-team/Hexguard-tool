@@ -125,6 +125,7 @@ import {
 } from './counter-baselines.js';
 import { registerJoinGate, handleJoinGateButton, handleJoinGateCommand } from './join-gate.js';
 import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
+import { handleSnapshotCommand, maintainDailySnapshots } from './snapshots.js';
 import {
   handleBotScreeningButton,
   handleBotScreeningCommand,
@@ -195,6 +196,13 @@ client.once(Events.ClientReady, async (c) => {
   };
   maintainSocQueue();
   setInterval(maintainSocQueue, 60 * 60 * 1000).unref();
+  const runDailySnapshots = () => {
+    void maintainDailySnapshots(c).catch((error) => {
+      console.error('Daily structure snapshot scheduler failed:', error);
+    });
+  };
+  runDailySnapshots();
+  setInterval(runDailySnapshots, 60 * 60 * 1000).unref();
 
   const savedGhostPingSettings = await getGhostPingSettings();
   for (const setting of savedGhostPingSettings) {
@@ -1979,6 +1987,10 @@ client.on(Events.InteractionCreate, async (i) => {
   if (!cooldownExempt) guildCommandCooldowns.set(i.guild.id, now);
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   try {
+    if (i.commandName === 'snapshot') {
+      await handleSnapshotCommand(i);
+      return;
+    }
     if (i.commandName === 'ghost-pings') {
       const guild = i.guild;
       const spanish = i.locale.toLowerCase().startsWith('es');
