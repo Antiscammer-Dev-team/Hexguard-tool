@@ -1948,6 +1948,13 @@ client.on(Events.InteractionCreate, async (i) => {
           return;
         }
         ghostPingMonitor.configure(guild.id, selected.id);
+        await recordDashboardChange(
+          guild.id,
+          { id: i.user.id, username: i.user.username },
+          'ghost_pings.enabled',
+          'Ghost Ping detection enabled',
+          { logChannelId: selected.id },
+        );
         await i.editReply(
           spanish
             ? 'Detección de ghost pings activada y configuración guardada. Solo los IDs de menciones se mantienen en memoria durante un máximo de 2 minutos; no se guarda contenido de mensajes.'
@@ -1973,6 +1980,13 @@ client.on(Events.InteractionCreate, async (i) => {
           );
           return;
         }
+        await recordDashboardChange(
+          guild.id,
+          { id: i.user.id, username: i.user.username },
+          'ghost_pings.disabled',
+          'Ghost Ping detection disabled',
+          {},
+        );
         await i.editReply(
           spanish
             ? 'Detección de ghost pings desactivada y cambio guardado.'

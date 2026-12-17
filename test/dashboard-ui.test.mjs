@@ -274,6 +274,83 @@ describe("dashboard module settings", () => {
   });
 });
 
+  it("uses Anti-nuke or Raid log channel when the generic dashboard setting is empty", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: { score: 80, created_at: "2026-12-16T10:00:00.000Z", findings: [] } },
+      "/api/guilds/123/settings": { settings: { guild_id: "123", log_channel_id: null, modules: {} } },
+      "/api/guilds/123/channels": { channels: [{ id: "logs", name: "security-logs" }] },
+      "/api/guilds/123/antinuke": { ...baseResponses["/api/guilds/123/antinuke"], settings: { ...baseResponses["/api/guilds/123/antinuke"].settings, logChannelId: "logs" } },
+      "/api/guilds/123/presets": { ...baseResponses["/api/guilds/123/presets"], settings: { ...baseResponses["/api/guilds/123/presets"].settings, antiNuke: { logChannelId: "logs", quarantineRoleId: null }, raid: { logChannelId: "logs" } } }
+    };
+    const { dom } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(dom.window.document.getElementById("setup-channel-status").textContent).toContain("Saved channel: #security-logs");
+    dom.window.close();
+  });
+
+  it("shows actual dashboard changes and Anti-nuke cases in Logs instead of a module placeholder", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/changes": { available: true, history: [{ id: "c1", action: "fix.applied", summary: "Raise filter", actor_username: "Tester", created_at: "2026-12-17T10:00:00.000Z" }] },
+      "/api/guilds/123/antinuke": { ...baseResponses["/api/guilds/123/antinuke"], cases: [{ case_number: 4, event_kind: "role-delete", severity: "S2", action_status: "dry-run", executor_id: "owner", created_at: "2026-12-17T09:00:00.000Z" }] }
+    };
+    const { dom } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    dom.window.document.querySelector('[data-module-target="logs"]').click();
+    const logs = dom.window.document.getElementById("security-logs");
+    expect(logs.textContent).toContain("Fix applied: Raise filter");
+    expect(logs.textContent).toContain("Anti-nuke");
+    expect(logs.textContent).not.toContain("Module shell");
+    dom.window.close();
+  });
+
+  it("preserves preset channel and quarantine selections when cancelling a preview", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/presets": { ...baseResponses["/api/guilds/123/presets"], channels: [{ id: "logs", name: "security-logs" }, { id: "logs-2", name: "audit-logs" }], roles: [{ id: "role-1", name: "Quarantine", position: 1 }] },
+      "/api/guilds/123/presets/preview": { token: "preview-token", preset: "protect", undo: false, changes: [{ setting: "Anti-nuke", before: "off", after: "on" }] }
+    };
+    const { dom } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const document = dom.window.document;
+    document.querySelector('[data-module-target="presets"]').click();
+    document.getElementById("security-preset-log-channel").value = "logs-2";
+    document.getElementById("security-preset-quarantine-role").value = "role-1";
+    document.querySelector('[data-security-preset="protect"]').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    document.querySelector("#security-presets .fix-preview .actions button:not(.primary)").click();
+    expect(document.getElementById("security-preset-log-channel").value).toBe("logs-2");
+    expect(document.getElementById("security-preset-quarantine-role").value).toBe("role-1");
+    dom.window.close();
+  });
+
+  it("reloads the remaining fix list after applying a fix", async () => {
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/fix/actions": { actions: [{ id: "explicit-filter", title: "Raise filter" }] },
+      "/api/guilds/123/fix/preview": { token: "fix-preview", action: { id: "explicit-filter", title: "Raise filter", description: "Raise the filter.", requiresDoubleConfirmation: false } },
+      "/api/guilds/123/fix/confirm": { ok: true, undoToken: "undo-token" }
+    };
+    const { dom, calls } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const document = dom.window.document;
+    document.querySelector('[data-module-target="fixes"]').click();
+    document.getElementById("fix-open").click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    document.getElementById("fix-preview").click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    document.getElementById("fix-confirm").click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(calls.filter(call => call.url === "/api/guilds/123/fix/actions").length).toBeGreaterThanOrEqual(2);
+    expect(document.getElementById("fix-actions-status").textContent).toContain("Choose a fix");
+    dom.window.close();
+  });
+
 describe("dashboard setup wizard", () => {
   it("derives progress from saved settings, audit history and live fix actions", async () => {
     const responses = {

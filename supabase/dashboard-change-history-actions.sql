@@ -13,6 +13,16 @@ alter table public.dashboard_change_history
       'security_preset.reverted',
       'antinuke.settings.updated',
       'tickets.settings.updated',
-      'audit_history.retention.updated'
+      'audit_history.retention.updated',
+      'raid.enabled',
+      'raid.disabled',
+      'raid.lockdown.enabled',
+      'raid.lockdown.disabled',
+      'joingate.enabled',
+      'joingate.disabled',
+      'ghost_pings.enabled',
+      'ghost_pings.disabled',
+      'automod_phishing.applied',
+      'automod_phishing.removed'
     )
   );

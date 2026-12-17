@@ -1037,6 +1037,17 @@ function isSecurityPresetSnapshot(value: unknown): value is SecurityPresetSnapsh
       typeof candidate.raid === 'object',
   );
 }
+/** Dashboard log channel, else the one saved by /setup for Anti-nuke, else Raid Mode. */
+async function resolveFixLogChannelId(guildId: string): Promise<string | null> {
+  const key = encodeURIComponent(guildId);
+  for (const table of ['guild_settings', 'antinuke_settings', 'raid_settings']) {
+    const rows = await db(table + '?guild_id=eq.' + key + '&select=log_channel_id');
+    const value = rows[0]?.log_channel_id;
+    if (typeof value === 'string' && value) return value;
+  }
+  return null;
+}
+
 export async function getSecurityPresetConfiguration(guildId: string): Promise<{
   snapshot: SecurityPresetSnapshot;
   state: SavedSecurityPresetState;
@@ -1649,10 +1660,7 @@ export function startDashboardServer(
             const actions = buildFixActions(snapshot, locale).filter((action) =>
               isFixActionModuleEnabled(action, modules),
             );
-            const settingsRows = await db(
-              'guild_settings?guild_id=eq.' + id + '&select=log_channel_id',
-            );
-            const logChannelId = settingsRows[0]?.log_channel_id;
+            const logChannelId = await resolveFixLogChannelId(id);
             if (!logChannelId) {
               json(res, 409, {
                 error: 'Configure a dashboard audit log channel before applying fixes',
@@ -1704,10 +1712,7 @@ export function startDashboardServer(
               json(res, 403, { error: 'Manage Roles permission is required for role fixes' });
               return;
             }
-            const settingsRows = await db(
-              'guild_settings?guild_id=eq.' + id + '&select=log_channel_id',
-            );
-            const logChannelId = settingsRows[0]?.log_channel_id;
+            const logChannelId = await resolveFixLogChannelId(id);
             if (!logChannelId) {
               json(res, 409, {
                 error: 'Configure a dashboard audit log channel before applying fixes',
@@ -1912,14 +1917,23 @@ export function startDashboardServer(
           return;
         }
         if (req.method === 'GET' && section === 'settings') {
-          const rows = await db('guild_settings?guild_id=eq.' + id + '&select=*');
+          const [rows, presetConfiguration] = await Promise.all([
+            db('guild_settings?guild_id=eq.' + id + '&select=*'),
+            getSecurityPresetConfiguration(id).catch(() => null),
+          ]);
+          const saved = rows[0] ?? {
+            guild_id: id,
+            log_channel_id: null,
+            modules: defaults,
+            audit_history_retention_days: DEFAULT_AUDIT_HISTORY_RETENTION_DAYS,
+          };
+          const setupLogChannelId =
+            saved.log_channel_id ||
+            presetConfiguration?.snapshot.antiNuke.logChannelId ||
+            presetConfiguration?.snapshot.raid.logChannelId ||
+            null;
           json(res, 200, {
-            settings: rows[0] ?? {
-              guild_id: id,
-              log_channel_id: null,
-              modules: defaults,
-              audit_history_retention_days: DEFAULT_AUDIT_HISTORY_RETENTION_DAYS,
-            },
+            settings: { ...saved, log_channel_id: setupLogChannelId },
           });
           return;
         }

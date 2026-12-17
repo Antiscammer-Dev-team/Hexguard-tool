@@ -73,10 +73,15 @@ async function startApi() {
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
 
   let modules = moduleFlags();
+  let dashboardLogChannel: string | null = 'log-1';
+  let antiNukeLogChannel: string | null = null;
+  let raidLogChannel: string | null = null;
   const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/turnstile/v0/siteverify'))
-      return new Response(JSON.stringify({ success: true, hostname: 'hexguard.pages.dev' }), { status: 200 });
+      return new Response(JSON.stringify({ success: true, hostname: 'hexguard.pages.dev' }), {
+        status: 200,
+      });
     if (url.endsWith('/oauth2/token'))
       return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
     if (url.endsWith('/users/@me'))
@@ -98,8 +103,18 @@ async function startApi() {
     if (url.startsWith('https://supabase.example/')) {
       if (url.includes('select=modules'))
         return new Response(JSON.stringify([{ modules }]), { status: 200 });
-      if (url.includes('select=log_channel_id'))
-        return new Response(JSON.stringify([{ log_channel_id: 'log-1' }]), { status: 200 });
+      if (url.includes('guild_settings') && url.includes('select=log_channel_id'))
+        return new Response(JSON.stringify([{ log_channel_id: dashboardLogChannel }]), {
+          status: 200,
+        });
+      if (url.includes('antinuke_settings'))
+        return new Response(JSON.stringify([{ log_channel_id: antiNukeLogChannel }]), {
+          status: 200,
+        });
+      if (url.includes('antinuke_trusted_users') || url.includes('antinuke_trusted_roles'))
+        return new Response(JSON.stringify([]), { status: 200 });
+      if (url.includes('raid_settings'))
+        return new Response(JSON.stringify([{ log_channel_id: raidLogChannel }]), { status: 200 });
       if (url.includes('dashboard_change_history')) return new Response('', { status: 201 });
     }
     return realFetch(input, init);
@@ -117,7 +132,9 @@ async function startApi() {
     body: JSON.stringify({ token: 'test-turnstile-token' }),
   });
   const challengeBody = (await challenge.json()) as { ticket: string };
-  const login = await realFetch(base + '/auth/discord?turnstile_ticket=' + challengeBody.ticket, { redirect: 'manual' });
+  const login = await realFetch(base + '/auth/discord?turnstile_ticket=' + challengeBody.ticket, {
+    redirect: 'manual',
+  });
   const stateCookie =
     login.headers.get('set-cookie')?.match(/hexguard_oauth_state=[^;,]+/)?.[0] ?? '';
   const authUrl = new URL(login.headers.get('location') ?? '');
@@ -142,6 +159,11 @@ async function startApi() {
     client,
     setModules(value: Record<string, boolean>) {
       modules = moduleFlags(value);
+    },
+    setLogChannels(dashboard: string | null, antiNuke: string | null, raid: string | null) {
+      dashboardLogChannel = dashboard;
+      antiNukeLogChannel = antiNuke;
+      raidLogChannel = raid;
     },
     close: async () => {
       await new Promise<void>((resolve, reject) =>
@@ -233,6 +255,36 @@ describe('dashboard fix module enforcement', () => {
       });
       expect(confirm.status).toBe(200);
       expect(mocks.applyFixAction).toHaveBeenCalledOnce();
+    } finally {
+      await api.close();
+    }
+  });
+
+  it('uses the saved Anti-nuke log channel when the dashboard-level channel is empty', async () => {
+    const api = await startApi();
+    try {
+      api.setLogChannels(null, 'anti-log', null);
+      const response = await fetch(api.base + '/api/guilds/123/fix/actions', {
+        method: 'POST',
+        headers: api.headers,
+      });
+      expect(response.status).toBe(200);
+      expect(mocks.getFixLogChannel).toHaveBeenCalledWith(expect.anything(), 'anti-log');
+    } finally {
+      await api.close();
+    }
+  });
+
+  it('falls back to the saved Raid log channel when other log channels are empty', async () => {
+    const api = await startApi();
+    try {
+      api.setLogChannels(null, null, 'raid-log');
+      const response = await fetch(api.base + '/api/guilds/123/fix/actions', {
+        method: 'POST',
+        headers: api.headers,
+      });
+      expect(response.status).toBe(200);
+      expect(mocks.getFixLogChannel).toHaveBeenCalledWith(expect.anything(), 'raid-log');
     } finally {
       await api.close();
     }
