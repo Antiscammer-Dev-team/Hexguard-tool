@@ -37,14 +37,16 @@ function runToxicPermissionCombos(g: GuildSnapshot): Finding[] {
   const everyone = g.roles.find((role) => role.id === g.id);
 
   if (hasPermission(everyone, 'ManageWebhooks')) {
-    findings.push(
-      makeFinding(
+    findings.push({
+      ...makeFinding(
         '@everyone tiene Manage Webhooks / @everyone has Manage Webhooks',
-        'Todos pueden gestionar webhooks. / Everyone can manage webhooks.',
-        'Retira el permiso de @everyone. / Remove the permission from @everyone.',
+        'Cualquier miembro puede crear webhooks y suplantar a usuarios o bots, o publicar enlaces maliciosos. / Any member can create webhooks to impersonate users or bots and post malicious links.',
+        'Retira Manage Webhooks de @everyone (/fix lo hace con deshacer). / Remove Manage Webhooks from @everyone (/fix does it, with undo).',
         g.id,
       ),
-    );
+      severity: 'critical',
+      weight: 4,
+    });
   }
 
   const humanRoleIds = new Set(

@@ -281,8 +281,27 @@ describe('Combinaciones tóxicas de permisos', () => {
     const everyone = { ...base.roles[0], permissions: [...base.roles[0].permissions, 'ManageWebhooks'] };
     const findings = toxicPermissionCombos.run({ ...base, roles: [everyone, ...base.roles.slice(1)] });
     expect(findings).toHaveLength(1);
-    expect(findings[0].severity).toBe('info');
-    expect(findings[0].fixHint).toContain('Remove the permission');
+    expect(findings[0].severity).toBe('critical');
+    expect(findings[0].fixHint).toContain('Remove Manage Webhooks');
+  });
+
+  it('reports @everyone + Manage Webhooks only once and offers a /fix', async () => {
+    const { buildFixActions } = await import('../src/fix.js');
+    const base = cleanGuild();
+    const everyone = { ...base.roles[0], permissions: [...base.roles[0].permissions, 'ManageWebhooks'] };
+    const owner = base.members.find((m) => m.id === base.ownerId);
+    const guild = {
+      ...base,
+      roles: [everyone, ...base.roles.slice(1)],
+      members: base.members.map((m) => (m === owner ? { ...m, roleIds: [...m.roleIds, base.id] } : m)),
+    };
+    const result = runAudit(guild);
+    const mentions = result.findings.filter(
+      (f) => f.severity !== 'ok' && f.roleId === base.id && /Webhook/i.test(f.title + f.detail),
+    );
+    expect(mentions).toHaveLength(1);
+    expect(mentions[0].severity).toBe('critical');
+    expect(buildFixActions(guild).some((a) => a.id === 'role-' + base.id)).toBe(true);
   });
 
   it('informa sobre Manage Roles en la parte alta de la jerarquía humana', () => {
@@ -315,12 +334,13 @@ describe('Combinaciones tóxicas de permisos', () => {
     expect(toxicPermissionCombos.run(cleanGuild())).toEqual([]);
   });
 
-  it('todos los hallazgos son informativos y no reducen la puntuación', () => {
+  it('@everyone + Manage Webhooks es crítico y reduce la puntuación; el resto sigue informativo', () => {
     const base = cleanGuild();
     const everyone = { ...base.roles[0], permissions: [...base.roles[0].permissions, 'ManageWebhooks'] };
     const findings = toxicPermissionCombos.run({ ...base, roles: [everyone, ...base.roles.slice(1)] });
-    expect(findings.every((finding) => finding.severity === 'info' && finding.weight === 0)).toBe(true);
-    expect(calculateScore(findings)).toBe(100);
+    const others = findings.filter((finding) => finding.roleId !== base.id);
+    expect(others.every((finding) => finding.severity === 'info' && finding.weight === 0)).toBe(true);
+    expect(calculateScore(findings)).toBeLessThan(100);
   });
 });
 

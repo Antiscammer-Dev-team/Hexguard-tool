@@ -40,16 +40,24 @@ export const configurationCoverage: Rule = {
     const out: Finding[] = [];
     const humanCount = g.members.filter((m) => !m.bot).length;
     for (const role of g.roles) {
-      const active = permissions.filter((permission) => role.permissions.includes(permission));
+      const isEveryone = role.id === g.id;
+      // @everyone + Manage Webhooks is reported once, as a critical toxic combination.
+      const active = permissions.filter(
+        (permission) =>
+          role.permissions.includes(permission) && !(isEveryone && permission === 'ManageWebhooks'),
+      );
       if (!active.length) continue;
-      const broad = role.id === g.id || (humanCount > 0 && role.memberCount / humanCount >= 0.25);
-      const isEmpty = role.memberCount === 0;
-      const severe = active.includes('Administrator') || active.includes('ManageGuild');
+      const broad = isEveryone || (humanCount > 0 && role.memberCount / humanCount >= 0.25);
+      const isEmpty = !isEveryone && role.memberCount === 0;
+      const severe =
+        isEveryone || active.includes('Administrator') || active.includes('ManageGuild');
       const severity = isEmpty || !broad ? 'info' : severe ? 'critical' : 'warning';
       const names = active.map((permission) => labels[permission] ?? permission);
-      const weight = isEmpty
-        ? 0
-        : Math.min(4, Math.max(1, Math.ceil(Math.log2(role.memberCount + 1))));
+      const weight = isEveryone
+        ? 4
+        : isEmpty
+          ? 0
+          : Math.min(4, Math.max(1, Math.ceil(Math.log2(role.memberCount + 1))));
       out.push({
         rule: 'role-permissions',
         severity,

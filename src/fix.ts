@@ -60,7 +60,8 @@ export function buildFixActions(snapshot: GuildSnapshot, locale: 'es' | 'en' = '
     .filter((role) => !role.managed && humans.some((member) => member.roleIds.includes(role.id)))
     .sort((a, b) => b.position - a.position)[0];
   for (const role of snapshot.roles) {
-    if (role.managed || ownerRoles.has(role.id)) continue;
+    // @everyone is never an 'owner role' even if the snapshot lists it among the owner's roles.
+    if (role.managed || (role.id !== snapshot.id && ownerRoles.has(role.id))) continue;
     if (topHumanRole?.id === role.id && role.permissions.includes('Administrator')) continue;
     const assignedHumans = humans.filter((member) => member.roleIds.includes(role.id)).length;
     const broad =
