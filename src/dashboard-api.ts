@@ -190,13 +190,27 @@ export function canManageRoles(guild: { permissions: string }) {
   const bits = BigInt(guild.permissions);
   return (bits & 0x10000000n) === 0x10000000n || (bits & 0x8n) === 0x8n;
 }
+/** Constant-time comparison for CSRF tokens. */
+export function safeTokenEqual(token: string | string[] | undefined, expected: string): boolean {
+  if (typeof token !== 'string' || !expected) return false;
+  const a = Buffer.from(token),
+    b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+/** Headers that stop the Render-served dashboard from being framed or sniffed. */
+export const DASHBOARD_SECURITY_HEADERS = {
+  'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+} as const;
 export function validDashboardMutation(
   origin: string | undefined,
   host: string | undefined,
   token: string | string[] | undefined,
   expected: string,
 ) {
-  return (!origin || origin === 'https://' + host) && token === expected;
+  return (!origin || origin === 'https://' + host) && safeTokenEqual(token, expected);
 }
 export function allowedTurnstileOrigin(origin: string | undefined): origin is string {
   if (!origin) return false;
@@ -224,7 +238,7 @@ export function validGuildDataDeletionMutation(
   token: string | string[] | undefined,
   expected: string,
 ) {
-  return Boolean(origin && host && origin === 'https://' + host && token === expected);
+  return Boolean(origin && host && origin === 'https://' + host && safeTokenEqual(token, expected));
 }
 function canManage(guild: { permissions: string }) {
   const bits = BigInt(guild.permissions);
@@ -1304,6 +1318,9 @@ export function startDashboardServer(
   port = Number(process.env.PORT ?? 3000),
 ): Server {
   const server = createServer(async (req, res) => {
+    for (const [name, value] of Object.entries(DASHBOARD_SECURITY_HEADERS)) {
+      res.setHeader(name, value);
+    }
     try {
       const url = new URL(req.url ?? '/', 'https://' + (req.headers.host ?? 'localhost'));
       if (req.method === 'GET' && url.pathname === '/') {
@@ -1477,7 +1494,7 @@ export function startDashboardServer(
         if (
           (req.headers.origin && req.headers.origin !== 'https://' + req.headers.host) ||
           !current ||
-          req.headers['x-csrf-token'] !== current.value.csrf
+          !safeTokenEqual(req.headers['x-csrf-token'], current.value.csrf)
         ) {
           json(res, 403, { error: 'CSRF validation failed' });
           return;
@@ -2449,7 +2466,7 @@ export function startDashboardServer(
         if (req.method === 'PATCH' && section === 'settings') {
           if (
             (req.headers.origin && req.headers.origin !== 'https://' + req.headers.host) ||
-            req.headers['x-csrf-token'] !== current.value.csrf
+            !safeTokenEqual(req.headers['x-csrf-token'], current.value.csrf)
           ) {
             json(res, 403, { error: 'CSRF validation failed' });
             return;
