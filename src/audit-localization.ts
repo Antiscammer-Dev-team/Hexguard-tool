@@ -267,7 +267,7 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
     case 'moderator-2fa': {
       const summaryMatch =
         result.detail.match(/Roles con permisos sensibles: ([\s\S]*?)\. \/ /)?.[1] ??
-        result.detail.match(/Roles that should be protected: ([\s\S]*?)\./)?.[1] ??
+        result.detail.match(/Roles that should be protected: ([\s\S]*)\.$/)?.[1] ??
         '';
       const summary = localizePermissionPairs(summaryMatch, locale);
       if (result.title.includes('No se pudo comprobar')) {
@@ -421,6 +421,18 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
             ? 'Revoca invitaciones antiguas y limita su duración y número de usos.'
             : 'Revoke old invites and limit their duration and number of uses.';
       } else {
+        const official = result.title.match(/^(\d+) invitación\(es\) oficiales permanentes$/)?.[1];
+        if (official) {
+          result.title =
+            locale === 'es'
+              ? official + ' invitación(es) oficiales permanentes'
+              : official + ' official permanent invite(s)';
+          result.detail =
+            locale === 'es'
+              ? 'Creadas por el propietario o por un bot de listados; se consideran enlaces oficiales.'
+              : 'Created by the owner or a listing bot, so they are treated as official links.';
+          break;
+        }
         result.title =
           locale === 'es'
             ? 'No se detectan invitaciones permanentes'
@@ -633,6 +645,15 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
 
   result.title = localizePermissionPairs(result.title, locale);
   result.detail = localizePermissionPairs(result.detail, locale);
+  if (result.items?.length && !result.detail.includes('\n• '))
+    // Keep it short enough for a Discord embed field.
+    result.detail +=
+      '\n• ' +
+      result.items
+        .slice(0, 8)
+        .map((item) => item.slice(0, 90))
+        .join('\n• ') +
+      (result.items.length > 8 ? '\n• +' + (result.items.length - 8) : '');
   if (result.fixHint) result.fixHint = localizePermissionPairs(result.fixHint, locale);
   return result;
 }

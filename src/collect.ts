@@ -31,6 +31,23 @@ async function collectFresh(guild: Guild, presencesAvailable: boolean): Promise<
     integrationNames: integrations ? [...integrations.values()].map((i) => i.name) : undefined,
     inviteCount: invites?.size,
     permanentInviteCount: inviteList.filter((i) => i.maxAge === 0 || i.maxUses === 0).length,
+    permanentInvites: inviteList
+      .filter((i) => i.maxAge === 0 || i.maxUses === 0)
+      .map((i) => ({
+        code: i.code,
+        channelName: i.channel && 'name' in i.channel ? (i.channel.name ?? undefined) : undefined,
+        inviterId: i.inviterId ?? undefined,
+        inviterName: i.inviter?.username,
+        inviterIsBot: i.inviter?.bot ?? false,
+      })),
+    webhooks: webhooks
+      ? [...webhooks.values()].map((w) => ({
+          name: w.name,
+          channelName: guild.channels.cache.get(w.channelId)?.name,
+          creatorName: w.owner && 'username' in w.owner ? w.owner.username : undefined,
+          type: w.type,
+        }))
+      : undefined,
     vanityURLCode: guild.vanityURLCode,
     rulesChannelId: guild.rulesChannelId,
     publicUpdatesChannelId: guild.publicUpdatesChannelId,

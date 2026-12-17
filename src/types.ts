@@ -10,6 +10,8 @@ export interface Finding {
   weight?: number;
   roleId?: string;
   channelId?: string;
+  /** Short list shown under the detail (e.g. each webhook or invite). */
+  items?: string[];
 }
 export interface RoleSnap {
   id: string;
@@ -65,6 +67,15 @@ export interface GuildSnapshot {
   integrationNames?: string[];
   inviteCount?: number;
   permanentInviteCount?: number;
+  /** Permanent invites; inviterIsBot covers listing bots such as DISBOARD or Top.gg. */
+  permanentInvites?: {
+    code: string;
+    channelName?: string;
+    inviterId?: string;
+    inviterName?: string;
+    inviterIsBot?: boolean;
+  }[];
+  webhooks?: { name: string; channelName?: string; creatorName?: string; type?: number }[];
   vanityURLCode?: string | null;
   rulesChannelId?: string | null;
   publicUpdatesChannelId?: string | null;

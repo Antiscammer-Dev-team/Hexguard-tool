@@ -104,10 +104,21 @@ export const configurationCoverage: Rule = {
               detail:
                 'Revisa sus destinos, creadores y usos. Un webhook desconocido puede publicar contenido en nombre de una integración.',
               fixHint: 'Elimina webhooks desconocidos o que ya no se utilicen.',
+              items: (g.webhooks ?? [])
+                .slice(0, 15)
+                .map(
+                  (w) =>
+                    w.name +
+                    ' → #' +
+                    (w.channelName ?? '?') +
+                    (w.creatorName ? ' (' + w.creatorName + ')' : ''),
+                ),
             }
           : ok('webhooks', 'No hay webhooks configurados', 'webhooks'),
     );
+    // Bot roles are integrations: 2FA protects humans, so they are not listed here.
     const moderationRoles = g.roles
+      .filter((role) => !role.managed)
       .map((role) => ({
         role,
         permissions: role.permissions.filter((permission) =>
@@ -255,14 +266,38 @@ export const configurationCoverage: Rule = {
               ') para consultar las invitaciones.',
           }
         : g.permanentInviteCount
-          ? {
-              rule: 'invite-hygiene',
-              severity: 'warning',
-              category: 'settings',
-              title: `${g.permanentInviteCount} invitación(es) sin caducidad o límite`,
-              detail: 'Las invitaciones permanentes pueden seguir circulando.',
-              fixHint: 'Revoca invitaciones antiguas y limita duración y usos.',
-            }
+          ? (() => {
+              // Owner-made and listing-bot invites (DISBOARD, Top.gg…) are the server's official links.
+              const list = g.permanentInvites ?? [];
+              const official = (i: (typeof list)[number]) =>
+                i.inviterId === g.ownerId || i.inviterIsBot === true;
+              const describe = (i: (typeof list)[number]) =>
+                i.code +
+                ' → #' +
+                (i.channelName ?? '?') +
+                (i.inviterName ? ' (' + i.inviterName + ')' : '');
+              const unofficial = list.length ? list.filter((i) => !official(i)) : null;
+              if (unofficial && unofficial.length === 0)
+                return {
+                  rule: 'invite-hygiene',
+                  severity: 'info' as const,
+                  category: 'settings' as const,
+                  title: `${list.length} invitación(es) oficiales permanentes`,
+                  detail:
+                    'Creadas por el propietario o por un bot de listados; se consideran enlaces oficiales.',
+                  items: list.slice(0, 15).map(describe),
+                };
+              const count = unofficial ? unofficial.length : g.permanentInviteCount;
+              return {
+                rule: 'invite-hygiene',
+                severity: 'warning' as const,
+                category: 'settings' as const,
+                title: `${count} invitación(es) sin caducidad o límite`,
+                detail: 'Las invitaciones permanentes pueden seguir circulando.',
+                fixHint: 'Revoca invitaciones antiguas y limita duración y usos.',
+                ...(unofficial ? { items: unofficial.slice(0, 15).map(describe) } : {}),
+              };
+            })()
           : ok('invite-hygiene', 'No se detectan invitaciones permanentes', 'settings'),
     );
     const topHuman = Math.max(

@@ -513,3 +513,68 @@ describe('role-permissions severity (community report)', () => {
     expect(find(g, 'Small Admin')?.severity).toBe('critical');
   });
 });
+
+describe('invites, webhooks and 2FA list (community report 2)', () => {
+  const g0 = () => {
+    const g = messyGuild();
+    g.mfaLevel = 0;
+    g.roles.push({
+      id: 'disb',
+      name: 'DISBOARD.org',
+      position: 3,
+      permissions: ['ManageChannels'],
+      managed: true,
+      botId: 'd1',
+      memberCount: 1,
+    });
+    return g;
+  };
+  const run = (g: ReturnType<typeof messyGuild>) =>
+    runAudit(g, undefined, undefined, 'en').findings;
+  it('treats owner and listing-bot permanent invites as official info, listing each', () => {
+    const g = g0();
+    g.inviteCount = 2;
+    g.permanentInviteCount = 2;
+    g.permanentInvites = [
+      { code: 'abc', channelName: 'welcome', inviterId: g.ownerId, inviterName: 'owner' },
+      {
+        code: 'top',
+        channelName: 'welcome',
+        inviterId: 'tg',
+        inviterName: 'Top.gg',
+        inviterIsBot: true,
+      },
+    ];
+    const f = run(g).find((x) => x.rule === 'invite-hygiene');
+    expect(f?.severity).toBe('info');
+    expect(f?.title).toBe('2 official permanent invite(s)');
+    expect(f?.detail).toContain('abc → #welcome (owner)');
+  });
+  it('still warns about permanent invites made by someone else', () => {
+    const g = g0();
+    g.inviteCount = 2;
+    g.permanentInviteCount = 2;
+    g.permanentInvites = [
+      { code: 'abc', inviterId: g.ownerId },
+      { code: 'leak', channelName: 'general', inviterId: '2', inviterName: 'member' },
+    ];
+    const f = run(g).find((x) => x.rule === 'invite-hygiene');
+    expect(f?.severity).toBe('warning');
+    expect(f?.title).toBe('1 invite(s) without expiry or use limit');
+    expect(f?.detail).toContain('leak → #general (member)');
+    expect(f?.detail).not.toContain('abc');
+  });
+  it('lists each webhook with channel and creator', () => {
+    const g = g0();
+    g.webhookCount = 1;
+    g.webhooks = [{ name: 'Announcer', channelName: 'announcements', creatorName: 'hexdrifter' }];
+    expect(run(g).find((x) => x.rule === 'webhooks')?.detail).toContain(
+      'Announcer → #announcements (hexdrifter)',
+    );
+  });
+  it('does not list managed bot roles in the 2FA warning', () => {
+    const f = run(g0()).find((x) => x.rule === 'moderator-2fa');
+    expect(f?.severity).toBe('warning');
+    expect(f?.detail).not.toContain('DISBOARD');
+  });
+});
