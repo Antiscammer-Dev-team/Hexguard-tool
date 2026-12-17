@@ -1,3 +1,4 @@
+import { formatScoreSummary } from './audit-localization.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import { extractJsonObject, runWorkersAi } from './workers-ai.js';
 import { randomBytes } from 'node:crypto';
@@ -1831,6 +1832,7 @@ client.on(Events.InteractionCreate, async (i) => {
           await collect(i.guild, presences),
           undefined,
           await getGuildModules(i.guild.id),
+          i.locale.toLowerCase().startsWith('es') ? 'es' : 'en',
         );
         const findings =
           scope === 'full'
@@ -2186,7 +2188,8 @@ client.on(Events.InteractionCreate, async (i) => {
       return;
     }
     const snap = await collect(i.guild, presences);
-    const result = runAudit(snap, undefined, await getGuildModules(i.guild.id));
+    const auditLocale = i.locale.toLowerCase().startsWith('es') ? 'es' : 'en';
+    const result = runAudit(snap, undefined, await getGuildModules(i.guild.id), auditLocale);
     if (commandName === 'audit') {
       const sub = normalizeSubcommand(i.options.getSubcommand());
       const category = sub === 'full' ? null : sub;
@@ -2210,17 +2213,7 @@ client.on(Events.InteractionCreate, async (i) => {
       return;
     }
     if (commandName === 'score') {
-      await i.editReply(
-        '**Puntuación de configuración: ' +
-          result.score +
-          '/100**\n' +
-          result.findings.filter((f) => f.severity === 'critical').length +
-          ' críticos · ' +
-          result.findings.filter((f) => f.severity === 'warning').length +
-          ' avisos · ' +
-          result.findings.filter((f) => f.severity === 'ok').length +
-          ' correctos.\nPonderación según severidad y alcance de roles.',
-      );
+      await i.editReply(formatScoreSummary(result.score, result.findings, auditLocale));
       return;
     }
     if (commandName === 'report' && normalizeSubcommand(i.options.getSubcommand()) === 'export') {

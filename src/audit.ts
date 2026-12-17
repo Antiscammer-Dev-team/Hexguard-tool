@@ -1,6 +1,7 @@
 import { INVITE_LINKS } from './invites.js';
 import type { Finding, GuildSnapshot, Rule, AuditCategory } from './types.js';
 import { RULES, CATEGORY_BY_RULE } from './rules/index.js';
+import { localizeAuditFindings } from './audit-localization.js';
 export interface AuditResult {
   score: number;
   findings: Finding[];
@@ -64,6 +65,7 @@ export function runAudit(
   g: GuildSnapshot,
   rules: Rule[] = RULES,
   modules: AuditModules = DEFAULT_AUDIT_MODULES,
+  locale?: 'es' | 'en',
 ): AuditResult {
   const findings: Finding[] = [];
   for (const r of rules) {
@@ -118,7 +120,9 @@ export function runAudit(
     const key = f.title.trim().toLocaleLowerCase();
     if (!unique.has(key)) unique.set(key, f);
   }
-  const result = [...unique.values()];
+  const result = locale
+    ? localizeAuditFindings([...unique.values()], locale)
+    : [...unique.values()];
   return { score: calculateScore(result), findings: result };
 }
 export function filterFindings(findings: Finding[], category: AuditCategory) {
