@@ -783,8 +783,83 @@ export const joinGateCommand = new SlashCommandBuilder()
       ),
   );
 
+export const autoModPhishingCommand = new SlashCommandBuilder()
+  .setName('automod-phishing')
+  .setNameLocalizations(names('automodphishing'))
+  .setDescription('Preview and manage native Discord phishing/scam AutoMod rules')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Preview and manage native Discord phishing/scam AutoMod rules',
+      'Previsualiza y gestiona reglas nativas de AutoMod contra phishing y estafas',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('preview')
+      .setNameLocalizations(names('previsualizar'))
+      .setDescription('Preview curated phishing/scam rules before applying')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Preview curated phishing/scam rules before applying',
+          'Previsualiza reglas seleccionadas contra phishing y estafas',
+        ),
+      )
+      .addStringOption((o) =>
+        o
+          .setName('action')
+          .setNameLocalizations(names('accion'))
+          .setDescription('Native AutoMod response')
+          .setDescriptionLocalizations(
+            descriptions('Native AutoMod response', 'Respuesta nativa de AutoMod'),
+          )
+          .setRequired(true)
+          .addChoices(
+            { name: 'Block matching messages', value: 'block' },
+            { name: 'Alert moderators only', value: 'alert' },
+            { name: 'Block and alert', value: 'block_and_alert' },
+          ),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('alert_channel')
+          .setNameLocalizations(names('canal_alertas'))
+          .setDescription('Required for alert actions')
+          .setDescriptionLocalizations(
+            descriptions('Required for alert actions', 'Obligatorio para acciones de alerta'),
+          )
+          .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('remove')
+      .setNameLocalizations(names('eliminar'))
+      .setDescription('Remove only AutoMod rules created by Hexguard')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Remove only AutoMod rules created by Hexguard',
+          'Elimina únicamente las reglas de AutoMod creadas por Hexguard',
+        ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('status')
+      .setNameLocalizations(names('estado'))
+      .setDescription('Show Hexguard phishing AutoMod status')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Show Hexguard phishing AutoMod status',
+          'Muestra el estado de AutoMod contra phishing de Hexguard',
+        ),
+      ),
+  );
+
 export const commands = [
   joinGateCommand,
+  autoModPhishingCommand,
   botScreeningCommand,
   playbookCommand,
   ghostPingsCommand,

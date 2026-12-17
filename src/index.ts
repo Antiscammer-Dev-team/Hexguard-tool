@@ -100,6 +100,7 @@ import {
   recordCounterBaselineEvent,
 } from './counter-baselines.js';
 import { registerJoinGate, handleJoinGateButton, handleJoinGateCommand } from './join-gate.js';
+import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
 import {
   handleBotScreeningButton,
   handleBotScreeningCommand,
@@ -1541,6 +1542,10 @@ client.on(Events.InteractionCreate, async (i) => {
     await handleJoinGateButton(i);
     return;
   }
+  if (i.isButton() && i.customId.startsWith('automodphishing:')) {
+    await handleAutoModPhishingButton(i);
+    return;
+  }
   if (i.isButton() && i.customId.startsWith('playbook:')) {
     await handlePlaybookButton(i);
     return;
@@ -1916,6 +1921,7 @@ client.on(Events.InteractionCreate, async (i) => {
       return;
     }
     if (await handleJoinGateCommand(i)) return;
+    if (await handleAutoModPhishingCommand(i)) return;
     if (await handleRaidCommand(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
