@@ -88,6 +88,11 @@ import {
 } from './tickets-interactions.js';
 import { handleRaidCommand, registerRaidProtection } from './raid-runtime.js';
 import { isRaidCommandCooldownExempt } from './raid.js';
+import {
+  handleBotScreeningButton,
+  handleBotScreeningCommand,
+  registerBotScreening,
+} from './bot-screening.js';
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Falta DISCORD_TOKEN en .env');
@@ -1484,6 +1489,10 @@ async function handleDmComponent(
 }
 
 client.on(Events.InteractionCreate, async (i) => {
+  if (i.isButton() && i.customId.startsWith('botscreen:')) {
+    await handleBotScreeningButton(i);
+    return;
+  }
   if (i.isButton() && i.customId.startsWith('antinuke:')) {
     const [, mode, caseId] = i.customId.split(':');
     const inGuild = i.inGuild() && Boolean(i.guild);
@@ -1754,6 +1763,7 @@ client.on(Events.InteractionCreate, async (i) => {
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   try {
     if (await handleRaidCommand(i)) return;
+    if (await handleBotScreeningCommand(i)) return;
     const commandName = normalizeCommand(i.commandName);
     if (commandName === 'tickets' && i.options.getSubcommand() === 'setup') {
       await runTicketHandlerSafely(
@@ -2135,4 +2145,5 @@ setInterval(() => {
 }, 60_000).unref();
 startDashboardServer(client);
 registerRaidProtection(client);
+registerBotScreening(client);
 client.login(token);

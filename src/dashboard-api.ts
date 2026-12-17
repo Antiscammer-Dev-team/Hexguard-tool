@@ -489,6 +489,8 @@ const GUILD_DATA_TABLES = [
   'raid_settings',
   'raid_lockdowns',
   'raid_events',
+  'bot_screening_settings',
+  'bot_screening_cases',
   'antinuke_trusted_users',
   'antinuke_cases',
   'antinuke_settings',
@@ -585,6 +587,24 @@ export async function deleteUserData(userId: string) {
       path: 'raid_events?actor_id=eq.' + id,
       method: 'PATCH',
       body: { actor_id: 'deleted-user' },
+    },
+    {
+      label: 'bot_screening_cases adder reference',
+      path: 'bot_screening_cases?added_by=eq.' + id,
+      method: 'PATCH',
+      body: { added_by: 'deleted-user' },
+    },
+    {
+      label: 'bot_screening_cases bot reference',
+      path: 'bot_screening_cases?bot_id=eq.' + id,
+      method: 'PATCH',
+      body: { bot_id: 'deleted-user' },
+    },
+    {
+      label: 'bot_screening_settings editor reference',
+      path: 'bot_screening_settings?updated_by=eq.' + id,
+      method: 'PATCH',
+      body: { updated_by: 'deleted-user' },
     },
     {
       label: 'antinuke_trusted_users',

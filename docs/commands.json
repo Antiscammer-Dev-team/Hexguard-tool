@@ -1,5 +1,79 @@
 [
   {
+    "name": "botscreening",
+    "nameEs": "revisionbots",
+    "category": "settings",
+    "categoryLabel": {
+      "en": "Settings",
+      "es": "Ajustes"
+    },
+    "description": {
+      "en": "Configure screening for newly added bots",
+      "es": "Configura la vigilancia de nuevos bots"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "on",
+        "nameEs": "activar",
+        "description": {
+          "en": "Enable Bot Screening (alerts only by default)",
+          "es": "Activa Bot Screening (solo alertas por defecto)"
+        },
+        "options": [
+          {
+            "name": "auto_quarantine",
+            "description": {
+              "en": "Remove manageable roles when dangerous permissions are detected (opt-in)",
+              "es": "Retira los roles gestionables si se detectan permisos peligrosos (opcional)"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "ignore_owner_added",
+            "description": {
+              "en": "Never automatically act on bots added by the server owner (default true)",
+              "es": "No actuar automáticamente sobre bots añadidos por el propietario (activado por defecto)"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "log_channel",
+            "description": {
+              "en": "Optional channel for screening alerts",
+              "es": "Canal opcional para alertas de vigilancia"
+            },
+            "required": false,
+            "type": 7
+          }
+        ]
+      },
+      {
+        "name": "off",
+        "nameEs": "desactivar",
+        "description": {
+          "en": "Disable Bot Screening and automatic quarantine",
+          "es": "Desactiva Bot Screening y la cuarentena automática"
+        },
+        "options": []
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show Bot Screening configuration",
+          "es": "Muestra la configuración de Bot Screening"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
     "name": "audit",
     "nameEs": "auditoria",
     "category": "audit",
@@ -390,6 +464,144 @@
             "type": 3
           }
         ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "raid",
+    "nameEs": "raid",
+    "category": "settings",
+    "categoryLabel": {
+      "en": "Settings",
+      "es": "Ajustes"
+    },
+    "description": {
+      "en": "Configure Raid Mode monitoring",
+      "es": "Configura la vigilancia anti-raid"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "on",
+        "nameEs": "activar",
+        "description": {
+          "en": "Enable Raid Mode",
+          "es": "Activa Raid Mode"
+        },
+        "options": [
+          {
+            "name": "join_threshold",
+            "description": {
+              "en": "Joins needed to detect a burst (default 8)",
+              "es": "Joins needed to detect a burst (default 8)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "window_seconds",
+            "description": {
+              "en": "Join window in seconds (default 10)",
+              "es": "Join window in seconds (default 10)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "min_account_age_days",
+            "description": {
+              "en": "Minimum account age in days (default 7)",
+              "es": "Minimum account age in days (default 7)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "log_channel",
+            "description": {
+              "en": "Channel for Raid Mode alerts",
+              "es": "Channel for Raid Mode alerts"
+            },
+            "required": false,
+            "type": 7
+          },
+          {
+            "name": "auto_lockdown",
+            "description": {
+              "en": "Automatically lock on a detected join burst (default off)",
+              "es": "Automatically lock on a detected join burst (default off)"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "new_account_action",
+            "description": {
+              "en": "Response to accounts below the age limit",
+              "es": "Response to accounts below the age limit"
+            },
+            "required": false,
+            "type": 3
+          }
+        ]
+      },
+      {
+        "name": "off",
+        "nameEs": "desactivar",
+        "description": {
+          "en": "Disable Raid Mode",
+          "es": "Desactiva Raid Mode"
+        },
+        "options": []
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show Raid Mode status",
+          "es": "Muestra el estado de Raid Mode"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "lockdown",
+    "nameEs": "bloqueo",
+    "category": "settings",
+    "categoryLabel": {
+      "en": "Settings",
+      "es": "Ajustes"
+    },
+    "description": {
+      "en": "Apply or undo a temporary server lockdown",
+      "es": "Activa o deshace un bloqueo temporal"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "on",
+        "nameEs": "activar",
+        "description": {
+          "en": "Block writing and pause invites for 30 minutes",
+          "es": "Bloquea escritura y pausa invitaciones durante 30 minutos"
+        },
+        "options": []
+      },
+      {
+        "name": "off",
+        "nameEs": "desactivar",
+        "description": {
+          "en": "Undo the active lockdown and restore previous settings",
+          "es": "Deshace el bloqueo y restaura los ajustes anteriores"
+        },
+        "options": []
       }
     ],
     "options": []

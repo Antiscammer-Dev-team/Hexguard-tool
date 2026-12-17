@@ -485,7 +485,95 @@ export const lockdownCommand = new SlashCommandBuilder()
       ),
   );
 
+export const botScreeningCommand = new SlashCommandBuilder()
+  .setName('botscreening')
+  .setNameLocalizations(names('revisionbots'))
+  .setDescription('Configure screening for newly added bots')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Configure screening for newly added bots',
+      'Configura la vigilancia de nuevos bots',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('on')
+      .setNameLocalizations(names('activar'))
+      .setDescription('Enable Bot Screening (alerts only by default)')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Enable Bot Screening (alerts only by default)',
+          'Activa Bot Screening (solo alertas por defecto)',
+        ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('auto_quarantine')
+          .setDescription(
+            'Remove manageable roles when dangerous permissions are detected (opt-in)',
+          )
+          .setDescriptionLocalizations(
+            descriptions(
+              'Remove manageable roles when dangerous permissions are detected (opt-in)',
+              'Retira los roles gestionables si se detectan permisos peligrosos (opcional)',
+            ),
+          ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('ignore_owner_added')
+          .setDescription(
+            'Never automatically act on bots added by the server owner (default true)',
+          )
+          .setDescriptionLocalizations(
+            descriptions(
+              'Never automatically act on bots added by the server owner (default true)',
+              'No actuar automáticamente sobre bots añadidos por el propietario (activado por defecto)',
+            ),
+          ),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('log_channel')
+          .setDescription('Optional channel for screening alerts')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Optional channel for screening alerts',
+              'Canal opcional para alertas de vigilancia',
+            ),
+          )
+          .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('off')
+      .setNameLocalizations(names('desactivar'))
+      .setDescription('Disable Bot Screening and automatic quarantine')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Disable Bot Screening and automatic quarantine',
+          'Desactiva Bot Screening y la cuarentena automática',
+        ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('status')
+      .setNameLocalizations(names('estado'))
+      .setDescription('Show Bot Screening configuration')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Show Bot Screening configuration',
+          'Muestra la configuración de Bot Screening',
+        ),
+      ),
+  );
+
 export const commands = [
+  botScreeningCommand,
   auditCommand,
   checkCommand,
   scoreCommand,

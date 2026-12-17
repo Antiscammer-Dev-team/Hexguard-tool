@@ -9,6 +9,9 @@ const categoryNames = {
   fix: { en: 'Fixes', es: 'Arreglos', key: 'fixes' },
   settings: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   tickets: { en: 'Settings', es: 'Ajustes', key: 'settings' },
+  raid: { en: 'Settings', es: 'Ajustes', key: 'settings' },
+  lockdown: { en: 'Settings', es: 'Ajustes', key: 'settings' },
+  botscreening: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   help: { en: 'General', es: 'General', key: 'general' },
 };
 const local = (values, locale, fallback) => values?.[locale] ?? fallback;
