@@ -323,3 +323,57 @@ describe('Combinaciones tóxicas de permisos', () => {
     expect(calculateScore(findings)).toBe(100);
   });
 });
+
+describe('Requisito de 2FA para moderación', () => {
+  it('enumera roles con permisos peligrosos cuando el servidor no exige 2FA', () => {
+    const base = cleanGuild();
+    const moderator = {
+      id: 'mod-team',
+      name: 'Senior Moderators',
+      position: 7,
+      permissions: ['ManageRoles', 'BanMembers', 'ModerateMembers'],
+      managed: false,
+      memberCount: 2,
+    };
+    const result = configurationCoverage.run({
+      ...base,
+      mfaLevel: 0,
+      roles: [...base.roles, moderator],
+    });
+    const finding = result.find((entry) => entry.rule === 'moderator-2fa');
+    expect(finding?.severity).toBe('warning');
+    expect(finding?.detail).toContain('Senior Moderators');
+    expect(finding?.detail).toContain('Manage Roles');
+    expect(finding?.detail).toContain('Ban Members');
+  });
+
+  it('no afirma que falte 2FA si el nivel de autenticación no está disponible', () => {
+    const base = cleanGuild();
+    const result = configurationCoverage.run({ ...base, mfaLevel: undefined });
+    const finding = result.find((entry) => entry.rule === 'moderator-2fa');
+    expect(finding?.title).toContain('No se pudo comprobar');
+    expect(finding?.detail).toContain('Authentication level unavailable');
+  });
+
+  it('mantiene un único aviso 2FA aunque enumere varios roles', () => {
+    const base = cleanGuild();
+    const moderator = {
+      id: 'mod-team',
+      name: 'Senior Moderators',
+      position: 7,
+      permissions: ['ManageRoles'],
+      managed: false,
+      memberCount: 2,
+    };
+    const findings = configurationCoverage
+      .run({
+        ...base,
+        mfaLevel: 0,
+        roles: [...base.roles, moderator],
+      })
+      .filter((entry) => entry.rule === 'moderator-2fa');
+    expect(findings).toHaveLength(1);
+    expect(findings[0].severity).toBe('warning');
+    expect(findings[0].weight).toBeUndefined();
+  });
+});

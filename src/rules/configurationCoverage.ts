@@ -8,6 +8,23 @@ const ok = (rule: string, title: string, category: AuditCategory): Finding => ({
   detail: 'No se detecta una configuración problemática.',
   category,
 });
+const MODERATION_PERMISSIONS: Record<string, { es: string; en: string }> = {
+  Administrator: { es: 'Administrador', en: 'Administrator' },
+  ManageGuild: { es: 'Gestionar servidor', en: 'Manage Server' },
+  ManageRoles: { es: 'Gestionar roles', en: 'Manage Roles' },
+  ManageChannels: { es: 'Gestionar canales', en: 'Manage Channels' },
+  BanMembers: { es: 'Banear miembros', en: 'Ban Members' },
+  KickMembers: { es: 'Expulsar miembros', en: 'Kick Members' },
+  ModerateMembers: { es: 'Moderar miembros', en: 'Moderate Members' },
+  ManageMessages: { es: 'Gestionar mensajes', en: 'Manage Messages' },
+  ManageWebhooks: { es: 'Gestionar webhooks', en: 'Manage Webhooks' },
+  ManageThreads: { es: 'Gestionar hilos', en: 'Manage Threads' },
+  ManageNicknames: { es: 'Gestionar apodos', en: 'Manage Nicknames' },
+  MuteMembers: { es: 'Silenciar miembros', en: 'Mute Members' },
+  DeafenMembers: { es: 'Ensordecer miembros', en: 'Deafen Members' },
+  MoveMembers: { es: 'Mover miembros', en: 'Move Members' },
+};
+const bilingual = (spanish: string, english: string) => spanish + ' / ' + english;
 const permissionChecks = checkCatalog.filter((check) => check.id.startsWith('role-permission-'));
 const permissions = permissionChecks.map((check) => check.id.slice('role-permission-'.length));
 const labels: Record<string, string> = Object.fromEntries(
@@ -77,6 +94,36 @@ export const configurationCoverage: Rule = {
             }
           : ok('webhooks', 'No hay webhooks configurados', 'webhooks'),
     );
+    const moderationRoles = g.roles
+      .map((role) => ({
+        role,
+        permissions: role.permissions.filter((permission) =>
+          Object.prototype.hasOwnProperty.call(MODERATION_PERMISSIONS, permission),
+        ),
+      }))
+      .filter((entry) => entry.permissions.length > 0);
+    const moderationRoleSummary = moderationRoles.length
+      ? moderationRoles
+          .slice(0, 12)
+          .map(
+            ({ role, permissions }) =>
+              role.name +
+              ' (' +
+              permissions
+                .map(
+                  (permission) =>
+                    MODERATION_PERMISSIONS[permission].es +
+                    ' / ' +
+                    MODERATION_PERMISSIONS[permission].en,
+                )
+                .join(', ') +
+              ')',
+          )
+          .join('; ')
+      : bilingual(
+          'No se detectan roles con permisos de moderación.',
+          'No roles with moderation permissions were found.',
+        );
     push(
       g.mfaLevel === undefined
         ? {
@@ -84,7 +131,14 @@ export const configurationCoverage: Rule = {
             severity: 'warning',
             category: 'settings',
             title: 'No se pudo comprobar el requisito de 2FA',
-            detail: 'Nivel de autenticación no disponible.',
+            detail: bilingual(
+              'Nivel de autenticación no disponible. Roles con permisos sensibles: ' +
+                moderationRoleSummary +
+                '.',
+              'Authentication level unavailable. Roles with sensitive permissions: ' +
+                moderationRoleSummary +
+                '.',
+            ),
           }
         : g.mfaLevel === 0
           ? {
@@ -92,9 +146,20 @@ export const configurationCoverage: Rule = {
               severity: 'warning',
               category: 'settings',
               title: '2FA no es obligatorio para moderación',
-              detail:
-                'El servidor no exige autenticación en dos factores para acciones administrativas.',
-              fixHint: 'Activa el requisito de 2FA para moderación en Seguridad.',
+              detail: bilingual(
+                'El servidor no exige autenticación en dos factores para acciones administrativas. ' +
+                  'Roles que deberían estar protegidos: ' +
+                  moderationRoleSummary +
+                  '.',
+                'The server does not require two-factor authentication for administrative actions. ' +
+                  'Roles that should be protected: ' +
+                  moderationRoleSummary +
+                  '.',
+              ),
+              fixHint: bilingual(
+                'Activa el requisito de 2FA para moderación en Seguridad.',
+                'Enable the 2FA requirement for moderation in Server Security.',
+              ),
             }
           : ok('moderator-2fa', '2FA exigido para moderación', 'settings'),
     );
