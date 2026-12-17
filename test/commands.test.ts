@@ -29,6 +29,7 @@ describe('slash command registry', () => {
       'disable',
       'now',
       'list',
+      'restore',
       'status',
     ]);
     expect(commands).toContain(snapshotCommand);

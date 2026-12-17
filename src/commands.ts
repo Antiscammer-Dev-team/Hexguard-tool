@@ -1038,6 +1038,32 @@ export const snapshotCommand = new SlashCommandBuilder()
   )
   .addSubcommand((s) =>
     s
+      .setName('restore')
+      .setNameLocalizations(names('restaurar'))
+      .setDescription('Preview and confirm a guided restore from a snapshot')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Preview and confirm a guided restore from a snapshot',
+          'Previsualiza y confirma una restauración guiada desde un snapshot',
+        ),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('number')
+          .setNameLocalizations(names('numero'))
+          .setDescription('Snapshot number from /snapshot list (1 = latest)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Snapshot number from /snapshot list (1 = latest)',
+              'Número del snapshot en /snapshot list (1 = el último)',
+            ),
+          )
+          .setMinValue(1)
+          .setMaxValue(7),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
       .setName('status')
       .setNameLocalizations(names('estado'))
       .setDescription('Show snapshot opt-in and retention status')

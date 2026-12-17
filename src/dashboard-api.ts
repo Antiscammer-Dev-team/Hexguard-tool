@@ -672,6 +672,18 @@ export async function listGuildSnapshots(guildId: string): Promise<GuildSnapshot
   return rows;
 }
 
+export async function getGuildSnapshot(guildId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const rows = (await db(
+    'guild_snapshots?guild_id=eq.' +
+      encodeURIComponent(guildId) +
+      '&id=eq.' +
+      id +
+      '&select=id,created_at,byte_size,snapshot&limit=1',
+  )) as (GuildSnapshotRecord & { snapshot: import('./snapshots.js').GuildStructureSnapshot })[];
+  return rows[0] ?? null;
+}
+
 export async function createGuildSnapshot(
   guildId: string,
   snapshot: object,

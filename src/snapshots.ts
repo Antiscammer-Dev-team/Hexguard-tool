@@ -215,6 +215,11 @@ export async function handleSnapshotCommand(i: ChatInputCommandInteraction) {
     );
     return;
   }
+  if (subcommand === 'restore') {
+    const { handleSnapshotRestoreCommand } = await import('./snapshot-restore.js');
+    await handleSnapshotRestoreCommand(i);
+    return;
+  }
   if (subcommand === 'list') {
     const snapshots = await listGuildSnapshots(guild.id);
     if (!snapshots.length) {

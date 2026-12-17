@@ -126,6 +126,7 @@ import {
 import { registerJoinGate, handleJoinGateButton, handleJoinGateCommand } from './join-gate.js';
 import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
 import { handleSnapshotCommand, maintainDailySnapshots } from './snapshots.js';
+import { handleSnapshotRestoreButton } from './snapshot-restore.js';
 import {
   handleBotScreeningButton,
   handleBotScreeningCommand,
@@ -1678,6 +1679,10 @@ client.on(Events.InteractionCreate, async (i) => {
   }
   if (i.isButton() && i.customId.startsWith('automodphishing:')) {
     await handleAutoModPhishingButton(i);
+    return;
+  }
+  if (i.isButton() && i.customId.startsWith('snaprestore:')) {
+    await handleSnapshotRestoreButton(i);
     return;
   }
   if (i.isButton() && i.customId.startsWith('playbook:')) {
