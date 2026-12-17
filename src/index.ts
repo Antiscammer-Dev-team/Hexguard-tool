@@ -1,4 +1,5 @@
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
+import { extractJsonObject, runWorkersAi } from './workers-ai.js';
 import { randomBytes } from 'node:crypto';
 import {
   claimEarlySupporterSlot,
@@ -76,7 +77,12 @@ import {
   getFixLogChannel,
   type AppliedFix,
 } from './fix-executor.js';
-import { isSpanishRequest, noFixesReply, selectAllowedFixIds } from './dm-assistant.js';
+import {
+  DM_AI_POLICY_VERSION,
+  isSpanishRequest,
+  noFixesReply,
+  selectAllowedFixIds,
+} from './dm-assistant.js';
 import { isDmAiEnabled } from './dm-ai-config.js';
 import {
   getTicketSchemaErrorMessage,
@@ -551,7 +557,7 @@ const dmSessions = new Map<
     logChannelId?: string;
     stage: 'consent' | 'server' | 'log' | 'prompt' | 'processing' | 'confirm' | 'undo';
     adultConfirmed?: boolean;
-    consentedToGemini?: boolean;
+    consentedToAi?: boolean;
     actionIds?: string[];
     summary?: string;
     createdAt: number;
@@ -939,21 +945,20 @@ async function dmGeneratePlan(
   channel: import('discord.js').DMChannel,
 ) {
   const session = dmSession(userId);
-  if (!session?.adultConfirmed || !session.consentedToGemini) {
+  if (!session?.adultConfirmed || !session.consentedToAi) {
     throw new Error(
-      'Confirm that you are 18 or older and agree to Google Gemini processing first.',
+      'Confirm that you are 18 or older and agree to Cloudflare Workers AI processing first.',
     );
   }
   if (!(await hasDmAiConsent(userId))) {
     dmSessions.delete(userId);
     throw new Error(
-      'Your Google Gemini consent is no longer active. Start a new DM to review the notice again.',
+      'Your AI assistant consent is no longer active. Start a new DM to review the notice again.',
     );
   }
   if (!session.logChannelId) throw new Error('Choose a log channel first.');
-  const key = process.env.GEMINI_API_KEY;
-  if (!key)
-    throw new Error('The assistant is not configured yet: GEMINI_API_KEY is missing on Render.');
+  if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_AI_TOKEN)
+    throw new Error('The assistant is not configured yet.');
   session.stage = 'processing';
   session.createdAt = Date.now();
   dmSessions.set(userId, session);
@@ -972,7 +977,7 @@ async function dmGeneratePlan(
     return;
   }
   if (!(await consumeDmAiQuota(userId, DM_DAILY_LIMIT)))
-    throw new Error('Daily Gemini limit reached (10 requests). Try again tomorrow.');
+    throw new Error('Daily assistant limit reached (10 requests). Try again tomorrow.');
   const catalog = actions.map((a) => ({
     id: a.id,
     title: a.title,
@@ -985,30 +990,12 @@ async function dmGeneratePlan(
     '\nAvailable /fix actions (JSON): ' +
     JSON.stringify(catalog) +
     '\nReturn ONLY JSON with shape {"summary":"short plan in English","actionIds":["exact-id"]}. Select at most 5 relevant IDs. If none match, return actionIds []. Do not output commands or free-form operations.';
-  const response = await fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
-      }),
-    },
-  );
-  if (!response.ok)
-    throw new Error(
-      'Gemini request failed (' + response.status + '). Check AI Studio quota and API key.',
-    );
-  const payload = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const raw = payload.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+  const raw = await runWorkersAi(prompt);
   let parsed: { summary?: string; actionIds?: unknown };
   try {
-    parsed = JSON.parse(raw);
+    parsed = extractJsonObject(raw) as { summary?: string; actionIds?: unknown };
   } catch {
-    throw new Error('Gemini returned an invalid plan. Please rephrase the request.');
+    throw new Error('The assistant returned an invalid plan. Please rephrase the request.');
   }
   const allowed = new Map(actions.map((a) => [a.id, a]));
   const unique = selectAllowedFixIds(
@@ -1081,7 +1068,7 @@ async function handleDmMessage(message: import('discord.js').Message) {
     try {
       await revokeDmAiConsent(message.author.id);
       await channel.send(
-        'Session cleared and Gemini consent withdrawn. Send a new message if you want to review the notice again.',
+        'Session cleared and AI assistant consent withdrawn. Send a new message if you want to review the notice again.',
       );
     } catch (error) {
       console.error('Could not withdraw DM assistant consent:', error);
@@ -1104,7 +1091,7 @@ async function handleDmMessage(message: import('discord.js').Message) {
     dmSessions.set(message.author.id, { stage: 'consent', createdAt: Date.now() });
     await channel.send({
       content:
-        'Before using the optional AI assistant, confirm that you are **18 or older** and agree that the messages you send for this feature, together with the available /fix action catalogue, will be transmitted to **Google Gemini** to prepare a plan. Hexguard keeps the active session in memory for up to 30 minutes and does not save the DM conversation transcript. Google processes the request under its API terms; with unpaid services, Google may use prompts and responses to improve products and human reviewers may review them. Do not submit sensitive or confidential information. The operator must use Paid Services where Google requires them. You can decline or send **reset** at any time.',
+        'Before using the optional AI assistant, confirm that you are **18 or older** and agree that the messages you send for this feature, together with the available /fix action catalogue, will be transmitted to **Cloudflare Workers AI** to prepare a plan. Hexguard keeps the active session in memory for up to 30 minutes and does not save the DM conversation transcript. Cloudflare does not use this content to train models and does not keep it after the request (Cloudflare DPA). Do not submit sensitive or confidential information. You can decline or send **reset** at any time.',
       components: [new ActionRowBuilder<ButtonBuilder>().addComponents(accept, decline)],
     });
     return;
@@ -1128,7 +1115,7 @@ async function handleDmMessage(message: import('discord.js').Message) {
     dmSessions.set(message.author.id, {
       stage: 'server',
       adultConfirmed: session.adultConfirmed,
-      consentedToGemini: session.consentedToGemini,
+      consentedToAi: session.consentedToAi,
       createdAt: Date.now(),
     });
     await channel.send({
@@ -1189,13 +1176,10 @@ async function handleDmComponent(
     session = dmSession(userId);
   if (i.isStringSelectMenu()) {
     if (i.customId === 'dm:server') {
-      if (
-        !session?.adultConfirmed ||
-        !session.consentedToGemini ||
-        !(await hasDmAiConsent(userId))
-      ) {
+      if (!session?.adultConfirmed || !session.consentedToAi || !(await hasDmAiConsent(userId))) {
         await i.reply({
-          content: 'Confirm the adult-use and Google Gemini processing notice before continuing.',
+          content:
+            'Confirm the adult-use and Cloudflare Workers AI processing notice before continuing.',
           flags: MessageFlags.Ephemeral,
         });
         return;
@@ -1241,7 +1225,7 @@ async function handleDmComponent(
         guildId,
         stage: 'log',
         adultConfirmed: true,
-        consentedToGemini: true,
+        consentedToAi: true,
         createdAt: Date.now(),
       });
       await i.update({
@@ -1254,11 +1238,11 @@ async function handleDmComponent(
       return;
     }
     if (i.customId === 'dm:log') {
-      if (!session?.consentedToGemini || !(await hasDmAiConsent(userId))) {
+      if (!session?.consentedToAi || !(await hasDmAiConsent(userId))) {
         dmSessions.delete(userId);
         await i.reply({
           content:
-            'Your Google Gemini consent is no longer active. Start again to review the notice.',
+            'Your AI assistant consent is no longer active. Start again to review the notice.',
           flags: MessageFlags.Ephemeral,
         });
         return;
@@ -1293,7 +1277,7 @@ async function handleDmComponent(
         logChannelId: i.values[0],
         stage: 'prompt',
         adultConfirmed: true,
-        consentedToGemini: true,
+        consentedToAi: true,
         createdAt: Date.now(),
       });
       await i.update({
@@ -1324,7 +1308,7 @@ async function handleDmComponent(
       return;
     }
     try {
-      await saveDmAiConsent(userId, '1.1');
+      await saveDmAiConsent(userId, DM_AI_POLICY_VERSION);
     } catch (error) {
       await i.reply({
         content:
@@ -1337,20 +1321,20 @@ async function handleDmComponent(
     dmSessions.set(userId, {
       stage: 'server',
       adultConfirmed: true,
-      consentedToGemini: true,
+      consentedToAi: true,
       createdAt: Date.now(),
     });
     await i.update({
       content:
-        'Thank you. You confirmed that you are 18 or older and agreed to Google Gemini processing. Send a new DM to choose a server.',
+        'Thank you. You confirmed that you are 18 or older and agreed to Cloudflare Workers AI processing. Send a new DM to choose a server.',
       components: [],
     });
     return;
   }
-  if (mode !== 'cancel' && session?.consentedToGemini && !(await hasDmAiConsent(userId))) {
+  if (mode !== 'cancel' && session?.consentedToAi && !(await hasDmAiConsent(userId))) {
     dmSessions.delete(userId);
     await i.update({
-      content: 'Your Google Gemini consent is no longer active. No further action was taken.',
+      content: 'Your AI assistant consent is no longer active. No further action was taken.',
       components: [],
     });
     return;

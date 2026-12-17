@@ -35,7 +35,9 @@ services:
         value: "100"
       - key: ENABLE_DM_AI
         value: 'false'
-      - key: GEMINI_API_KEY
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_AI_TOKEN
         sync: false
       - key: ENABLE_PRESENCES
         value: "false"

@@ -1,7 +1,11 @@
+/** Bumped when the AI provider changes so earlier consents (Gemini) no longer count. */
+export const DM_AI_POLICY_VERSION = '2.0-workers-ai';
+
 export const DM_ASSISTANT_POLICY = {
   intents: ['DirectMessages'],
   partials: ['Channel'],
-  model: 'gemini-2.5-flash',
+  model: '@cf/mistralai/mistral-small-3.1-24b-instruct',
+  provider: 'cloudflare-workers-ai',
   dailyLimit: 10,
   sessionStorage: 'memory-only',
   quotaStorage: 'daily-counter-only',

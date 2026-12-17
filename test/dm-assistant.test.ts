@@ -12,7 +12,7 @@ describe('DM assistant safety policy', () => {
     expect(DM_ASSISTANT_POLICY.partials).toEqual(['Channel']);
   });
 
-  it('is limited to ten daily Gemini requests and memory-only sessions', () => {
+  it('is limited to ten daily assistant requests and memory-only sessions', () => {
     expect(DM_ASSISTANT_POLICY.dailyLimit).toBe(10);
     expect(DM_ASSISTANT_POLICY.sessionStorage).toBe('memory-only');
     expect(DM_ASSISTANT_POLICY.quotaStorage).toBe('daily-counter-only');

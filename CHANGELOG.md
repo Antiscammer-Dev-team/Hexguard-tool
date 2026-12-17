@@ -4,6 +4,19 @@ All notable changes to Hexguard are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The optional DM AI assistant now uses Cloudflare Workers AI (Mistral Small 3.1) instead of Google Gemini: no training on content, no retention after the request, covered by Cloudflare's DPA. A shared daily budget keeps it inside the free allowance and replies "try again tomorrow" when it is used up. Earlier Gemini consents no longer count; users see the updated notice again. Still disabled by default (`ENABLE_DM_AI=false`).
+- /privacy, terms and legal pages list Cloudflare Workers AI as the AI processor; Google Gemini is removed.
+
+### Fixed
+
+- Slash commands are synchronised with Discord on every deploy; `/version` reports version, commit and registered command count.
+- Dashboard change history no longer drops preset, anti-nuke, tickets and retention changes.
+- Anti-nuke, Raid Mode and Bot Screening ignore Hexguard's own actions.
+- `/lockdown` skips and lists channels Hexguard cannot manage instead of failing.
+- `/audit` pages no longer expire after a restart; `@everyone` with Manage Webhooks is a single critical finding that `/fix` can correct.
+
 ## [0.7.0] - 2026-12-17
 
 - Add an opt-in Join Gate with Pending-role verification through a Discord button; it is disabled by default, timeout handling is alert-only unless kicking is explicitly enabled, and no Message Content intent is required (#135).
