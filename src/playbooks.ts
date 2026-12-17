@@ -1,3 +1,4 @@
+import { postRaidLog, raidLogChannelId } from './raid-runtime.js';
 import { BUILD_INFO } from './build-info.js';
 import { isInvitePaused, pauseInvites, resumeInvites } from './invite-pause.js';
 import { randomUUID } from 'node:crypto';
@@ -329,8 +330,11 @@ async function createSnapshot(
     }
 
     const channels = await guild.channels.fetch();
+    // Same as /lockdown: keep the log channel writable so Hexguard can still post there.
+    const logChannelId = await raidLogChannelId(guild);
     for (const channel of channels.values()) {
       if (!channel || !isWritableChannel(channel)) continue;
+      if (channel.id === logChannelId) continue;
       if (!canLockChannel(channel.permissionsFor(bot))) continue;
 
       const previous = channel.permissionOverwrites.cache.get(guild.roles.everyone.id);
@@ -488,6 +492,15 @@ async function editOutcome(
   payload: { content: string } & Record<string, unknown>,
 ) {
   await i.editReply({ ...payload, embeds: outcomeEmbeds(i, payload.content) });
+  if (i.guild)
+    await postRaidLog(
+      i.guild,
+      'Hexguard · Playbook ' + (i.customId.split(':')[1] === 'undo' ? 'undo' : 'run'),
+      'Actor: <@' + i.user.id + '>\n' + payload.content,
+      /fail|falló|could not|no se pudo|parcial|partial/i.test(payload.content)
+        ? 0xe74c3c
+        : 0x2ecc71,
+    );
 }
 
 function buttonRow(customId: string, label: string, style: ButtonStyle) {

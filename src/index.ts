@@ -751,7 +751,18 @@ async function handleFixButton(i: ButtonInteraction) {
         '\n\n' +
         action.title +
         '\n' +
-        action.description +
+        (unrestorable.length && action.kind === 'role-permissions'
+          ? (() => {
+              const removable = action.permissions.filter((p) => !unrestorable.includes(p));
+              return spanish
+                ? 'Se retirarán únicamente: ' +
+                    removable.join(', ') +
+                    '. Los demás permisos del rol no cambiarán.'
+                : 'Remove only: ' +
+                    removable.join(', ') +
+                    '. Other role permissions remain unchanged.';
+            })()
+          : action.description) +
         unrestorableNote +
         '\n\n**' +
         (spanish ? 'Canal de registro' : 'Log channel') +

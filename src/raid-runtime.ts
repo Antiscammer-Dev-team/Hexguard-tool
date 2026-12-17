@@ -74,6 +74,22 @@ function writable(channel: GuildBasedChannel) {
     channel.type === ChannelType.GuildForum
   );
 }
+/** The channel raid/lockdown logs go to (kept writable during lockdowns). */
+export async function raidLogChannelId(guild: Guild) {
+  return (await getRaidSettings(guild.id)).logChannelId ?? guild.systemChannelId ?? null;
+}
+
+export async function postRaidLog(
+  guild: Guild,
+  title: string,
+  description: string,
+  color?: number,
+) {
+  return sendLog(guild, await getRaidSettings(guild.id), title, description, color).catch(
+    () => false,
+  );
+}
+
 async function sendLog(
   guild: Guild,
   settings: RaidSettings,
