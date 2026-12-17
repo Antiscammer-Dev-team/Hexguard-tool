@@ -573,6 +573,7 @@ const GUILD_DATA_TABLES = [
   'guild_security_presets',
   'bot_screening_settings',
   'bot_screening_cases',
+  'security_playbooks',
   'antinuke_trusted_users',
   'antinuke_cases',
   'antinuke_settings',
@@ -669,6 +670,18 @@ export async function deleteUserData(userId: string) {
       path: 'raid_events?actor_id=eq.' + id,
       method: 'PATCH',
       body: { actor_id: 'deleted-user' },
+    },
+    {
+      label: 'security_playbooks actor reference',
+      path: 'security_playbooks?actor_id=eq.' + id,
+      method: 'PATCH',
+      body: { actor_id: 'deleted-user' },
+    },
+    {
+      label: 'security_playbooks target reference',
+      path: 'security_playbooks?target_id=eq.' + id,
+      method: 'PATCH',
+      body: { target_id: 'deleted-user' },
     },
     {
       label: 'bot_screening_cases adder reference',

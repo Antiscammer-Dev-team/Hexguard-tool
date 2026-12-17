@@ -462,13 +462,13 @@ describe('server data deletion', () => {
       const body = (await deleted.json()) as { deletedTables: string[]; skippedTables: string[] };
       expect(body.deletedTables).toEqual([
         'ghost_ping_settings', 'antinuke_counter_samples', 'antinuke_trusted_roles', 'raid_settings', 'raid_lockdowns', 'raid_events',
-        'guild_security_presets', 'bot_screening_settings', 'bot_screening_cases', 'antinuke_cases', 'tickets_cases', 'tickets_departments', 'tickets_settings',
+        'guild_security_presets', 'bot_screening_settings', 'bot_screening_cases', 'security_playbooks', 'antinuke_cases', 'tickets_cases', 'tickets_departments', 'tickets_settings',
         'audit_history', 'guild_settings',
       ]);
       expect(body.skippedTables).toEqual([
         'antinuke_trusted_users', 'antinuke_settings', 'dashboard_change_history',
       ]);
-      expect(deletes).toHaveLength(18);
+      expect(deletes).toHaveLength(19);
       expect(deletes.every((url) => url.includes('guild_id=eq.123'))).toBe(true);
       expect(deletes.some((url) => url.includes('dm_ai_usage'))).toBe(false);
       expect(deletes.some((url) => url.includes('tickets_transcripts'))).toBe(false);
@@ -481,7 +481,7 @@ describe('server data deletion', () => {
         body: JSON.stringify({ confirmation: 'Test server' }),
       });
       expect(unauthorized.status).toBe(403);
-      expect(deletes).toHaveLength(18);
+      expect(deletes).toHaveLength(19);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
@@ -507,7 +507,7 @@ describe('personal data deletion', () => {
 
     const result = await deleteUserData('123456789012345678');
     expect(result.skipped).toEqual([]);
-    expect(calls).toHaveLength(17);
+    expect(calls).toHaveLength(19);
     expect(calls.some(call => call.url.includes('/dm_ai_usage?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
     expect(calls.some(call => call.url.includes('/dm_ai_consents?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
     expect(calls.some(call => call.url.includes('/tickets_cases?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
@@ -688,7 +688,7 @@ describe('Ghost Ping settings persistence', () => {
     );
   });
 
-  it('includes persisted Ghost Ping settings in server-data deletion', async () => {
+  it('includes persisted playbook snapshots in server-data deletion', async () => {
     vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
     const urls: string[] = [];
@@ -703,8 +703,8 @@ describe('Ghost Ping settings persistence', () => {
     const result = await deleteGuildData('guild-1');
 
     expect(urls).toContain(
-      'https://supabase.example/rest/v1/ghost_ping_settings?guild_id=eq.guild-1',
+      'https://supabase.example/rest/v1/security_playbooks?guild_id=eq.guild-1',
     );
-    expect(result.deletedTables).toContain('ghost_ping_settings');
+    expect(result.deletedTables).toContain('security_playbooks');
   });
 });

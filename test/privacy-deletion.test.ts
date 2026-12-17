@@ -39,6 +39,14 @@ describe('self-service privacy deletion', () => {
       request.url.includes('/ghost_ping_settings?updated_by='),
     );
 
+    const playbookActor = requests.find((request) =>
+      request.url.includes('/security_playbooks?actor_id='),
+    );
+    const playbookTarget = requests.find((request) =>
+      request.url.includes('/security_playbooks?target_id='),
+    );
+    expect(playbookActor).toMatchObject({ method: 'PATCH', body: { actor_id: 'deleted-user' } });
+    expect(playbookTarget).toMatchObject({ method: 'PATCH', body: { target_id: 'deleted-user' } });
     expect(caseResponse).toMatchObject({
       method: 'PATCH',
       body: { owner_responded_by: 'deleted-user' },
@@ -65,6 +73,8 @@ describe('self-service privacy deletion', () => {
     ).toBe(false);
     expect(requests.some((request) => request.url.includes('executor_id.eq.'))).toBe(false);
     expect(requests.some((request) => request.url.includes('target_id.eq.'))).toBe(false);
+    expect(result.completed).toContain('security_playbooks actor reference');
+    expect(result.completed).toContain('security_playbooks target reference');
     expect(result.completed).toContain('antinuke_cases owner response reference');
     expect(result.completed).toContain('antinuke_cases reversion reference');
     expect(result.completed).toContain('dashboard_change_history actor reference');

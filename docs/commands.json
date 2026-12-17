@@ -74,6 +74,55 @@
     "options": []
   },
   {
+    "name": "playbook",
+    "nameEs": "playbook",
+    "category": "settings",
+    "categoryLabel": {
+      "en": "Settings",
+      "es": "Ajustes"
+    },
+    "description": {
+      "en": "Preview and confirm a reversible security playbook",
+      "es": "Previsualiza y confirma un playbook de seguridad reversible"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "preview",
+        "nameEs": "previsualizar",
+        "description": {
+          "en": "Preview a named playbook",
+          "es": "Previsualiza un playbook"
+        },
+        "options": [
+          {
+            "name": "name",
+            "nameEs": "nombre",
+            "description": {
+              "en": "Playbook to preview",
+              "es": "Playbook que quieres previsualizar"
+            },
+            "required": true,
+            "type": 3
+          },
+          {
+            "name": "target",
+            "nameEs": "objetivo",
+            "description": {
+              "en": "Human target for nuke containment or bot target for screening",
+              "es": "Objetivo humano para nuke o bot para vigilancia"
+            },
+            "required": false,
+            "type": 6
+          }
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
     "name": "setup",
     "nameEs": "configurar",
     "category": "settings",

@@ -642,8 +642,58 @@ export const ghostPingsCommand = new SlashCommandBuilder()
       ),
   );
 
+export const playbookCommand = new SlashCommandBuilder()
+  .setName('playbook')
+  .setNameLocalizations(names('playbook'))
+  .setDescription('Preview and confirm a reversible security playbook')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Preview and confirm a reversible security playbook',
+      'Previsualiza y confirma un playbook de seguridad reversible',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('preview')
+      .setNameLocalizations(names('previsualizar'))
+      .setDescription('Preview a named playbook')
+      .setDescriptionLocalizations(
+        descriptions('Preview a named playbook', 'Previsualiza un playbook'),
+      )
+      .addStringOption((o) =>
+        o
+          .setName('name')
+          .setNameLocalizations(names('nombre'))
+          .setDescription('Playbook to preview')
+          .setDescriptionLocalizations(
+            descriptions('Playbook to preview', 'Playbook que quieres previsualizar'),
+          )
+          .addChoices(
+            { name: 'Contener nuke', value: 'contain-nuke' },
+            { name: 'Contener raid', value: 'contain-raid' },
+            { name: 'Bot sospechoso', value: 'suspicious-bot' },
+          )
+          .setRequired(true),
+      )
+      .addUserOption((o) =>
+        o
+          .setName('target')
+          .setNameLocalizations(names('objetivo'))
+          .setDescription('Human target for nuke containment or bot target for screening')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Human target for nuke containment or bot target for screening',
+              'Objetivo humano para nuke o bot para vigilancia',
+            ),
+          ),
+      ),
+  );
+
 export const commands = [
   botScreeningCommand,
+  playbookCommand,
   ghostPingsCommand,
   setupCommand,
   auditCommand,

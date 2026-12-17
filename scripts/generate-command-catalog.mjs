@@ -13,6 +13,7 @@ const categoryNames = {
   raid: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   lockdown: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   botscreening: { en: 'Settings', es: 'Ajustes', key: 'settings' },
+  playbook: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   help: { en: 'General', es: 'General', key: 'general' },
 };
 const local = (values, locale, fallback) => values?.[locale] ?? fallback;

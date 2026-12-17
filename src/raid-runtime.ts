@@ -111,24 +111,47 @@ async function safeRecordRaidEvent(
     );
   }
 }
-async function restoreSnapshots(guild: Guild, snapshots: RaidOverwriteSnapshot[]) {
+async function restoreSnapshots(
+  guild: Guild,
+  snapshots: RaidOverwriteSnapshot[],
+  strict = false,
+  reason = 'Hexguard Raid Mode: restore previous @everyone overwrite',
+) {
   const failures: string[] = [];
   for (const snapshot of snapshots) {
     const channel = await guild.channels.fetch(snapshot.channelId).catch(() => null);
-    if (!channel || !writable(channel)) continue;
+    if (!channel || !writable(channel)) {
+      if (strict) failures.push(snapshot.channelId + ': channel unavailable');
+      continue;
+    }
+    const current = channel.permissionOverwrites.cache.get(guild.roles.everyone.id);
+    if (strict) {
+      const allow = current?.allow.bitfield ?? 0n;
+      const deny = current?.deny.bitfield ?? 0n;
+      const currentAllow = allow.toString();
+      const currentDeny = deny.toString();
+      if (currentAllow === snapshot.allow && currentDeny === snapshot.deny) continue;
+      const expectedAllow = (
+        BigInt(snapshot.allow) & ~BigInt(PermissionFlagsBits.SendMessages)
+      ).toString();
+      const expectedDeny = (
+        BigInt(snapshot.deny) | BigInt(PermissionFlagsBits.SendMessages)
+      ).toString();
+      if (currentAllow !== expectedAllow || currentDeny !== expectedDeny) {
+        failures.push(snapshot.channelId + ': permissions changed after the playbook');
+        continue;
+      }
+    }
     try {
-      const current = channel.permissionOverwrites.cache.get(guild.roles.everyone.id);
-      if (snapshot.existed)
+      if (snapshot.existed) {
         await channel.permissionOverwrites.edit(
           guild.roles.everyone,
           previousOverwriteOptions(snapshot),
-          { reason: 'Hexguard Raid Mode: restore previous @everyone overwrite' },
+          { reason },
         );
-      else if (current)
-        await channel.permissionOverwrites.delete(
-          guild.roles.everyone,
-          'Hexguard Raid Mode: remove temporary @everyone overwrite',
-        );
+      } else if (current) {
+        await channel.permissionOverwrites.delete(guild.roles.everyone, reason);
+      }
     } catch (error) {
       failures.push(
         snapshot.channelId + ': ' + (error instanceof Error ? error.message : 'unknown error'),
@@ -137,6 +160,52 @@ async function restoreSnapshots(guild: Guild, snapshots: RaidOverwriteSnapshot[]
   }
   return failures;
 }
+
+export async function applyChannelLockdownSnapshots(
+  guild: Guild,
+  snapshots: RaidOverwriteSnapshot[],
+  reason: string,
+) {
+  try {
+    for (const snapshot of snapshots) {
+      const channel = await guild.channels.fetch(snapshot.channelId).catch(() => null);
+      if (!channel || !writable(channel)) {
+        throw new Error('A channel in the lockdown snapshot is unavailable: ' + snapshot.channelId);
+      }
+      const current = channel.permissionOverwrites.cache.get(guild.roles.everyone.id);
+      const allow = current?.allow.bitfield ?? 0n;
+      const deny = current?.deny.bitfield ?? 0n;
+      if (allow.toString() !== snapshot.allow || deny.toString() !== snapshot.deny) {
+        throw new Error('Channel permissions changed after the preview: ' + snapshot.channelId);
+      }
+      await channel.permissionOverwrites.edit(
+        guild.roles.everyone,
+        { SendMessages: false },
+        { reason },
+      );
+    }
+  } catch (error) {
+    const failures = await restoreSnapshots(guild, snapshots, true, reason + ': rollback');
+    if (failures.length) {
+      throw new Error(
+        (error instanceof Error ? error.message : 'Lockdown failed') +
+          '; partial rollback failed: ' +
+          failures.join('; '),
+      );
+    }
+    throw error;
+  }
+}
+
+export async function restoreChannelLockdownSnapshots(
+  guild: Guild,
+  snapshots: RaidOverwriteSnapshot[],
+  reason: string,
+) {
+  const failures = await restoreSnapshots(guild, snapshots, true, reason);
+  if (failures.length) throw new Error('Lockdown restoration incomplete: ' + failures.join('; '));
+}
+
 async function restoreLockdown(guild: Guild, actor: string) {
   const record = await getActiveRaidLockdown(guild.id);
   if (!record) return false;
@@ -229,15 +298,11 @@ async function applyLockdown(guild: Guild, actorId: string) {
     () =>
       mutateWithRollback(
         async () => {
-          for (const snapshot of snapshots) {
-            const channel = channels.get(snapshot.channelId);
-            if (!channel || !writable(channel)) continue;
-            await channel.permissionOverwrites.edit(
-              guild.roles.everyone,
-              { SendMessages: false },
-              { reason: 'Hexguard Raid Mode: temporary 30-minute lockdown' },
-            );
-          }
+          await applyChannelLockdownSnapshots(
+            guild,
+            snapshots,
+            'Hexguard Raid Mode: temporary 30-minute lockdown',
+          );
           if (!invitesWereDisabled) await guild.disableInvites(true);
         },
         async () => {

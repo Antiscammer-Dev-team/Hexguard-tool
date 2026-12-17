@@ -91,6 +91,7 @@ import {
   updateTicketDepartmentStatusCommand,
 } from './tickets-interactions.js';
 import { handleRaidCommand, registerRaidProtection } from './raid-runtime.js';
+import { handlePlaybookButton, handlePlaybookCommand } from './playbooks.js';
 import { findMatchingDeleteExecutor, GhostPingMonitor } from './ghost-pings.js';
 import { formatSecurityTactic, getAntiNukeTactic } from './tactics.js';
 import { isRaidCommandCooldownExempt } from './raid.js';
@@ -1534,6 +1535,10 @@ async function handleDmComponent(
 }
 
 client.on(Events.InteractionCreate, async (i) => {
+  if (i.isButton() && i.customId.startsWith('playbook:')) {
+    await handlePlaybookButton(i);
+    return;
+  }
   if (i.isButton() && i.customId.startsWith('botscreen:')) {
     await handleBotScreeningButton(i);
     return;
@@ -1906,6 +1911,7 @@ client.on(Events.InteractionCreate, async (i) => {
     }
     if (await handleRaidCommand(i)) return;
     if (await handleBotScreeningCommand(i)) return;
+    if (await handlePlaybookCommand(i)) return;
     const commandName = normalizeCommand(i.commandName);
     if (commandName === 'setup') {
       await handleSetupWizard(i);
