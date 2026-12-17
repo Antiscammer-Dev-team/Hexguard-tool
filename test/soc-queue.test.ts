@@ -8,7 +8,11 @@ import {
   SOC_QUEUE_RETENTION_DAYS,
   type TicketCase,
 } from '../src/tickets.js';
-import { buildSocQueueCaseEmbed, buildSocQueueMetricsEmbed } from '../src/soc-queue.js';
+import {
+  buildSocQueueCaseEmbed,
+  buildSocQueueMetricsEmbed,
+  buildSocQueueStaffRolesSetupMessage,
+} from '../src/soc-queue.js';
 
 describe('private SOC queue access policy', () => {
   it('allows only Hexguard and configured staff roles, never @everyone or ordinary members', () => {
@@ -85,5 +89,13 @@ describe('SOC queue privacy and retention', () => {
     expect(getSocQueueRetentionCutoff(new Date('2026-12-17T12:00:00.000Z'))).toBe(
       '2026-11-02T12:00:00.000Z',
     );
+  });
+});
+
+describe('SOC queue staff setup guidance', () => {
+  it('names the exact /tickets setup command in English and Spanish', () => {
+    expect(buildSocQueueStaffRolesSetupMessage(false)).toContain('/tickets setup');
+    expect(buildSocQueueStaffRolesSetupMessage(true)).toContain('/tickets setup');
+    expect(buildSocQueueStaffRolesSetupMessage(true)).toContain('Primero configura');
   });
 });

@@ -115,6 +115,12 @@ function isMissingDiscordResource(error: unknown) {
   );
 }
 
+export function buildSocQueueStaffRolesSetupMessage(spanish = false) {
+  return spanish
+    ? 'Primero configura los roles del equipo de soporte con /tickets setup. Después vuelve a ejecutar /soc-queue setup.'
+    : 'First configure staff roles with /tickets setup. Then run /soc-queue setup again.';
+}
+
 export async function handleSocQueueCommand(i: ChatInputCommandInteraction): Promise<boolean> {
   if (i.commandName !== 'soc-queue') return false;
   if (!i.guild) {
@@ -149,7 +155,9 @@ export async function handleSocQueueCommand(i: ChatInputCommandInteraction): Pro
         return true;
       }
       if (!settings.staff_role_ids.length) {
-        await i.editReply('Configure ticket staff roles first with /tickets setup.');
+        await i.editReply(
+          buildSocQueueStaffRolesSetupMessage(i.locale.toLowerCase().startsWith('es')),
+        );
         return true;
       }
       const bot = i.guild.members.me ?? (await i.guild.members.fetchMe());

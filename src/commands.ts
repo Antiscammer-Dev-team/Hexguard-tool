@@ -714,6 +714,31 @@ export const playbookCommand = new SlashCommandBuilder()
             ),
           ),
       ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('undo')
+      .setNameLocalizations(names('deshacer'))
+      .setDescription('Undo a previously applied playbook by its run ID')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Undo a previously applied playbook by its run ID',
+          'Deshace un playbook aplicado mediante su ID de ejecución',
+        ),
+      )
+      .addStringOption((o) =>
+        o
+          .setName('run_id')
+          .setNameLocalizations(names('id_ejecucion'))
+          .setDescription('Run ID shown after a playbook is applied')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Run ID shown after a playbook is applied',
+              'ID mostrado al aplicar el playbook',
+            ),
+          )
+          .setRequired(true),
+      ),
   );
 
 export const joinGateCommand = new SlashCommandBuilder()

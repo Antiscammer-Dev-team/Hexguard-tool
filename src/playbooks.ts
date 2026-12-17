@@ -456,6 +456,69 @@ export async function handlePlaybookCommand(i: ChatInputCommandInteraction): Pro
     return true;
   }
 
+  const subcommand = i.options.getSubcommand();
+  if (subcommand === 'undo') {
+    const spanish = i.locale.toLowerCase().startsWith('es');
+    try {
+      const runId = i.options.getString('run_id', true);
+      const run = await getRun(runId, guild.id);
+      if (!run || !['applied', 'partial'].includes(run.status)) {
+        throw new Error(
+          spanish
+            ? 'Este playbook no está disponible, ha caducado o ya se ha revertido.'
+            : 'This playbook is unavailable, expired, or already reverted.',
+        );
+      }
+      if (run.actor_id !== i.user.id && i.user.id !== guild.ownerId) {
+        throw new Error(
+          spanish
+            ? 'Solo quien confirmó este playbook o el propietario del servidor puede deshacerlo.'
+            : 'Only the moderator who confirmed this playbook or the server owner can undo it.',
+        );
+      }
+      if (
+        run.applied_steps.includes('remove-roles') &&
+        !i.memberPermissions?.has(PermissionFlagsBits.ManageRoles)
+      ) {
+        throw new Error(
+          spanish
+            ? 'Necesitas Gestionar roles para restaurar los roles del objetivo.'
+            : 'Manage Roles is required to restore the target roles.',
+        );
+      }
+      await updateRun(run.id, guild.id, { status: 'reverting' });
+      const remaining: Step[] = [];
+      const failures: string[] = [];
+      for (const step of [...run.applied_steps].reverse()) {
+        try {
+          await undoStep(guild, step, run.snapshot, run.target_id, i.user.id);
+        } catch (error) {
+          failures.push(step + ': ' + (error instanceof Error ? error.message : 'restore failed'));
+          remaining.push(step);
+        }
+      }
+      await updateRun(run.id, guild.id, {
+        status: failures.length ? 'partial' : 'reverted',
+        applied_steps: [...remaining].reverse(),
+      });
+      await i.editReply(
+        failures.length
+          ? (spanish
+              ? 'Playbook revertido parcialmente. Los pasos restantes requieren revisión manual: '
+              : 'Playbook partially reverted. Remaining steps need manual review: ') +
+              failures.join('; ')
+          : spanish
+            ? 'Playbook revertido correctamente. Todos los cambios se restauraron en orden inverso.'
+            : 'Playbook reverted successfully. All changes were restored in reverse order.',
+      );
+    } catch (error) {
+      await i.editReply(
+        (spanish ? 'No se pudo deshacer el playbook: ' : 'Could not undo playbook: ') +
+          (error instanceof Error ? error.message : 'Unexpected error'),
+      );
+    }
+    return true;
+  }
   const key = i.options.getString('name', true) as PlaybookKey;
   if (!(key in DEFINITIONS)) {
     await i.editReply('Unknown playbook.');
@@ -541,8 +604,8 @@ export async function handlePlaybookCommand(i: ChatInputCommandInteraction): Pro
       components: [
         new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder()
-            .setCustomId('playbook:confirm:' + i.id)
-            .setLabel(isSpanish ? 'Confirmar playbook' : 'Confirm playbook')
+            .setCustomId('playbook:apply:' + i.id)
+            .setLabel(isSpanish ? 'Aplicar' : 'Apply')
             .setStyle(ButtonStyle.Danger),
           new ButtonBuilder()
             .setCustomId('playbook:cancel:' + i.id)
@@ -563,9 +626,12 @@ export async function handlePlaybookCommand(i: ChatInputCommandInteraction): Pro
 
 export async function handlePlaybookButton(i: ButtonInteraction) {
   const [, mode, id] = i.customId.split(':');
+  const isSpanish = i.locale.toLowerCase().startsWith('es');
   if (!i.guild || !canManage(i)) {
     await i.reply({
-      content: 'Manage Server access in the originating server is required.',
+      content: isSpanish
+        ? 'Necesitas Gestionar servidor en el servidor de origen.'
+        : 'Manage Server access in the originating server is required.',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -575,7 +641,9 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
     const entry = pending.get(id);
     if (!entry || entry.actorId !== i.user.id) {
       await i.reply({
-        content: 'This playbook preview is unavailable or belongs to another moderator.',
+        content: isSpanish
+          ? 'Esta vista previa no está disponible o pertenece a otro moderador.'
+          : 'This playbook preview is unavailable or belongs to another moderator.',
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -583,9 +651,49 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
 
     pending.delete(id);
     await i.update({
-      content: 'Playbook cancelled. No server changes were made.',
+      content: isSpanish
+        ? 'Playbook cancelado. No se ha cambiado nada en el servidor.'
+        : 'Playbook cancelled. No server changes were made.',
       embeds: [],
       components: [],
+    });
+    return;
+  }
+
+  if (mode === 'apply') {
+    const entry = pending.get(id);
+    const spanish = i.locale.toLowerCase().startsWith('es');
+    if (
+      !entry ||
+      entry.guildId !== i.guild.id ||
+      entry.actorId !== i.user.id ||
+      Date.now() - entry.createdAt > PREVIEW_TTL_MS
+    ) {
+      pending.delete(id);
+      await i.reply({
+        content: spanish
+          ? 'La vista previa ha caducado. Ejecuta /playbook preview de nuevo.'
+          : 'This preview expired. Run /playbook preview again.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    await i.update({
+      content: spanish
+        ? 'Confirma expresamente la aplicación del playbook. Todavía no se ha cambiado nada.'
+        : 'Explicitly confirm applying this playbook. No changes have been made yet.',
+      components: [
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId('playbook:confirm:' + id)
+            .setLabel(spanish ? 'Confirmar aplicación' : 'Confirm apply')
+            .setStyle(ButtonStyle.Danger),
+          new ButtonBuilder()
+            .setCustomId('playbook:cancel:' + id)
+            .setLabel(spanish ? 'Cancelar' : 'Cancel')
+            .setStyle(ButtonStyle.Secondary),
+        ),
+      ],
     });
     return;
   }
@@ -600,7 +708,9 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
     ) {
       pending.delete(id);
       await i.reply({
-        content: 'This preview expired. Run /playbook preview again.',
+        content: isSpanish
+          ? 'La vista previa ha caducado. Ejecuta /playbook preview de nuevo.'
+          : 'This preview expired. Run /playbook preview again.',
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -610,7 +720,9 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
       !i.memberPermissions?.has(PermissionFlagsBits.ManageRoles)
     ) {
       await i.reply({
-        content: 'Manage Roles is required to confirm this playbook.',
+        content: isSpanish
+          ? 'Necesitas Gestionar roles para confirmar este playbook.'
+          : 'Manage Roles is required to confirm this playbook.',
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -654,10 +766,19 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
         i.locale.toLowerCase().startsWith('es') ? 'es' : 'en',
       ).label;
       await i.message.edit({
-        content: 'Playbook applied: ' + label + '. Tactic: ' + run.tactic + '.',
+        content:
+          (isSpanish ? 'Playbook aplicado: ' : 'Playbook applied: ') +
+          label +
+          '. ' +
+          (isSpanish ? 'ID de ejecución: ' : 'Run ID: ') +
+          run.id,
         embeds: i.message.embeds,
         components: [
-          buttonRow('playbook:undo:' + run.id, 'Deshacer playbook', ButtonStyle.Success),
+          buttonRow(
+            'playbook:undo:' + run.id,
+            isSpanish ? 'Deshacer playbook' : 'Undo playbook',
+            ButtonStyle.Success,
+          ),
         ],
       });
     } catch (error) {
@@ -680,15 +801,24 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
 
       await i.message.edit({
         content:
-          'Playbook failed: ' +
+          (isSpanish ? 'Falló el playbook: ' : 'Playbook failed: ') +
           (error instanceof Error ? error.message : 'Unexpected error') +
           (failures.length
-            ? '\nRollback incomplete: ' + failures.join('; ')
-            : '\nApplied steps were rolled back where possible.'),
+            ? (isSpanish ? '\nLa reversión quedó incompleta: ' : '\nRollback incomplete: ') +
+              failures.join('; ')
+            : isSpanish
+              ? '\nLos pasos aplicados se revirtieron cuando fue posible.'
+              : '\nApplied steps were rolled back where possible.'),
         embeds: i.message.embeds,
         components:
           failures.length && run
-            ? [buttonRow('playbook:undo:' + run.id, 'Deshacer playbook', ButtonStyle.Success)]
+            ? [
+                buttonRow(
+                  'playbook:undo:' + run.id,
+                  isSpanish ? 'Deshacer playbook' : 'Undo playbook',
+                  ButtonStyle.Success,
+                ),
+              ]
             : [],
       });
     }
@@ -700,11 +830,17 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
     try {
       const run = await getRun(id, i.guild.id);
       if (!run || !['applied', 'partial'].includes(run.status)) {
-        throw new Error('This playbook is unavailable, expired, or already reverted.');
+        throw new Error(
+          isSpanish
+            ? 'Este playbook no está disponible, ha caducado o ya se ha revertido.'
+            : 'This playbook is unavailable, expired, or already reverted.',
+        );
       }
       if (run.actor_id !== i.user.id && i.user.id !== i.guild.ownerId) {
         throw new Error(
-          'Only the moderator who confirmed this playbook or the server owner can undo it.',
+          isSpanish
+            ? 'Solo quien confirmó este playbook o el propietario del servidor puede deshacerlo.'
+            : 'Only the moderator who confirmed this playbook or the server owner can undo it.',
         );
       }
 
@@ -726,18 +862,28 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
       });
       await i.message.edit({
         content: failures.length
-          ? 'Playbook partially reverted. Remaining steps need manual review: ' +
+          ? (isSpanish
+              ? 'Playbook revertido parcialmente. Los pasos restantes requieren revisión manual: '
+              : 'Playbook partially reverted. Remaining steps need manual review: ') +
             failures.join('; ')
-          : 'Playbook reverted successfully. All changes were restored in reverse order.',
+          : isSpanish
+            ? 'Playbook revertido. Todos los cambios se restauraron en orden inverso.'
+            : 'Playbook reverted successfully. All changes were restored in reverse order.',
         embeds: i.message.embeds,
         components: failures.length
-          ? [buttonRow('playbook:undo:' + run.id, 'Deshacer playbook', ButtonStyle.Success)]
+          ? [
+              buttonRow(
+                'playbook:undo:' + run.id,
+                isSpanish ? 'Deshacer playbook' : 'Undo playbook',
+                ButtonStyle.Success,
+              ),
+            ]
           : [],
       });
     } catch (error) {
       await i.message.edit({
         content:
-          'Could not undo playbook: ' +
+          (isSpanish ? 'No se pudo deshacer el playbook: ' : 'Could not undo playbook: ') +
           (error instanceof Error ? error.message : 'Unexpected error'),
         embeds: i.message.embeds,
         components: [],
