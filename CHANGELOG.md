@@ -6,6 +6,9 @@ All notable changes to Hexguard are documented here.
 
 ### Fixed
 
+- `/health` reports Discord readiness after a 90-second startup grace period; `/live` remains an always-200 liveness probe.
+- Sign dashboard security-preset previews with `SESSION_SECRET` so they survive deploys and reject stale managed settings.
+- Use the shared managed-settings fingerprint when applying presets through `/setup`.
 - Route Cloudflare Pages `/auth/*` requests to the Render Discord OAuth handler.
 - Security presets can be applied again from the dashboard.
 - Dashboard sessions now survive restarts and deploys.

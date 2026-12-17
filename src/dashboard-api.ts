@@ -44,7 +44,9 @@ import {
   isMissingAuditHistoryRetentionColumnError,
 } from './audit-history.js';
 import { verifyTurnstileToken } from './turnstile.js';
-import { securityPresetConflict } from './security-preset-fingerprint.js';
+import { securityFingerprint, securityPresetConflict } from './security-preset-fingerprint.js';
+import { signDashboardPresetToken, verifyDashboardPresetToken } from './security-preset-token.js';
+import { getHealthStatus } from './health.js';
 import { DEFAULT_RAID_SETTINGS, type RaidSettings } from './raid.js';
 import { getRaidSettings, invalidateRaidSettingsCache, saveRaidSettings } from './raid-store.js';
 import {
@@ -94,20 +96,6 @@ type PendingDashboardUndo = {
 };
 const pendingDashboardFixes = new Map<string, PendingDashboardFix>();
 const pendingDashboardUndos = new Map<string, PendingDashboardUndo>();
-type PendingDashboardPreset = {
-  sessionId: string;
-  userId: string;
-  guildId: string;
-  preset: SecurityPresetName | 'previous';
-  activePresetAfter: SecurityPresetName | null;
-  previousPreset: SecurityPresetName | null;
-  before: SecurityPresetSnapshot;
-  beforeState: SavedSecurityPresetState;
-  target: SecurityPresetSnapshot;
-  undo: boolean;
-  createdAt: number;
-};
-const pendingDashboardPresets = new Map<string, PendingDashboardPreset>();
 
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, {
@@ -1319,12 +1307,12 @@ export async function applySecurityPresetFromWizard(
   target: SecurityPresetSnapshot,
 ): Promise<void> {
   const { snapshot: latest, state: latestState } = await getSecurityPresetConfiguration(guildId);
-  if (
-    JSON.stringify(latest) !== JSON.stringify(before) ||
-    JSON.stringify(latestState) !== JSON.stringify(beforeState)
-  ) {
+  const conflict = securityPresetConflict(before, beforeState, latest, latestState);
+  if (conflict) {
     throw new Error(
-      'Security settings changed during setup. Run /setup again to review a fresh preview.',
+      'Security settings changed during setup (' +
+        conflict.changed.join(', ') +
+        '). Run /setup again to review a fresh preview.',
     );
   }
   const requirementError = validateSecurityPresetTarget(guild, target);
@@ -1369,6 +1357,7 @@ export function startDashboardServer(
   client: Client,
   port = Number(process.env.PORT ?? 3000),
 ): Server {
+  const startedAt = Date.now();
   const server = createServer(async (req, res) => {
     for (const [name, value] of Object.entries(DASHBOARD_SECURITY_HEADERS)) {
       res.setHeader(name, value);
@@ -1391,7 +1380,7 @@ export function startDashboardServer(
         res.end(html);
         return;
       }
-      if (req.method === 'GET' && url.pathname === '/health') {
+      if (req.method === 'GET' && url.pathname === '/live') {
         res.writeHead(200, {
           'Content-Type': 'text/plain',
           'Cache-Control': 'no-store',
@@ -1399,6 +1388,17 @@ export function startDashboardServer(
           'X-Hexguard-Commit': BUILD_INFO.commit,
         });
         res.end('ok');
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/health') {
+        const health = getHealthStatus(client.isReady(), startedAt);
+        res.writeHead(health.status, {
+          'Content-Type': 'text/plain',
+          'Cache-Control': 'no-store',
+          'X-Hexguard-Version': BUILD_INFO.version,
+          'X-Hexguard-Commit': BUILD_INFO.commit,
+        });
+        res.end(health.body);
         return;
       }
       if (req.method === 'GET' && url.pathname === '/version') {
@@ -1842,20 +1842,39 @@ export function startDashboardServer(
               json(res, 409, { error: requirementError, changed: [] });
               return;
             }
-            const token = randomBytes(24).toString('base64url');
-            pendingDashboardPresets.set(token, {
-              sessionId: current.id,
-              userId: current.value.user.id,
-              guildId: id,
-              preset: requested,
-              activePresetAfter,
-              previousPreset,
-              before: structuredClone(before),
-              beforeState: structuredClone(state),
-              target,
-              undo,
-              createdAt: Date.now(),
-            });
+            const secret = process.env.SESSION_SECRET;
+            if (!secret) {
+              json(res, 503, { error: 'Dashboard signing is unavailable.' });
+              return;
+            }
+            const options = {
+              logChannelId:
+                requested === 'previous'
+                  ? null
+                  : typeof data.logChannelId === 'string'
+                    ? data.logChannelId
+                    : (before.antiNuke.logChannelId ?? before.raid.logChannelId ?? ''),
+              quarantineRoleId:
+                requested === 'previous'
+                  ? null
+                  : typeof data.quarantineRoleId === 'string'
+                    ? data.quarantineRoleId
+                    : before.antiNuke.quarantineRoleId,
+            };
+            const token = signDashboardPresetToken(
+              {
+                sessionId: current.id,
+                userId: current.value.user.id,
+                guildId: id,
+                preset: requested,
+                expiresAt: Date.now() + DASHBOARD_FIX_TTL,
+                fingerprint: securityFingerprint(before, { activePreset: state.activePreset }),
+                before,
+                beforeState: { activePreset: state.activePreset },
+                options,
+              },
+              secret,
+            );
             json(res, 200, {
               token,
               preset: requested,
@@ -1868,41 +1887,63 @@ export function startDashboardServer(
           if (section === 'presets/confirm') {
             const data = await readBody(req);
             const token = typeof data.token === 'string' ? data.token : '';
-            const pending = pendingDashboardPresets.get(token);
+            const secret = process.env.SESSION_SECRET;
+            const pending = secret ? verifyDashboardPresetToken(token, secret) : null;
             if (
               !pending ||
               pending.sessionId !== current.id ||
               pending.userId !== current.value.user.id ||
-              pending.guildId !== id ||
-              Date.now() - pending.createdAt > DASHBOARD_FIX_TTL
+              pending.guildId !== id
             ) {
-              pendingDashboardPresets.delete(token);
               json(res, 410, { error: 'Security preset preview expired. Request a new preview.' });
               return;
             }
             const { snapshot: latest, state: latestState } =
               await getSecurityPresetConfiguration(id);
-            const conflict = securityPresetConflict(
-              pending.before,
-              pending.beforeState,
-              latest,
-              latestState,
-            );
-            if (conflict) {
+            const latestFingerprint = securityFingerprint(latest, {
+              activePreset: latestState.activePreset,
+            });
+            const conflict = securityPresetConflict(pending.before, pending.beforeState, latest, {
+              activePreset: latestState.activePreset,
+            });
+            if (conflict || latestFingerprint !== pending.fingerprint) {
+              const changed = conflict?.changed ?? [];
               console.warn('Security preset preview rejected because managed settings changed:', {
                 guildId: id,
                 preset: pending.preset,
-                changed: conflict.changed,
+                changed,
               });
-              pendingDashboardPresets.delete(token);
-              json(res, conflict.status, {
+              json(res, 409, {
                 error:
-                  'Security settings changed after the preview. Review a fresh preview before confirming.',
-                changed: conflict.changed,
+                  'Settings changed after the preview. Review a fresh preview before confirming.',
+                changed,
               });
               return;
             }
-            const requirementError = validateSecurityPresetTarget(serverGuild, pending.target);
+            const undo = pending.preset === 'previous';
+            let target: SecurityPresetSnapshot;
+            let activePresetAfter: SecurityPresetName | null;
+            let previousPreset: SecurityPresetName | null;
+            if (pending.preset === 'previous') {
+              if (!latestState.previousSnapshot) {
+                json(res, 409, {
+                  error: 'There is no previous security configuration available to restore.',
+                  changed: ['previousSnapshot'],
+                });
+                return;
+              }
+              target = latestState.previousSnapshot;
+              activePresetAfter = latestState.previousPreset;
+              previousPreset = latestState.previousPreset;
+            } else {
+              target = buildSecurityPresetSnapshot(latest, pending.preset, {
+                logChannelId: pending.options.logChannelId ?? '',
+                quarantineRoleId: pending.options.quarantineRoleId,
+              });
+              activePresetAfter = pending.preset;
+              previousPreset = latestState.activePreset;
+            }
+            const requirementError = validateSecurityPresetTarget(serverGuild, target);
             if (requirementError) {
               json(res, 409, { error: requirementError, changed: [] });
               return;
@@ -1911,35 +1952,34 @@ export function startDashboardServer(
               method: 'POST',
               body: JSON.stringify({
                 p_guild_id: id,
-                p_active_preset: pending.activePresetAfter,
-                p_anti_nuke: pending.target.antiNuke,
-                p_raid: pending.target.raid,
-                p_previous_preset: pending.undo ? null : pending.previousPreset,
-                p_previous_snapshot: pending.undo ? null : pending.before,
+                p_active_preset: activePresetAfter,
+                p_anti_nuke: target.antiNuke,
+                p_raid: target.raid,
+                p_previous_preset: undo ? null : previousPreset,
+                p_previous_snapshot: undo ? null : latest,
                 p_updated_by: current.value.user.id,
               }),
             });
             antiNukeSettingsLoader.clear(id);
             invalidateRaidSettingsCache(id);
-            pendingDashboardPresets.delete(token);
             await recordDashboardChange(
               id,
               current.value.user,
-              pending.undo ? 'security_preset.reverted' : 'security_preset.applied',
-              pending.undo
+              undo ? 'security_preset.reverted' : 'security_preset.applied',
+              undo
                 ? 'Previous security configuration restored'
                 : 'Security preset applied: ' + pending.preset,
               {
                 preset: pending.preset,
-                activePreset: pending.activePresetAfter,
-                changes: describeSecurityPresetChanges(pending.before, pending.target),
+                activePreset: activePresetAfter,
+                changes: describeSecurityPresetChanges(pending.before, target),
               },
             );
             json(res, 200, {
               ok: true,
-              activePreset: pending.activePresetAfter,
-              previousAvailable: !pending.undo,
-              settings: pending.target,
+              activePreset: activePresetAfter,
+              previousAvailable: !undo,
+              settings: target,
             });
             return;
           }

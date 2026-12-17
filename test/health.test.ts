@@ -1,8 +1,35 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { type AddressInfo } from 'node:net';
-import { createHealthServer } from '../src/health.js';
+import {
+  createHealthServer,
+  getHealthStatus,
+  HEALTH_STARTUP_GRACE_MS,
+} from '../src/health.js';
 
-describe('GET /health', () => {
+describe('Discord-aware health status', () => {
+  it('keeps health green during the 90-second startup grace period', () => {
+    expect(getHealthStatus(false, 1_000, 1_000 + HEALTH_STARTUP_GRACE_MS - 1)).toEqual({
+      status: 200,
+      body: 'ok',
+    });
+  });
+
+  it('returns 503 when Discord is still unready after the startup grace period', () => {
+    expect(getHealthStatus(false, 1_000, 1_000 + HEALTH_STARTUP_GRACE_MS)).toEqual({
+      status: 503,
+      body: 'discord not ready',
+    });
+  });
+
+  it('returns 200 whenever Discord is ready', () => {
+    expect(getHealthStatus(true, 1_000, 1_000 + HEALTH_STARTUP_GRACE_MS * 2)).toEqual({
+      status: 200,
+      body: 'ok',
+    });
+  });
+});
+
+describe('health HTTP endpoints', () => {
   let closeServer: (() => Promise<void>) | undefined;
 
   afterEach(async () => {
@@ -10,8 +37,8 @@ describe('GET /health', () => {
     closeServer = undefined;
   });
 
-  it('returns 200 and ok for the health endpoint, and 404 elsewhere', async () => {
-    const server = createHealthServer();
+  it('keeps /live at 200 while /health reports Discord readiness', async () => {
+    const server = createHealthServer(() => false, Date.now() - HEALTH_STARTUP_GRACE_MS);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     closeServer = () =>
       new Promise((resolve, reject) => {
@@ -20,10 +47,11 @@ describe('GET /health', () => {
 
     const port = (server.address() as AddressInfo).port;
     const health = await fetch(`http://127.0.0.1:${port}/health`);
-    expect(health.status).toBe(200);
-    expect(await health.text()).toBe('ok');
+    expect(health.status).toBe(503);
+    expect(await health.text()).toBe('discord not ready');
 
-    const missing = await fetch(`http://127.0.0.1:${port}/not-found`);
-    expect(missing.status).toBe(404);
+    const live = await fetch(`http://127.0.0.1:${port}/live`);
+    expect(live.status).toBe(200);
+    expect(await live.text()).toBe('ok');
   });
 });
