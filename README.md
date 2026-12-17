@@ -55,3 +55,13 @@ Community role automation is isolated to the guild configured by `COMMUNITY_GUIL
 The bot requests Discord's privileged `GuildMembers` gateway intent in code. Before enabling these features, the application owner must also enable **Server Members Intent** under **Discord Developer Portal → Applications → Bot → Privileged Gateway Intents**. The intent is required for member-join events, role-update events, and the existing-member backfill. The separate Presence Intent is not required.
 
 After Quest has reviewed and applied `supabase/community-roles.sql`, run `npm run backfill:community-roles` once with the bot token and community configuration. The script ignores bots, processes human members by join date, and can be rerun safely.
+
+## Discord invite permission tiers
+
+All invite links use the `bot` and `applications.commands` OAuth scopes. None requests `Administrator`.
+
+- Audit-only: https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=85120&integration_type=0&scope=bot+applications.commands
+- Recommended (default): https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454043286&integration_type=0&scope=bot+applications.commands
+- Full: https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454043318&integration_type=0&scope=bot+applications.commands
+
+Bitfields are composed from `PermissionFlagsBits` in `src/invite-permissions.ts` and locked by exact-value tests.

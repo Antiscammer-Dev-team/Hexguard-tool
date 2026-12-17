@@ -4,7 +4,7 @@ import {
   parsePositiveInteger,
   shouldRemoveBetaTesterRole,
 } from './community-roles.js';
-import { INVITE_LINKS } from './invites.js';
+import { INVITE_LINKS } from './invite-permissions.js';
 import 'dotenv/config';
 import {
   startDashboardServer,
@@ -1407,19 +1407,19 @@ client.on(Events.InteractionCreate, async (i) => {
               : 'Mentions only';
       const label = es ? '**Niveles de acceso del bot**' : '**Bot access levels**';
       const levels = es
-        ? '[Solo lectura · 0 permisos](' +
-          INVITE_LINKS.readOnly +
-          ')\n[Revisión completa](' +
-          INVITE_LINKS.fullReview +
-          ')\n[Activar arreglos](' +
-          INVITE_LINKS.activateFixes +
+        ? '[Solo auditoría](' +
+          INVITE_LINKS.auditOnly +
+          ')\n[Recomendado](' +
+          INVITE_LINKS.recommended +
+          ')\n[Completo](' +
+          INVITE_LINKS.full +
           ')'
-        : '[Read-only · 0 permissions](' +
-          INVITE_LINKS.readOnly +
-          ')\n[Full review](' +
-          INVITE_LINKS.fullReview +
-          ')\n[Activate fixes](' +
-          INVITE_LINKS.activateFixes +
+        : '[Audit-only](' +
+          INVITE_LINKS.auditOnly +
+          ')\n[Recommended](' +
+          INVITE_LINKS.recommended +
+          ')\n[Full](' +
+          INVITE_LINKS.full +
           ')';
       await i.editReply(
         (es ? '**Ajustes del servidor**' : '**Server settings**') +
