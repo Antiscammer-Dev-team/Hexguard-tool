@@ -127,6 +127,8 @@ import { registerJoinGate, handleJoinGateButton, handleJoinGateCommand } from '.
 import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
 import { handleSnapshotCommand, maintainDailySnapshots } from './snapshots.js';
 import { handleSnapshotRestoreButton } from './snapshot-restore.js';
+import { limitsFor } from './plans.js';
+import { isPro, syncEntitlement } from './entitlements.js';
 import {
   handleBotScreeningButton,
   handleBotScreeningCommand,
@@ -619,8 +621,7 @@ const dmUndoPlans = new Map<
   }
 >();
 const DM_AI_ENABLED = isDmAiEnabled();
-const DM_SESSION_TTL = 30 * 60 * 1000,
-  DM_DAILY_LIMIT = 10;
+const DM_SESSION_TTL = 30 * 60 * 1000;
 const FIX_TTL = 10 * 60 * 1000;
 const cleanupTimer = setInterval(() => {
   const now = Date.now();
@@ -1137,8 +1138,12 @@ async function dmGeneratePlan(
     await channel.send(noFixesReply(audit.score, spanish));
     return;
   }
-  if (!(await consumeDmAiQuota(userId, DM_DAILY_LIMIT)))
-    throw new Error('Daily assistant limit reached (10 requests). Try again tomorrow.');
+  // Free = 10/day (unchanged). Pro limits only apply when PRO_ENABLED=true.
+  const dmDailyLimit = limitsFor(await isPro(guild.id)).dmAiDailyPerUser;
+  if (!(await consumeDmAiQuota(userId, dmDailyLimit)))
+    throw new Error(
+      'Daily assistant limit reached (' + dmDailyLimit + ' requests). Try again tomorrow.',
+    );
   const catalog = actions.map((a) => ({
     id: a.id,
     title: a.title,
@@ -1732,6 +1737,16 @@ async function handleDmComponent(
   }
 }
 
+// Hexguard Pro entitlements. syncEntitlement is a no-op while PRO_ENABLED is off.
+client.on(Events.EntitlementCreate, (e) => {
+  syncEntitlement(e).catch((error) => console.error('Entitlement sync failed:', error));
+});
+client.on(Events.EntitlementUpdate, (_old, e) => {
+  syncEntitlement(e).catch((error) => console.error('Entitlement sync failed:', error));
+});
+client.on(Events.EntitlementDelete, (e) => {
+  syncEntitlement(e, true).catch((error) => console.error('Entitlement sync failed:', error));
+});
 client.on(Events.InteractionCreate, async (i) => {
   if (i.isButton() && i.customId.startsWith('joingate:verify:')) {
     await handleJoinGateButton(i);
