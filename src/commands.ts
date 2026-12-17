@@ -585,8 +585,66 @@ export const setupCommand = new SlashCommandBuilder()
   .setDefaultMemberPermissions(manage)
   .setContexts(InteractionContextType.Guild);
 
+export const ghostPingsCommand = new SlashCommandBuilder()
+  .setName('ghost-pings')
+  .setNameLocalizations(names('ghost-pings'))
+  .setDescription('Opt in to short-lived Ghost Ping detection')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Opt in to short-lived Ghost Ping detection',
+      'Activa la detección temporal de ghost pings',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('on')
+      .setNameLocalizations(names('activar'))
+      .setDescription('Enable detection and choose its alert channel')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Enable detection and choose its alert channel',
+          'Activa la detección y elige el canal de alertas',
+        ),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('log_channel')
+          .setNameLocalizations(names('canal_registro'))
+          .setDescription('Channel for Ghost Ping alerts')
+          .setDescriptionLocalizations(
+            descriptions('Channel for Ghost Ping alerts', 'Canal para alertas de ghost pings'),
+          )
+          .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+          .setRequired(true),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('off')
+      .setNameLocalizations(names('desactivar'))
+      .setDescription('Disable Ghost Ping detection')
+      .setDescriptionLocalizations(
+        descriptions('Disable Ghost Ping detection', 'Desactiva la detección de ghost pings'),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('status')
+      .setNameLocalizations(names('estado'))
+      .setDescription('Show Ghost Ping detection status')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Show Ghost Ping detection status',
+          'Muestra el estado de la detección de ghost pings',
+        ),
+      ),
+  );
+
 export const commands = [
   botScreeningCommand,
+  ghostPingsCommand,
   setupCommand,
   auditCommand,
   checkCommand,

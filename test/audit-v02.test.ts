@@ -104,6 +104,7 @@ describe('v0.2 configuration audit', () => {
   it('registers the full v0.2 command set', () => {
     expect(commands.map((c) => c.name)).toEqual([
       'botscreening',
+      'ghost-pings',
       'setup',
       'audit',
       'check',
