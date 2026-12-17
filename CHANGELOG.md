@@ -4,6 +4,12 @@ All notable changes to Hexguard are documented here.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
+- Add tactic labels to Anti-nuke, Raid and Bot Screening cases and embeds, persisting the classified tactic with each case (#127).
+- Add privacy-minimized, per-server rolling counter baselines and advisory Anti-nuke threshold suggestions in `/setup` and the dashboard; suggestions are never applied automatically (#128).
+- Add manually triggered reversible security playbooks with preview, explicit confirmation, pre-action snapshots, reverse-order undo and tactic-aware audit records (#129). Playbooks reuse the quarantine and lockdown capabilities already delivered in v0.4.0.
+
 ## [0.5.0] - 2026-12-17
 
 - Add toxic permission-combination findings to `/audit`, including dangerous role and permission combinations with actionable recommendations (#122).
