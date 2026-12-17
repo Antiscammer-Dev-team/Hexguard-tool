@@ -18,7 +18,14 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npx eslint tools/attack-sim/attack.mjs
       - run: npm run format:check
+      - name: Check simulator formatting (print exact Prettier diff on failure)
+        run: |
+          if ! npx prettier --check tools/attack-sim/attack.mjs tools/attack-sim/README.md .github/workflows/attack-sim.yml; then
+            npx prettier --write tools/attack-sim/attack.mjs tools/attack-sim/README.md .github/workflows/attack-sim.yml && git --no-pager diff
+            exit 1
+          fi
       - run: npm test
       - run: npm run build
       - name: Check documentation translation attributes

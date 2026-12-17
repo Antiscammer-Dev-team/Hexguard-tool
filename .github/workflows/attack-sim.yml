@@ -1,0 +1,49 @@
+name: Attack simulator (Test Lab only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Test scenario to execute in the Hexguard Test Lab
+        required: true
+        type: choice
+        options:
+          - channel-delete
+          - role-create
+          - role-delete
+          - admin-grant
+          - webhook
+          - ban
+          - raid-flood
+          - raid-mentions
+          - raid-links
+          - raid-webhook
+          - ghost-ping
+          - raid
+          - nuke
+          - cleanup
+          - all
+      ids:
+        description: Six comma-separated Test Lab member IDs (required only for ban; optional for aggregate runs)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  attack-sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Run Test Lab simulator
+        env:
+          ATTACK_SIM_TOKEN: ${{ secrets.ATTACK_SIM_TOKEN }}
+          ATTACK_SIM_SCENARIO: ${{ inputs.scenario }}
+          ATTACK_SIM_IDS: ${{ inputs.ids }}
+        run: node tools/attack-sim/attack.mjs --guild-id 1583030263045431399 --scenario "$ATTACK_SIM_SCENARIO" --ids "$ATTACK_SIM_IDS"

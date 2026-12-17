@@ -3,7 +3,7 @@ services:
     name: hexguard
     runtime: node
     plan: free
-    buildCommand: npm ci --include=dev && npm run build
+    buildCommand: npm ci --include=dev && npm run build && rm -rf tools/
     startCommand: node dist/index.js
     healthCheckPath: /health
     envVars:
