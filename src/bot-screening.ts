@@ -182,7 +182,7 @@ export async function restoreExactRoles(
 }
 export function registerBotScreening(client: Client) {
   client.on(Events.GuildMemberAdd, async (member) => {
-    if (!member.user.bot) return;
+    if (!member.user.bot || member.id === member.client.user?.id) return;
     try {
       const settings = await getBotScreeningSettings(member.guild.id);
       if (!settings.enabled) return;

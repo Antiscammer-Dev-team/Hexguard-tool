@@ -578,6 +578,7 @@ function queueNewAccountAlert(guild: Guild, settings: RaidSettings, memberId: st
 
 export function registerRaidProtection(client: Client) {
   client.on(Events.GuildMemberAdd, async (member: GuildMember) => {
+    if (member.id === member.client.user?.id) return;
     try {
       const settings = await getRaidSettings(member.guild.id);
       if (!settings.enabled) return;
