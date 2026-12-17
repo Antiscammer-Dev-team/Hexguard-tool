@@ -240,7 +240,8 @@ describe('Auditoría de configuración', () => {
         weight: -10,
       },
     ];
-    expect(calculateScore(findings)).toBe(65);
+    // roles cap 35 + uncapped critical extra (3×3 + 3×1)
+    expect(calculateScore(findings)).toBe(53);
   });
   it('la severidad info no reduce la nota', () => {
     expect(
@@ -258,7 +259,37 @@ describe('Auditoría de configuración', () => {
       category: 'roles' as const,
       weight: 3,
     }));
-    expect(calculateScore(findings)).toBe(65);
+    expect(calculateScore(findings)).toBe(0);
+  });
+  it('cada crítico adicional baja la nota aunque la categoría esté al tope', () => {
+    const crit = (i: number) => ({
+      rule: 'c' + i,
+      severity: 'critical' as const,
+      title: 'C' + i,
+      detail: '',
+      category: 'roles' as const,
+      weight: 3,
+    });
+    const three = calculateScore([0, 1, 2].map(crit));
+    const four = calculateScore([0, 1, 2, 3].map(crit));
+    expect(four).toBeLessThan(three);
+  });
+  it('un crítico abierto limita la nota a 69', () => {
+    expect(
+      calculateScore([
+        { rule: 'x', severity: 'critical', title: 'X', detail: '', category: 'webhooks', weight: 1 },
+      ]),
+    ).toBe(69);
+  });
+  it('los avisos siguen limitados por categoría', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      rule: 'w' + i,
+      severity: 'warning' as const,
+      title: 'w',
+      detail: '',
+      category: 'webhooks' as const,
+    }));
+    expect(calculateScore(many)).toBe(90);
   });
   it('convierte excepciones de reglas en información sin penalización', () => {
     const result = runAudit(cleanGuild(), [

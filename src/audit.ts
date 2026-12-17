@@ -13,6 +13,10 @@ const CATEGORY_CAPS: Record<AuditCategory, number> = {
   webhooks: 10,
 };
 const MAX_WEIGHT = 3;
+/** Extra, uncapped penalty per critical finding so every open critical lowers the score. */
+export const CRITICAL_EXTRA_PENALTY = 3;
+/** Any open critical caps the total at "needs attention". */
+export const CRITICAL_SCORE_CEILING = 69;
 export function calculateScore(findings: Finding[]): number {
   const penalties: Record<AuditCategory, number> = {
     roles: 0,
@@ -21,17 +25,24 @@ export function calculateScore(findings: Finding[]): number {
     bots: 0,
     webhooks: 0,
   };
+  let criticalExtra = 0;
+  let hasCritical = false;
   for (const f of findings) {
     if (f.severity !== 'critical' && f.severity !== 'warning') continue;
     const category = f.category ?? CATEGORY_BY_RULE[f.rule] ?? 'settings';
     const weight = Math.min(MAX_WEIGHT, Math.max(1, Math.trunc(f.weight ?? 1)));
     penalties[category] += f.severity === 'critical' ? 12 * weight : 4 * weight;
+    if (f.severity === 'critical') {
+      hasCritical = true;
+      criticalExtra += CRITICAL_EXTRA_PENALTY * weight;
+    }
   }
-  const total = (Object.keys(penalties) as AuditCategory[]).reduce(
+  const capped = (Object.keys(penalties) as AuditCategory[]).reduce(
     (sum, category) => sum + Math.min(CATEGORY_CAPS[category], penalties[category]),
     0,
   );
-  return Math.max(0, Math.min(100, Math.round(100 - total)));
+  const score = Math.max(0, Math.min(100, Math.round(100 - capped - criticalExtra)));
+  return hasCritical ? Math.min(CRITICAL_SCORE_CEILING, score) : score;
 }
 export type AuditModules = Record<AuditCategory, boolean>;
 export const DEFAULT_AUDIT_MODULES: AuditModules = {

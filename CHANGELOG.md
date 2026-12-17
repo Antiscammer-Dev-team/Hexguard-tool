@@ -11,6 +11,7 @@ All notable changes to Hexguard are documented here.
 
 ### Fixed
 
+- Every open critical finding now lowers the score (extra uncapped penalty), and any open critical caps the score at 69 ("needs attention"); warnings keep their per-category caps.
 - Slash commands are synchronised with Discord on every deploy; `/version` reports version, commit and registered command count.
 - Dashboard change history no longer drops preset, anti-nuke, tickets and retention changes.
 - Anti-nuke, Raid Mode and Bot Screening ignore Hexguard's own actions.
