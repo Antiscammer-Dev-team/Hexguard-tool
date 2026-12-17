@@ -1,3 +1,4 @@
+import { isInvitePaused, pauseInvites, resumeInvites } from './invite-pause.js';
 import { formatSecurityTactic, type SecurityTactic } from './tactics.js';
 import {
   ChannelType,
@@ -248,7 +249,7 @@ async function restoreLockdown(guild: Guild, actor: string) {
   const failures = await restoreSnapshots(guild, record.overwrites);
   if (!record.invitesWereDisabled) {
     try {
-      await guild.disableInvites(false);
+      await resumeInvites(guild);
     } catch (error) {
       failures.push('invites: ' + (error instanceof Error ? error.message : 'unknown error'));
     }
@@ -316,7 +317,7 @@ async function applyLockdown(guild: Guild, actorId: string) {
       (id): id is string => Boolean(id),
     ),
   );
-  const invitesWereDisabled = guild.features.includes('INVITES_DISABLED');
+  const invitesWereDisabled = await isInvitePaused(guild);
   const snapshots: RaidOverwriteSnapshot[] = [];
   const skippedChannelIds: string[] = [];
   for (const channel of channels.values()) {
@@ -355,7 +356,7 @@ async function applyLockdown(guild: Guild, actorId: string) {
           );
           if (!invitesWereDisabled) {
             try {
-              await guild.disableInvites(true);
+              await pauseInvites(guild, new Date(Date.now() + LOCKDOWN_MS));
             } catch (error) {
               // Pausing invites is best-effort: channel lockdown still applies.
               invitePauseError = describeDiscordError(error);
@@ -369,11 +370,9 @@ async function applyLockdown(guild: Guild, actorId: string) {
         async () => {
           const failures = await restoreSnapshots(guild, snapshots);
           if (!invitesWereDisabled)
-            await guild
-              .disableInvites(false)
-              .catch((e) =>
-                failures.push('invites: ' + (e instanceof Error ? e.message : 'unknown error')),
-              );
+            await resumeInvites(guild).catch((e) =>
+              failures.push('invites: ' + (e instanceof Error ? e.message : 'unknown error')),
+            );
           if (!failures.length) await markRaidLockdownRestored(guild.id);
           return failures;
         },
@@ -628,7 +627,19 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
         guild,
         await getRaidSettings(guild.id),
         'Hexguard · Raid lockdown enabled',
-        'A moderator enabled a temporary 30-minute lockdown. Writing is blocked and invites are paused.',
+        'A moderator (<@' +
+          i.user.id +
+          '>) enabled a temporary 30-minute lockdown. Writing is blocked in ' +
+          record.overwrites.length +
+          ' channel(s). ' +
+          ('invitePauseError' in record && record.invitePauseError
+            ? 'Invites could NOT be paused: ' + record.invitePauseError + '.'
+            : record.invitesWereDisabled
+              ? 'Invites were already paused.'
+              : 'Invites are paused until the lockdown ends.') +
+          (skipped.length
+            ? ' Skipped ' + skipped.length + ' channel(s) Hexguard cannot manage.'
+            : ''),
       );
       await i.editReply(
         es
@@ -646,7 +657,7 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
       return true;
     }
     const restored = await restoreLockdown(guild, i.user.id);
-    if (restored)
+    if (restored) {
       await recordDashboardChange(
         guild.id,
         { id: i.user.id, username: i.user.username },
@@ -654,6 +665,16 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
         'Raid lockdown reverted',
         {},
       );
+      await sendLog(
+        guild,
+        await getRaidSettings(guild.id),
+        'Hexguard · Raid lockdown lifted',
+        'A moderator (<@' +
+          i.user.id +
+          '>) lifted the lockdown. Previous channel permissions and invite state were restored.',
+        0x2ecc71,
+      );
+    }
     await i.editReply(
       restored
         ? es

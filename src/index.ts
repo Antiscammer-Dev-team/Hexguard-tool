@@ -712,6 +712,21 @@ async function handleFixButton(i: ButtonInteraction) {
       });
       return;
     }
+    const botMember = i.guild.members.me;
+    const unrestorable =
+      action.kind === 'role-permissions' && botMember
+        ? action.permissions.filter(
+            (name) =>
+              !botMember.permissions.has(
+                PermissionFlagsBits[name as keyof typeof PermissionFlagsBits],
+              ),
+          )
+        : [];
+    const unrestorableNote = unrestorable.length
+      ? (spanish
+          ? '\n\n⚠️ No se retirará (Hexguard no podría restaurarlo): '
+          : "\n\n⚠️ Won't be removed (Hexguard couldn't restore it): ") + unrestorable.join(', ')
+      : '';
     const confirm = new ButtonBuilder()
       .setCustomId('fix:confirm:' + token + ':' + index)
       .setLabel(spanish ? 'Confirmar cambio' : 'Confirm change')
@@ -729,6 +744,7 @@ async function handleFixButton(i: ButtonInteraction) {
         action.title +
         '\n' +
         action.description +
+        unrestorableNote +
         '\n\n**' +
         (spanish ? 'Canal de registro' : 'Log channel') +
         '**: <#' +
@@ -955,6 +971,28 @@ async function handleFixButton(i: ButtonInteraction) {
         components: [],
       });
     } catch (error) {
+      console.warn('Fix undo failed for ' + i.guild.id + ':', error);
+      if (pending.logChannelId)
+        await getFixLogChannel(i.guild, pending.logChannelId)
+          .then((log) =>
+            log.send({
+              embeds: [
+                new EmbedBuilder()
+                  .setTitle('Hexguard · undo failed')
+                  .setDescription(
+                    '**' +
+                      pending.applied.title +
+                      '**\nActor: <@' +
+                      i.user.id +
+                      '>\n' +
+                      (error instanceof Error ? error.message : 'Unexpected error'),
+                  )
+                  .setColor(0xe74c3c)
+                  .setTimestamp(),
+              ],
+            }),
+          )
+          .catch(() => undefined);
       await i.editReply({
         content:
           (i.locale.toLowerCase().startsWith('es')
@@ -1504,7 +1542,7 @@ async function handleDmComponent(
         .setCustomId('dm:undo:' + token)
         .setLabel('Undo plan')
         .setStyle(ButtonStyle.Secondary);
-      await i.message.edit({
+      await i.editReply({
         content:
           '**Plan applied.** All applied changes were logged in <#' +
           session.logChannelId +
@@ -1534,7 +1572,7 @@ async function handleDmComponent(
         note =
           ' ' + applied.length + ' action(s) were already applied; use the undo button if needed.';
       }
-      await i.message.edit({
+      await i.editReply({
         content:
           'The plan stopped: ' +
           (error instanceof Error ? error.message : 'Unexpected error') +
@@ -1592,12 +1630,12 @@ async function handleDmComponent(
       }
       dmUndoPlans.delete(token);
       dmSessions.delete(userId);
-      await i.message.edit({
+      await i.editReply({
         content: '**Plan reverted.** All successful reversions were logged.',
         components: [],
       });
     } catch (error) {
-      await i.message.edit({
+      await i.editReply({
         content: 'Undo stopped: ' + (error instanceof Error ? error.message : 'Unexpected error'),
         components: [],
       });
@@ -1770,7 +1808,7 @@ client.on(Events.InteractionCreate, async (i) => {
         reverted_by: i.user.id,
         reverted_at: new Date().toISOString(),
       });
-      await i.message.edit({ components: [] });
+      await i.editReply({ components: [] });
       await i.followUp({
         content: 'Anti-nuke case #' + record.case_number + ' was reverted and logged.',
         flags: MessageFlags.Ephemeral,

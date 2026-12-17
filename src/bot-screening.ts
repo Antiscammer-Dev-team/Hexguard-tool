@@ -389,7 +389,7 @@ export async function handleBotScreeningButton(i: ButtonInteraction): Promise<bo
     const restoration = await restoreExactRoles(member, record.roleIds, i.user.id);
     if (restoration.unavailable.length) {
       await updateBotScreeningCase(record.id, 'failed');
-      await i.message.edit({
+      await i.editReply({
         content:
           'Approval could not complete restoration because these saved roles are missing or no longer below Hexguard: ' +
           restoration.unavailable.join(', ') +
@@ -400,7 +400,7 @@ export async function handleBotScreeningButton(i: ButtonInteraction): Promise<bo
       return true;
     }
     await updateBotScreeningCase(record.id, 'approved');
-    await i.message.edit({
+    await i.editReply({
       content: 'Bot approved by the server owner. The complete saved role snapshot was restored.',
       embeds: i.message.embeds,
       components: [],

@@ -322,6 +322,11 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
           : result.detail.includes('no se pudo leer')
             ? 'The setting could not be read.'
             : 'Review the level that is appropriate for the community.';
+      if (result.severity === 'ok' && !result.detail.includes('no se pudo leer'))
+        result.detail =
+          locale === 'es'
+            ? 'El filtro analiza el contenido multimedia de todos los miembros.'
+            : 'Media from all members is scanned.';
       if (result.fixHint)
         result.fixHint =
           locale === 'es'
@@ -628,7 +633,11 @@ export function localizeAuditFindings(findings: Finding[], locale: AuditLocale):
   return findings.map((finding) => {
     const localized = localizeFinding(finding, locale);
     // Passing checks carry no recommendation.
-    if (localized.severity === 'ok') delete localized.fixHint;
+    if (localized.severity === 'ok') {
+      delete localized.fixHint;
+      if (!localized.detail || !localized.detail.trim() || localized.detail.trim() === '—')
+        localized.detail = locale === 'es' ? 'Comprobación superada.' : 'Check passed.';
+    }
     return localized;
   });
 }

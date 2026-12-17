@@ -696,9 +696,21 @@ export const playbookCommand = new SlashCommandBuilder()
             descriptions('Playbook to preview', 'Playbook que quieres previsualizar'),
           )
           .addChoices(
-            { name: 'Contener nuke', value: 'contain-nuke' },
-            { name: 'Contener raid', value: 'contain-raid' },
-            { name: 'Bot sospechoso', value: 'suspicious-bot' },
+            {
+              name: 'Contain nuke',
+              name_localizations: { 'es-ES': 'Contener nuke', 'es-419': 'Contener nuke' },
+              value: 'contain-nuke',
+            },
+            {
+              name: 'Contain raid',
+              name_localizations: { 'es-ES': 'Contener raid', 'es-419': 'Contener raid' },
+              value: 'contain-raid',
+            },
+            {
+              name: 'Suspicious bot',
+              name_localizations: { 'es-ES': 'Bot sospechoso', 'es-419': 'Bot sospechoso' },
+              value: 'suspicious-bot',
+            },
           )
           .setRequired(true),
       )

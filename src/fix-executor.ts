@@ -80,11 +80,25 @@ export async function applyFixAction(
     throw new Error(
       'El bot necesita Gestionar roles y una jerarquía superior al rol seleccionado.',
     );
-  const flags = action.permissions.map(
+  // Only remove what Hexguard itself holds: Discord refuses to re-grant a permission the bot
+  // lacks, so removing it would make Undo impossible (50013 Missing Permissions).
+  const restorable = action.permissions.filter((name) =>
+    me.permissions.has(PermissionFlagsBits[name as keyof typeof PermissionFlagsBits]),
+  );
+  const notRestorable = action.permissions.filter((name) => !restorable.includes(name));
+  if (!restorable.length)
+    throw new Error(
+      'Hexguard no tiene ' +
+        notRestorable.join(', ') +
+        ', así que no podría deshacer este cambio. Retíralo manualmente o concede ese permiso al bot. / Hexguard lacks ' +
+        notRestorable.join(', ') +
+        ', so it could not undo this change. Remove it manually or grant the bot that permission.',
+    );
+  const flags = restorable.map(
     (name) => PermissionFlagsBits[name as keyof typeof PermissionFlagsBits],
   );
   if (
-    action.permissions.some(
+    restorable.some(
       (name) =>
         !role.permissions.has(PermissionFlagsBits[name as keyof typeof PermissionFlagsBits]),
     )
@@ -102,7 +116,9 @@ export async function applyFixAction(
     roleId: role.id,
     before: before.toString(),
     after: after.toString(),
-    title: action.title,
+    title: notRestorable.length
+      ? action.title + ' (not changed, Hexguard cannot restore: ' + notRestorable.join(', ') + ')'
+      : action.title,
   };
 }
 /** Encode an applied fix compactly for a button customId (fits in Discord's 100-char limit). */

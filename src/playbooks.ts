@@ -1,3 +1,5 @@
+import { BUILD_INFO } from './build-info.js';
+import { isInvitePaused, pauseInvites, resumeInvites } from './invite-pause.js';
 import { randomUUID } from 'node:crypto';
 import {
   ActionRowBuilder,
@@ -290,7 +292,7 @@ async function createSnapshot(
     removedRoleIds: [],
     expectedRoleIds: [],
     channels: [],
-    invitesWereDisabled: guild.features.includes('INVITES_DISABLED'),
+    invitesWereDisabled: await isInvitePaused(guild),
   };
 
   if (steps.includes('remove-roles')) {
@@ -362,8 +364,8 @@ async function undoStep(
 
   if (step === 'pause-invites') {
     await guild.fetch();
-    if (snapshot.invitesWereDisabled || !guild.features.includes('INVITES_DISABLED')) return;
-    await guild.disableInvites(false);
+    if (snapshot.invitesWereDisabled || !(await isInvitePaused(guild))) return;
+    await resumeInvites(guild);
     return;
   }
 
@@ -444,12 +446,30 @@ async function applyStep(
   }
 
   await guild.fetch();
-  if (guild.features.includes('INVITES_DISABLED') !== snapshot.invitesWereDisabled) {
+  if ((await isInvitePaused(guild)) !== snapshot.invitesWereDisabled) {
     throw new Error(
       'Invite state changed after the preview. Preview again before pausing invitations.',
     );
   }
-  if (!snapshot.invitesWereDisabled) await guild.disableInvites(true);
+  if (!snapshot.invitesWereDisabled)
+    await pauseInvites(guild, new Date(Date.now() + 24 * 60 * 60 * 1000));
+}
+
+/** Diagnostic suffix so a stale process or a decoding issue is visible to testers. */
+function expiryRef(id: string, entry: Pending | undefined, i: ButtonInteraction) {
+  const reason = !entry
+    ? consumed.has(id)
+      ? 'used'
+      : 'no-state'
+    : entry.guildId !== i.guild?.id
+      ? 'guild'
+      : entry.actorId !== i.user.id
+        ? 'actor'
+        : 'ttl';
+  console.warn(
+    'Playbook preview rejected (' + reason + ', build ' + BUILD_INFO.commit + '): ' + i.customId,
+  );
+  return '\n-# ref: ' + reason + ' · ' + BUILD_INFO.commit;
 }
 
 function buttonRow(customId: string, label: string, style: ButtonStyle) {
@@ -707,8 +727,9 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
       pending.delete(id);
       await i.reply({
         content: spanish
-          ? 'La vista previa ha caducado. Ejecuta /playbook preview de nuevo.'
-          : 'This preview expired. Run /playbook preview again.',
+          ? 'La vista previa ha caducado. Ejecuta /playbook preview de nuevo.' +
+            expiryRef(id, entry, i)
+          : 'This preview expired. Run /playbook preview again.' + expiryRef(id, entry, i),
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -744,8 +765,9 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
       pending.delete(id);
       await i.reply({
         content: isSpanish
-          ? 'La vista previa ha caducado. Ejecuta /playbook preview de nuevo.'
-          : 'This preview expired. Run /playbook preview again.',
+          ? 'La vista previa ha caducado. Ejecuta /playbook preview de nuevo.' +
+            expiryRef(id, entry, i)
+          : 'This preview expired. Run /playbook preview again.' + expiryRef(id, entry, i),
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -801,7 +823,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
         entry.key,
         i.locale.toLowerCase().startsWith('es') ? 'es' : 'en',
       ).label;
-      await i.message.edit({
+      await i.editReply({
         content:
           (isSpanish ? 'Playbook aplicado: ' : 'Playbook applied: ') +
           label +
@@ -835,7 +857,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
         }).catch(() => undefined);
       }
 
-      await i.message.edit({
+      await i.editReply({
         content:
           (isSpanish ? 'Falló el playbook: ' : 'Playbook failed: ') +
           (error instanceof Error ? error.message : 'Unexpected error') +
@@ -896,7 +918,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
         status: failures.length ? 'partial' : 'reverted',
         applied_steps: [...remaining].reverse(),
       });
-      await i.message.edit({
+      await i.editReply({
         content: failures.length
           ? (isSpanish
               ? 'Playbook revertido parcialmente. Los pasos restantes requieren revisión manual: '
@@ -917,7 +939,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
           : [],
       });
     } catch (error) {
-      await i.message.edit({
+      await i.editReply({
         content:
           (isSpanish ? 'No se pudo deshacer el playbook: ' : 'Could not undo playbook: ') +
           (error instanceof Error ? error.message : 'Unexpected error'),
