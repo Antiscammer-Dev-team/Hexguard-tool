@@ -33,6 +33,8 @@ services:
         sync: false
       - key: BETA_TESTER_CAP
         value: "100"
+      - key: ENABLE_DM_AI
+        value: 'false'
       - key: GEMINI_API_KEY
         sync: false
       - key: ENABLE_PRESENCES

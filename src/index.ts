@@ -10,6 +10,9 @@ import {
   startDashboardServer,
   saveAuditHistory,
   consumeDmAiQuota,
+  saveDmAiConsent,
+  hasDmAiConsent,
+  revokeDmAiConsent,
   getGuildModules,
   getAntiNukeSettings,
   createAntiNukeCase,
@@ -17,6 +20,7 @@ import {
   getAntiNukeCase,
   getAntiNukeCaseById,
   addAntiNukeTrustedUser,
+  deleteExpiredAntiNukeCases,
 } from './dashboard-api.js';
 import {
   ActionRowBuilder,
@@ -67,6 +71,7 @@ import {
   type AppliedFix,
 } from './fix-executor.js';
 import { isSpanishRequest, noFixesReply, selectAllowedFixIds } from './dm-assistant.js';
+import { isDmAiEnabled } from './dm-ai-config.js';
 import {
   getTicketSchemaErrorMessage,
   getTicketSetupErrorMessage,
@@ -103,7 +108,16 @@ process.on('unhandledRejection', (reason) => console.error('Unhandled promise re
 process.on('uncaughtException', (error) => console.error('Uncaught exception:', error));
 client.on('error', (error) => console.error('Discord client error:', error));
 client.on('shardError', (error) => console.error('Discord shard error:', error));
-client.once(Events.ClientReady, (c) => console.log('Conectado como ' + c.user.tag));
+client.once(Events.ClientReady, (c) => {
+  console.log('Conectado como ' + c.user.tag);
+  const purgeExpiredAntiNukeCases = () => {
+    void deleteExpiredAntiNukeCases().catch((error) => {
+      console.error('Expired Anti-nuke case retention cleanup failed:', error);
+    });
+  };
+  purgeExpiredAntiNukeCases();
+  setInterval(purgeExpiredAntiNukeCases, 60 * 60 * 1000).unref();
+});
 
 const communityGuildId = process.env.COMMUNITY_GUILD_ID;
 const earlySupporterRoleId = process.env.EARLY_SUPPORTER_ROLE_ID;
@@ -450,7 +464,9 @@ const dmSessions = new Map<
   {
     guildId?: string;
     logChannelId?: string;
-    stage: 'server' | 'log' | 'prompt' | 'processing' | 'confirm' | 'undo';
+    stage: 'consent' | 'server' | 'log' | 'prompt' | 'processing' | 'confirm' | 'undo';
+    adultConfirmed?: boolean;
+    consentedToGemini?: boolean;
     actionIds?: string[];
     summary?: string;
     createdAt: number;
@@ -466,6 +482,7 @@ const dmUndoPlans = new Map<
     createdAt: number;
   }
 >();
+const DM_AI_ENABLED = isDmAiEnabled();
 const DM_SESSION_TTL = 30 * 60 * 1000,
   DM_DAILY_LIMIT = 10;
 const FIX_TTL = 10 * 60 * 1000;
@@ -837,7 +854,18 @@ async function dmGeneratePlan(
   channel: import('discord.js').DMChannel,
 ) {
   const session = dmSession(userId);
-  if (!session?.logChannelId) throw new Error('Choose a log channel first.');
+  if (!session?.adultConfirmed || !session.consentedToGemini) {
+    throw new Error(
+      'Confirm that you are 18 or older and agree to Google Gemini processing first.',
+    );
+  }
+  if (!(await hasDmAiConsent(userId))) {
+    dmSessions.delete(userId);
+    throw new Error(
+      'Your Google Gemini consent is no longer active. Start a new DM to review the notice again.',
+    );
+  }
+  if (!session.logChannelId) throw new Error('Choose a log channel first.');
   const key = process.env.GEMINI_API_KEY;
   if (!key)
     throw new Error('The assistant is not configured yet: GEMINI_API_KEY is missing on Render.');
@@ -954,20 +982,53 @@ async function dmGeneratePlan(
   });
 }
 async function handleDmMessage(message: import('discord.js').Message) {
+  if (message.author.bot || message.guild || message.channel.type !== ChannelType.DM) return;
+  const channel = message.channel as import('discord.js').DMChannel;
+  if (!DM_AI_ENABLED) {
+    await channel.send('The Hexguard DM AI assistant is currently disabled.');
+    return;
+  }
   if (message.partial) message = await message.fetch();
-  if (message.author.bot || message.guild) return;
-  const fetched = await message.channel.fetch().catch(() => null);
-  if (!fetched || fetched.type !== ChannelType.DM) return;
-  const channel = fetched as import('discord.js').DMChannel;
   const text = message.content.trim();
   if (!text) return;
   if (text.toLowerCase() === 'reset') {
     dmSessions.delete(message.author.id);
-    await channel.send('Session cleared. Send another message to choose a server.');
+    try {
+      await revokeDmAiConsent(message.author.id);
+      await channel.send(
+        'Session cleared and Gemini consent withdrawn. Send a new message if you want to review the notice again.',
+      );
+    } catch (error) {
+      console.error('Could not withdraw DM assistant consent:', error);
+      await channel.send(
+        'Session cleared, but the consent record could not be updated. Please contact support.',
+      );
+    }
     return;
   }
   let session = dmSession(message.author.id);
-  if (!session || session.stage === 'server') {
+  if (!session) {
+    const accept = new ButtonBuilder()
+      .setCustomId('dm:consent-accept')
+      .setLabel('I am 18+ and agree')
+      .setStyle(ButtonStyle.Success);
+    const decline = new ButtonBuilder()
+      .setCustomId('dm:consent-decline')
+      .setLabel('Decline')
+      .setStyle(ButtonStyle.Secondary);
+    dmSessions.set(message.author.id, { stage: 'consent', createdAt: Date.now() });
+    await channel.send({
+      content:
+        'Before using the optional AI assistant, confirm that you are **18 or older** and agree that the messages you send for this feature, together with the available /fix action catalogue, will be transmitted to **Google Gemini** to prepare a plan. Hexguard keeps the active session in memory for up to 30 minutes and does not save the DM conversation transcript. Google processes the request under its API terms; with unpaid services, Google may use prompts and responses to improve products and human reviewers may review them. Do not submit sensitive or confidential information. The operator must use Paid Services where Google requires them. You can decline or send **reset** at any time.',
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(accept, decline)],
+    });
+    return;
+  }
+  if (session.stage === 'consent') {
+    await channel.send('Please use the consent buttons above, or send **reset** to cancel.');
+    return;
+  }
+  if (session.stage === 'server') {
     const guilds = await dmEligibleGuilds(message.author.id);
     if (!guilds.length) {
       await channel.send(
@@ -979,7 +1040,12 @@ async function handleDmMessage(message: import('discord.js').Message) {
       .setCustomId('dm:server')
       .setPlaceholder('Choose a server')
       .addOptions(guilds.slice(0, 25).map((g) => ({ label: g.name.slice(0, 100), value: g.id })));
-    dmSessions.set(message.author.id, { stage: 'server', createdAt: Date.now() });
+    dmSessions.set(message.author.id, {
+      stage: 'server',
+      adultConfirmed: session.adultConfirmed,
+      consentedToGemini: session.consentedToGemini,
+      createdAt: Date.now(),
+    });
     await channel.send({
       content: 'Choose the server you want help with:',
       components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
@@ -1038,6 +1104,17 @@ async function handleDmComponent(
     session = dmSession(userId);
   if (i.isStringSelectMenu()) {
     if (i.customId === 'dm:server') {
+      if (
+        !session?.adultConfirmed ||
+        !session.consentedToGemini ||
+        !(await hasDmAiConsent(userId))
+      ) {
+        await i.reply({
+          content: 'Confirm the adult-use and Google Gemini processing notice before continuing.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
       const guildId = i.values[0],
         guild = client.guilds.cache.get(guildId),
         member = guild ? await guild.members.fetch(userId).catch(() => null) : null;
@@ -1075,7 +1152,13 @@ async function handleDmComponent(
         .setCustomId('dm:log')
         .setPlaceholder('Choose a log channel')
         .addOptions(channels.map((ch) => ({ label: ('#' + ch.name).slice(0, 100), value: ch.id })));
-      dmSessions.set(userId, { guildId, stage: 'log', createdAt: Date.now() });
+      dmSessions.set(userId, {
+        guildId,
+        stage: 'log',
+        adultConfirmed: true,
+        consentedToGemini: true,
+        createdAt: Date.now(),
+      });
       await i.update({
         content:
           'Server selected: **' +
@@ -1086,6 +1169,15 @@ async function handleDmComponent(
       return;
     }
     if (i.customId === 'dm:log') {
+      if (!session?.consentedToGemini || !(await hasDmAiConsent(userId))) {
+        dmSessions.delete(userId);
+        await i.reply({
+          content:
+            'Your Google Gemini consent is no longer active. Start again to review the notice.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
       if (!session?.guildId) {
         await i.reply({
           content: 'Your DM session expired. Send a new message to start again.',
@@ -1115,6 +1207,8 @@ async function handleDmComponent(
         guildId: guild.id,
         logChannelId: i.values[0],
         stage: 'prompt',
+        adultConfirmed: true,
+        consentedToGemini: true,
         createdAt: Date.now(),
       });
       await i.update({
@@ -1128,6 +1222,54 @@ async function handleDmComponent(
     }
   }
   const mode = i.customId.split(':')[1];
+  if (mode === 'consent-accept' || mode === 'consent-decline') {
+    if (!session || session.stage !== 'consent') {
+      await i.reply({
+        content: 'This consent request has expired. Send a new DM to start again.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    if (mode === 'consent-decline') {
+      dmSessions.delete(userId);
+      await i.update({
+        content: 'Declined. The AI assistant will not process your messages.',
+        components: [],
+      });
+      return;
+    }
+    try {
+      await saveDmAiConsent(userId, '1.1');
+    } catch (error) {
+      await i.reply({
+        content:
+          'The consent record could not be saved, so the AI assistant remains unavailable. Please contact support.',
+        flags: MessageFlags.Ephemeral,
+      });
+      console.error('Could not persist DM assistant consent:', error);
+      return;
+    }
+    dmSessions.set(userId, {
+      stage: 'server',
+      adultConfirmed: true,
+      consentedToGemini: true,
+      createdAt: Date.now(),
+    });
+    await i.update({
+      content:
+        'Thank you. You confirmed that you are 18 or older and agreed to Google Gemini processing. Send a new DM to choose a server.',
+      components: [],
+    });
+    return;
+  }
+  if (mode !== 'cancel' && session?.consentedToGemini && !(await hasDmAiConsent(userId))) {
+    dmSessions.delete(userId);
+    await i.update({
+      content: 'Your Google Gemini consent is no longer active. No further action was taken.',
+      components: [],
+    });
+    return;
+  }
   if (mode === 'cancel') {
     dmSessions.delete(userId);
     await i.update({ content: 'Cancelled. No server changes were made.', components: [] });
@@ -1528,10 +1670,24 @@ client.on(Events.InteractionCreate, async (i) => {
     return;
   }
   if (i.isButton() && i.customId.startsWith('dm:')) {
+    if (!DM_AI_ENABLED) {
+      await i.reply({
+        content: 'The Hexguard DM AI assistant is currently disabled.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
     await handleDmComponent(i);
     return;
   }
   if (i.isStringSelectMenu() && i.customId.startsWith('dm:')) {
+    if (!DM_AI_ENABLED) {
+      await i.reply({
+        content: 'The Hexguard DM AI assistant is currently disabled.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
     await handleDmComponent(i);
     return;
   }

@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+describe('self-service privacy deletion', () => {
+  it('preserves Anti-nuke evidence and pseudonymizes only response/reversion identities and dashboard actors', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const requests: Array<{ url: string; method: string; body: unknown }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        requests.push({
+          url: String(input),
+          method: init?.method ?? 'GET',
+          body: init?.body ? JSON.parse(String(init.body)) : null,
+        });
+        return new Response('[]', { status: 200 });
+      }),
+    );
+
+    const { deleteUserData } = await import('../src/dashboard-api.js');
+    const result = await deleteUserData('123456789012345678');
+
+    const caseResponse = requests.find(
+      (request) => request.url.includes('/antinuke_cases?owner_responded_by='),
+    );
+    const caseReversion = requests.find(
+      (request) => request.url.includes('/antinuke_cases?reverted_by='),
+    );
+    const history = requests.find((request) =>
+      request.url.includes('/dashboard_change_history?actor_id='),
+    );
+
+    expect(caseResponse).toMatchObject({
+      method: 'PATCH',
+      body: { owner_responded_by: 'deleted-user' },
+    });
+    expect(caseReversion).toMatchObject({
+      method: 'PATCH',
+      body: { reverted_by: 'deleted-user' },
+    });
+    expect(history).toMatchObject({
+      method: 'PATCH',
+      body: { actor_id: 'deleted-user', actor_username: null },
+    });
+    expect(
+      requests.some(
+        (request) =>
+          request.method === 'DELETE' &&
+          (request.url.includes('/antinuke_cases?') ||
+            request.url.includes('/dashboard_change_history?')),
+      ),
+    ).toBe(false);
+    expect(requests.some((request) => request.url.includes('executor_id.eq.'))).toBe(false);
+    expect(requests.some((request) => request.url.includes('target_id.eq.'))).toBe(false);
+    expect(result.completed).toContain('antinuke_cases owner response reference');
+    expect(result.completed).toContain('antinuke_cases reversion reference');
+    expect(result.completed).toContain('dashboard_change_history actor reference');
+  });
+});
+
+describe('Anti-nuke case retention', () => {
+  it('uses a strict 90-day cutoff for scheduled evidence cleanup', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const requests: Array<{ url: string; method: string }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        requests.push({ url: String(input), method: init?.method ?? 'GET' });
+        return new Response(null, { status: 204 });
+      }),
+    );
+
+    const { ANTINUKE_CASE_RETENTION_DAYS, deleteExpiredAntiNukeCases } =
+      await import('../src/dashboard-api.js');
+    const now = new Date('2026-12-20T12:00:00.000Z');
+    const cutoff = await deleteExpiredAntiNukeCases(now);
+
+    expect(ANTINUKE_CASE_RETENTION_DAYS).toBe(90);
+    expect(cutoff).toBe('2026-09-21T12:00:00.000Z');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.method).toBe('DELETE');
+    expect(requests[0]?.url).toContain('antinuke_cases?created_at=lt.');
+    expect(decodeURIComponent(requests[0]?.url ?? '')).toContain(cutoff);
+  });
+});

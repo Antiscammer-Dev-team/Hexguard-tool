@@ -515,6 +515,104 @@ export async function deleteGuildData(guildId: string) {
   return { deletedTables, skippedTables };
 }
 
+type UserDataDeletionOperation = {
+  label: string;
+  path: string;
+  method: 'DELETE' | 'PATCH';
+  body?: Record<string, unknown>;
+};
+
+export const ANTINUKE_CASE_RETENTION_DAYS = 90;
+
+export async function deleteExpiredAntiNukeCases(now = new Date()) {
+  const cutoff = new Date(
+    now.getTime() - ANTINUKE_CASE_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+  await db('antinuke_cases?created_at=lt.' + encodeURIComponent(cutoff), {
+    method: 'DELETE',
+    headers: { Prefer: 'return=minimal' },
+  });
+  return cutoff;
+}
+
+export async function deleteUserData(userId: string) {
+  const id = encodeURIComponent(userId);
+  const operations: UserDataDeletionOperation[] = [
+    {
+      label: 'dm_ai_usage',
+      path: 'dm_ai_usage?user_id=eq.' + id,
+      method: 'DELETE',
+    },
+    {
+      label: 'dm_ai_consents',
+      path: 'dm_ai_consents?user_id=eq.' + id,
+      method: 'DELETE',
+    },
+    {
+      label: 'tickets_cases submitted by user (transcripts cascade)',
+      path: 'tickets_cases?user_id=eq.' + id,
+      method: 'DELETE',
+    },
+    {
+      label: 'tickets_cases staff assignment',
+      path: 'tickets_cases?assigned_staff_id=eq.' + id,
+      method: 'PATCH',
+      body: { assigned_staff_id: null },
+    },
+    {
+      label: 'antinuke_trusted_users',
+      path: 'antinuke_trusted_users?user_id=eq.' + id,
+      method: 'DELETE',
+    },
+    {
+      label: 'antinuke_cases owner response reference',
+      path: 'antinuke_cases?owner_responded_by=eq.' + id,
+      method: 'PATCH',
+      body: { owner_responded_by: 'deleted-user' },
+    },
+    {
+      label: 'antinuke_cases reversion reference',
+      path: 'antinuke_cases?reverted_by=eq.' + id,
+      method: 'PATCH',
+      body: { reverted_by: 'deleted-user' },
+    },
+    {
+      label: 'dashboard_change_history actor reference',
+      path: 'dashboard_change_history?actor_id=eq.' + id,
+      method: 'PATCH',
+      body: { actor_id: 'deleted-user', actor_username: null },
+    },
+    {
+      label: 'guild_settings editor reference',
+      path: 'guild_settings?updated_by=eq.' + id,
+      method: 'PATCH',
+      body: { updated_by: 'deleted-user' },
+    },
+    {
+      label: 'antinuke_settings editor reference',
+      path: 'antinuke_settings?updated_by=eq.' + id,
+      method: 'PATCH',
+      body: { updated_by: null },
+    },
+  ];
+  const completed: string[] = [];
+  const skipped: string[] = [];
+  for (const operation of operations) {
+    try {
+      await db(operation.path, {
+        method: operation.method,
+        headers: { Prefer: 'return=minimal' },
+        ...(operation.body ? { body: JSON.stringify(operation.body) } : {}),
+      });
+      completed.push(operation.label);
+    } catch (error) {
+      if (!isMissingGuildDataTableError(error)) throw error;
+      skipped.push(operation.label);
+    }
+  }
+  return { completed, skipped };
+}
+
 async function recordDashboardChange(
   guildId: string,
   actor: { id: string; username: string },
@@ -944,6 +1042,30 @@ export function startDashboardServer(
       }
       if (req.method === 'GET' && url.pathname === '/api/me') {
         json(res, 200, { user: current.value.user, csrfToken: current.value.csrf });
+        return;
+      }
+      if (req.method === 'DELETE' && url.pathname === '/api/privacy/data') {
+        if (
+          !validGuildDataDeletionMutation(
+            req.headers.origin,
+            req.headers.host,
+            req.headers['x-csrf-token'],
+            current.value.csrf,
+          )
+        ) {
+          json(res, 403, { error: 'Origin or CSRF validation failed' });
+          return;
+        }
+        const data = await readBody(req);
+        if (data.confirmation !== 'DELETE MY DATA') {
+          json(res, 400, { error: 'Type DELETE MY DATA to confirm' });
+          return;
+        }
+        const result = await deleteUserData(current.value.user.id);
+        sessions.delete(current.id);
+        guildCache.clear(current.id);
+        clearCookie(res, 'hexguard_session', 'Lax');
+        json(res, 200, { ok: true, deleted: result.completed, skipped: result.skipped });
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/guilds') {
@@ -1793,4 +1915,32 @@ export async function consumeDmAiQuota(userId: string, limit: number): Promise<b
     }),
   });
   return result === true;
+}
+
+export async function saveDmAiConsent(userId: string, policyVersion: string) {
+  const now = new Date().toISOString();
+  await db('dm_ai_consents', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({
+      user_id: userId,
+      adult_confirmed_at: now,
+      consented_at: now,
+      policy_version: policyVersion,
+    }),
+  });
+}
+
+export async function hasDmAiConsent(userId: string): Promise<boolean> {
+  const rows = await db(
+    'dm_ai_consents?user_id=eq.' + encodeURIComponent(userId) + '&select=user_id&limit=1',
+  );
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+export async function revokeDmAiConsent(userId: string) {
+  await db('dm_ai_consents?user_id=eq.' + encodeURIComponent(userId), {
+    method: 'DELETE',
+    headers: { Prefer: 'return=minimal' },
+  });
 }

@@ -299,3 +299,29 @@ describe("dashboard change history", () => {
     dom.window.close();
   });
 });
+
+describe("personal data controls", () => {
+  it("requires the exact DELETE MY DATA phrase and calls the authenticated deletion endpoint", async () => {
+    const { dom, calls } = dashboard(baseResponses);
+    dom.window.confirm = () => true;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const { document } = dom.window;
+    document.querySelector('[data-module-target="account"]').click();
+    const input = document.getElementById("delete-personal-data-confirm");
+    const button = document.getElementById("delete-personal-data");
+    expect(button.disabled).toBe(true);
+    input.value = "delete my data";
+    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    expect(button.disabled).toBe(true);
+    input.value = "DELETE MY DATA";
+    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    expect(button.disabled).toBe(false);
+    button.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const deletion = calls.find(call => call.url === "/api/privacy/data" && call.options.method === "DELETE");
+    expect(deletion).toBeTruthy();
+    expect(deletion.options.headers["X-CSRF-Token"]).toBe("csrf");
+    expect(JSON.parse(deletion.options.body)).toEqual({ confirmation: "DELETE MY DATA" });
+    dom.window.close();
+  });
+});

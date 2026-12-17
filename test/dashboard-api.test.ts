@@ -2,6 +2,8 @@ import { Client } from 'discord.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DASHBOARD_SECURITY,
+  deleteUserData,
+  saveDmAiConsent,
   allowedTurnstileOrigin,
   isMissingDashboardChangeHistoryTableError,
   startDashboardServer,
@@ -481,5 +483,94 @@ describe('server data deletion', () => {
       });
       client.destroy();
     }
+  });
+});
+
+describe('personal data deletion', () => {
+  it('deletes eligible user-linked records and pseudonymizes retained security/audit references', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({
+        url: String(input),
+        method: init?.method ?? 'GET',
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
+      });
+      return new Response(null, { status: 204 });
+    }));
+
+    const result = await deleteUserData('123456789012345678');
+    expect(result.skipped).toEqual([]);
+    expect(calls).toHaveLength(10);
+    expect(calls.some(call => call.url.includes('/dm_ai_usage?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
+    expect(calls.some(call => call.url.includes('/dm_ai_consents?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
+    expect(calls.some(call => call.url.includes('/tickets_cases?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
+    expect(calls.some(call => call.url.includes('/antinuke_trusted_users?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
+    expect(calls.find(call => call.url.includes('/antinuke_cases?owner_responded_by=eq.123456789012345678'))).toMatchObject({
+      method: 'PATCH',
+      body: { owner_responded_by: 'deleted-user' },
+    });
+    expect(calls.find(call => call.url.includes('/antinuke_cases?reverted_by=eq.123456789012345678'))).toMatchObject({
+      method: 'PATCH',
+      body: { reverted_by: 'deleted-user' },
+    });
+    expect(calls.find(call => call.url.includes('/dashboard_change_history?actor_id=eq.123456789012345678'))).toMatchObject({
+      method: 'PATCH',
+      body: { actor_id: 'deleted-user', actor_username: null },
+    });
+    expect(calls.some(call => call.method === 'DELETE' && call.url.includes('/antinuke_cases?'))).toBe(false);
+    expect(calls.some(call => call.method === 'DELETE' && call.url.includes('/dashboard_change_history?'))).toBe(false);
+    expect(calls.find(call => call.url.includes('/guild_settings?updated_by=eq.123456789012345678'))?.body).toEqual({ updated_by: 'deleted-user' });
+    expect(calls.find(call => call.url.includes('/antinuke_settings?updated_by=eq.123456789012345678'))?.body).toEqual({ updated_by: null });
+    expect(calls.some(call => call.url.includes('/audit_history?'))).toBe(false);
+  });
+});
+
+describe('DM assistant consent records', () => {
+  it('stores the adult confirmation, consent timestamp and policy version using the service-role table', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const requests: Array<{ url: string; method: string; headers: Headers; body: Record<string, unknown> }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      requests.push({
+        url: String(input),
+        method: init?.method ?? 'GET',
+        headers: new Headers(init?.headers),
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : {},
+      });
+      return new Response(null, { status: 204 });
+    }));
+    await saveDmAiConsent('123456789012345678', '1.1');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.url).toContain('/dm_ai_consents');
+    expect(requests[0]?.method).toBe('POST');
+    expect(requests[0]?.headers.get('Prefer')).toContain('resolution=merge-duplicates');
+    expect(requests[0]?.body).toMatchObject({
+      user_id: '123456789012345678',
+      policy_version: '1.1',
+    });
+    expect(typeof requests[0]?.body.adult_confirmed_at).toBe('string');
+    expect(typeof requests[0]?.body.consented_at).toBe('string');
+  });
+
+  it('checks and revokes consent by Discord user ID', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const requests: Array<{ url: string; method: string }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      requests.push({ url: String(input), method: init?.method ?? 'GET' });
+      const method = init?.method ?? 'GET';
+      return new Response(
+        method === 'GET' ? '[{"user_id":"123456789012345678"}]' : null,
+        { status: method === 'DELETE' ? 204 : 200 },
+      );
+    }));
+    const { hasDmAiConsent: hasConsent, revokeDmAiConsent: revokeConsent } =
+      await import('../src/dashboard-api.js');
+    expect(await hasConsent('123456789012345678')).toBe(true);
+    await revokeConsent('123456789012345678');
+    expect(requests[0]?.url).toContain('/dm_ai_consents?user_id=eq.123456789012345678');
+    expect(requests[1]?.method).toBe('DELETE');
   });
 });
