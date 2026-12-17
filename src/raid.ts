@@ -6,6 +6,17 @@ export const DEFAULT_RAID_SETTINGS = {
   autoLockdown: false,
   newAccountAction: 'alert_only' as 'alert_only' | 'timeout',
   logChannelId: null as string | null,
+  mentionRaidProtectionEnabled: true,
+  mentionTotalLimit: 5,
+  messageFloodEnabled: true,
+  messageFloodThreshold: 6,
+  messageFloodWindowSeconds: 5,
+  repeatedMessageThreshold: 4,
+  repeatedMessageWindowSeconds: 10,
+  webhookSpamThreshold: 6,
+  webhookSpamWindowSeconds: 5,
+  timeoutMinutes: 10,
+  webhookSpamAction: 'delete-webhook' as 'delete-webhook' | 'alert_only',
 };
 export type RaidSettings = typeof DEFAULT_RAID_SETTINGS;
 export class RaidJoinWindow {

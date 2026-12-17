@@ -13,7 +13,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 describe('Raid Mode detection and safe defaults', () => {
   it('starts disabled with alert-only defaults', () => {
-    expect(DEFAULT_RAID_SETTINGS).toMatchObject({ enabled: false, joinThreshold: 8, windowSeconds: 10, minAccountAgeDays: 7, autoLockdown: false, newAccountAction: 'alert_only' });
+    expect(DEFAULT_RAID_SETTINGS).toMatchObject({ enabled: false, joinThreshold: 8, windowSeconds: 10, minAccountAgeDays: 7, autoLockdown: false, newAccountAction: 'alert_only', messageFloodEnabled: true, messageFloodThreshold: 6, messageFloodWindowSeconds: 5, repeatedMessageThreshold: 4, repeatedMessageWindowSeconds: 10, timeoutMinutes: 10, webhookSpamAction: 'delete-webhook', mentionRaidProtectionEnabled: true, mentionTotalLimit: 5 });
   });
   it('counts joins inside a rolling window', () => {
     const window = new RaidJoinWindow();

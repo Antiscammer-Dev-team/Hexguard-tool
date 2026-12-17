@@ -479,6 +479,7 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
           return true;
         }
         const settings: RaidSettings = {
+          ...current,
           enabled: true,
           joinThreshold: bounded(
             i.options.getInteger('join_threshold'),
@@ -562,6 +563,93 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
                 (settings.autoLockdown
                   ? ' Automatic lockdown enabled.'
                   : ' Alerts only by default.'),
+        );
+        return true;
+      }
+      if (sub === 'config') {
+        const settings: RaidSettings = {
+          ...current,
+          mentionRaidProtectionEnabled:
+            i.options.getBoolean('mention_protection_enabled') ??
+            current.mentionRaidProtectionEnabled,
+          mentionTotalLimit: bounded(
+            i.options.getInteger('mention_limit'),
+            current.mentionTotalLimit,
+            1,
+            50,
+          ),
+          messageFloodEnabled:
+            i.options.getBoolean('message_flood_enabled') ?? current.messageFloodEnabled,
+          messageFloodThreshold: bounded(
+            i.options.getInteger('message_threshold'),
+            current.messageFloodThreshold,
+            2,
+            30,
+          ),
+          messageFloodWindowSeconds: bounded(
+            i.options.getInteger('message_window'),
+            current.messageFloodWindowSeconds,
+            2,
+            60,
+          ),
+          repeatedMessageThreshold: bounded(
+            i.options.getInteger('repeat_threshold'),
+            current.repeatedMessageThreshold,
+            2,
+            20,
+          ),
+          repeatedMessageWindowSeconds: bounded(
+            i.options.getInteger('repeat_window'),
+            current.repeatedMessageWindowSeconds,
+            2,
+            60,
+          ),
+          timeoutMinutes: bounded(
+            i.options.getInteger('timeout_minutes'),
+            current.timeoutMinutes,
+            0,
+            1440,
+          ),
+          webhookSpamThreshold: bounded(
+            i.options.getInteger('webhook_threshold'),
+            current.webhookSpamThreshold,
+            2,
+            30,
+          ),
+          webhookSpamWindowSeconds: bounded(
+            i.options.getInteger('webhook_window'),
+            current.webhookSpamWindowSeconds,
+            2,
+            60,
+          ),
+          webhookSpamAction:
+            (i.options.getString('webhook_action') as RaidSettings['webhookSpamAction'] | null) ??
+            current.webhookSpamAction,
+        };
+        await saveRaidSettings(guild.id, settings, i.user.id);
+        await recordDashboardChange(
+          guild.id,
+          { id: i.user.id, username: i.user.username },
+          'raid.message_protection.updated',
+          'Raid message protection settings updated',
+          settings as unknown as Record<string, unknown>,
+        );
+        await i.editReply(
+          'Message protection saved: flood ' +
+            (settings.messageFloodEnabled ? 'enabled' : 'disabled') +
+            '; ' +
+            settings.messageFloodThreshold +
+            '/' +
+            settings.messageFloodWindowSeconds +
+            's; repeats ' +
+            settings.repeatedMessageThreshold +
+            '/' +
+            settings.repeatedMessageWindowSeconds +
+            's; timeout ' +
+            settings.timeoutMinutes +
+            'm; webhook action ' +
+            settings.webhookSpamAction +
+            '.',
         );
         return true;
       }

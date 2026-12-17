@@ -6,6 +6,8 @@ All notable changes to Hexguard are documented here.
 
 ### Changed
 
+- Add configurable Raid message-flood, repeated-content and webhook-spam detection, plus native AutoMod rules for mention spam and invite links.
+
 - Update the privacy policy to describe the available, consent-gated DM AI assistant, its 14+ age confirmation, data handling and Cloudflare Workers AI disclosures; bump the policy version to 1.6.
 
 - Remove the outdated disabled/not-offered statement from the privacy policy age section and bump the policy version to 1.5.

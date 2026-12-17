@@ -5,6 +5,7 @@ const sourceFiles = [
   '../src/dashboard-api.ts',
   '../src/index.ts',
   '../src/raid-runtime.ts',
+  '../src/raid-automod.ts',
   '../src/join-gate.ts',
   '../src/automod-phishing.ts',
 ];
@@ -33,6 +34,9 @@ describe('dashboard change history constraint', () => {
       'raid.disabled',
       'raid.lockdown.enabled',
       'raid.lockdown.disabled',
+      'raid.message_protection.updated',
+      'raid.automod.applied',
+      'raid.automod.removed',
       'joingate.enabled',
       'joingate.disabled',
       'ghost_pings.enabled',

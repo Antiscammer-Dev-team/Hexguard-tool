@@ -545,7 +545,7 @@
     },
     "description": {
       "en": "Configure Raid Mode monitoring",
-      "es": "Configura la vigilancia anti-raid"
+      "es": "Configura la vigilancia anti-raid y el bloqueo preventivo"
     },
     "permission": "Manage Server",
     "permissionEs": "Gestionar servidor",
@@ -630,6 +630,133 @@
         "description": {
           "en": "Show Raid Mode status",
           "es": "Muestra el estado de Raid Mode"
+        },
+        "options": []
+      },
+      {
+        "name": "config",
+        "nameEs": "config",
+        "description": {
+          "en": "Configure message and webhook flood protection",
+          "es": "Configura la protección contra inundaciones de mensajes y webhooks"
+        },
+        "options": [
+          {
+            "name": "mention_limit",
+            "description": {
+              "en": "Límite total de menciones de AutoMod (por defecto 5)",
+              "es": "Límite total de menciones de AutoMod (por defecto 5)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "mention_protection_enabled",
+            "description": {
+              "en": "Activa la protección nativa contra spam de menciones",
+              "es": "Activa la protección nativa contra spam de menciones"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "message_threshold",
+            "description": {
+              "en": "Mensajes en la ventana de ráfaga (por defecto 6)",
+              "es": "Mensajes en la ventana de ráfaga (por defecto 6)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "message_window",
+            "description": {
+              "en": "Ventana de ráfaga en segundos (por defecto 5)",
+              "es": "Ventana de ráfaga en segundos (por defecto 5)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "repeat_threshold",
+            "description": {
+              "en": "Mensajes idénticos (por defecto 4)",
+              "es": "Mensajes idénticos (por defecto 4)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "repeat_window",
+            "description": {
+              "en": "Ventana de mensajes repetidos en segundos (por defecto 10)",
+              "es": "Ventana de mensajes repetidos en segundos (por defecto 10)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "timeout_minutes",
+            "description": {
+              "en": "Duración del timeout en minutos; 0 lo desactiva (por defecto 10)",
+              "es": "Duración del timeout en minutos; 0 lo desactiva (por defecto 10)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "webhook_threshold",
+            "description": {
+              "en": "Mensajes de webhook en su ventana (por defecto 6)",
+              "es": "Mensajes de webhook en su ventana (por defecto 6)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "webhook_window",
+            "description": {
+              "en": "Ventana de webhook en segundos (por defecto 5)",
+              "es": "Ventana de webhook en segundos (por defecto 5)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "webhook_action",
+            "description": {
+              "en": "Respuesta al spam de webhooks",
+              "es": "Respuesta al spam de webhooks"
+            },
+            "required": false,
+            "type": 3
+          },
+          {
+            "name": "message_flood_enabled",
+            "description": {
+              "en": "Activa o desactiva la detección de inundaciones de mensajes",
+              "es": "Activa o desactiva la detección de inundaciones de mensajes"
+            },
+            "required": false,
+            "type": 5
+          }
+        ]
+      },
+      {
+        "name": "automod-on",
+        "nameEs": "automodactivar",
+        "description": {
+          "en": "Create or update native Discord anti-raid AutoMod rules",
+          "es": "Crea o actualiza las reglas nativas de AutoMod anti-raid de Discord"
+        },
+        "options": []
+      },
+      {
+        "name": "automod-off",
+        "nameEs": "automoddesactivar",
+        "description": {
+          "en": "Remove Hexguard-managed anti-raid AutoMod rules",
+          "es": "Elimina las reglas anti-raid de AutoMod gestionadas por Hexguard"
         },
         "options": []
       }

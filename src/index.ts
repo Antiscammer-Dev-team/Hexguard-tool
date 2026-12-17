@@ -118,6 +118,8 @@ import {
   syncSocQueuePanel,
 } from './soc-queue.js';
 import { handleRaidCommand, registerRaidProtection } from './raid-runtime.js';
+import { registerMessageFloodProtection } from './message-flood-runtime.js';
+import { handleRaidAutoModCommand } from './raid-automod.js';
 import { handlePlaybookButton, handlePlaybookCommand } from './playbooks.js';
 import { findMatchingDeleteExecutor, GhostPingMonitor } from './ghost-pings.js';
 import { formatSecurityTactic, getAntiNukeTactic } from './tactics.js';
@@ -158,6 +160,7 @@ const intents = [
   GatewayIntentBits.GuildMembers,
   GatewayIntentBits.GuildModeration,
   GatewayIntentBits.GuildMessages,
+  GatewayIntentBits.MessageContent,
   GatewayIntentBits.DirectMessages,
 ];
 if (presences) intents.push(GatewayIntentBits.GuildPresences);
@@ -2244,6 +2247,7 @@ client.on(Events.InteractionCreate, async (i) => {
     }
     if (await handleJoinGateCommand(i)) return;
     if (await handleAutoModPhishingCommand(i)) return;
+    if (await handleRaidAutoModCommand(i)) return;
     if (await handleRaidCommand(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
@@ -2831,5 +2835,6 @@ setInterval(() => {
 }, 60_000).unref();
 startDashboardServer(client);
 registerRaidProtection(client);
+registerMessageFloodProtection(client);
 registerBotScreening(client);
 client.login(token);

@@ -405,7 +405,10 @@ export const raidCommand = new SlashCommandBuilder()
   .setNameLocalizations(names('raid'))
   .setDescription('Configure Raid Mode monitoring')
   .setDescriptionLocalizations(
-    descriptions('Configure Raid Mode monitoring', 'Configura la vigilancia anti-raid'),
+    descriptions(
+      'Configure Raid Mode monitoring',
+      'Configura la vigilancia anti-raid y el bloqueo preventivo',
+    ),
   )
   .setDefaultMemberPermissions(manage)
   .setContexts(InteractionContextType.Guild)
@@ -463,6 +466,117 @@ export const raidCommand = new SlashCommandBuilder()
       .setNameLocalizations(names('desactivar'))
       .setDescription('Disable Raid Mode')
       .setDescriptionLocalizations(descriptions('Disable Raid Mode', 'Desactiva Raid Mode')),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('config')
+      .setNameLocalizations(names('config'))
+      .setDescription('Configure message and webhook flood protection')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Configure message and webhook flood protection',
+          'Configura la protección contra inundaciones de mensajes y webhooks',
+        ),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('mention_limit')
+          .setDescription('AutoMod mention total limit (default 5)')
+          .setMinValue(1)
+          .setMaxValue(50),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('mention_protection_enabled')
+          .setDescription('Enable native mention spam protection'),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('message_threshold')
+          .setDescription('Messages in the burst window (default 6)')
+          .setMinValue(2)
+          .setMaxValue(30),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('message_window')
+          .setDescription('Burst window in seconds (default 5)')
+          .setMinValue(2)
+          .setMaxValue(60),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('repeat_threshold')
+          .setDescription('Identical messages (default 4)')
+          .setMinValue(2)
+          .setMaxValue(20),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('repeat_window')
+          .setDescription('Repeated-message window in seconds (default 10)')
+          .setMinValue(2)
+          .setMaxValue(60),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('timeout_minutes')
+          .setDescription('Timeout in minutes; 0 disables it (default 10)')
+          .setMinValue(0)
+          .setMaxValue(1440),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('webhook_threshold')
+          .setDescription('Webhook messages in its window (default 6)')
+          .setMinValue(2)
+          .setMaxValue(30),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('webhook_window')
+          .setDescription('Webhook window in seconds (default 5)')
+          .setMinValue(2)
+          .setMaxValue(60),
+      )
+      .addStringOption((o) =>
+        o
+          .setName('webhook_action')
+          .setDescription('Webhook spam response')
+          .addChoices(
+            { name: 'Delete webhook', value: 'delete-webhook' },
+            { name: 'Alert only', value: 'alert_only' },
+          ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('message_flood_enabled')
+          .setDescription('Enable or disable message flood detection'),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('automod-on')
+      .setNameLocalizations(names('automodactivar'))
+      .setDescription('Create or update native Discord anti-raid AutoMod rules')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Create or update native Discord anti-raid AutoMod rules',
+          'Crea o actualiza las reglas nativas de AutoMod anti-raid de Discord',
+        ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('automod-off')
+      .setNameLocalizations(names('automoddesactivar'))
+      .setDescription('Remove Hexguard-managed anti-raid AutoMod rules')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Remove Hexguard-managed anti-raid AutoMod rules',
+          'Elimina las reglas anti-raid de AutoMod gestionadas por Hexguard',
+        ),
+      ),
   )
   .addSubcommand((s) =>
     s

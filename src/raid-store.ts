@@ -22,6 +22,17 @@ type SettingsRow = {
   auto_lockdown?: boolean;
   new_account_action?: string;
   log_channel_id?: string | null;
+  mention_raid_protection_enabled?: boolean;
+  mention_total_limit?: number;
+  message_flood_enabled?: boolean;
+  message_flood_threshold?: number;
+  message_flood_window_seconds?: number;
+  repeated_message_threshold?: number;
+  repeated_message_window_seconds?: number;
+  webhook_spam_threshold?: number;
+  webhook_spam_window_seconds?: number;
+  message_flood_timeout_minutes?: number;
+  webhook_spam_action?: string;
 };
 const cache = new Map<string, { value: RaidSettings; expiresAt: number }>();
 export function invalidateRaidSettingsCache(guildId: string) {
@@ -56,11 +67,22 @@ export async function getRaidSettings(guildId: string): Promise<RaidSettings> {
   if (saved && saved.expiresAt > Date.now()) return { ...saved.value };
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY)
     return { ...DEFAULT_RAID_SETTINGS };
-  const rows = (await db(
-    'raid_settings?guild_id=eq.' +
-      encodeURIComponent(guildId) +
-      '&select=enabled,join_threshold,window_seconds,min_account_age_days,auto_lockdown,new_account_action,log_channel_id',
-  )) as SettingsRow[];
+  let rows: SettingsRow[];
+  try {
+    rows = (await db(
+      'raid_settings?guild_id=eq.' +
+        encodeURIComponent(guildId) +
+        '&select=enabled,join_threshold,window_seconds,min_account_age_days,auto_lockdown,new_account_action,log_channel_id,mention_raid_protection_enabled,mention_total_limit,message_flood_enabled,message_flood_threshold,message_flood_window_seconds,repeated_message_threshold,repeated_message_window_seconds,webhook_spam_threshold,webhook_spam_window_seconds,message_flood_timeout_minutes,webhook_spam_action',
+    )) as SettingsRow[];
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/42703|PGRST204|column .* does not exist|schema cache/i.test(message)) throw error;
+    rows = (await db(
+      'raid_settings?guild_id=eq.' +
+        encodeURIComponent(guildId) +
+        '&select=enabled,join_threshold,window_seconds,min_account_age_days,auto_lockdown,new_account_action,log_channel_id',
+    )) as SettingsRow[];
+  }
   const row = rows[0] ?? {};
   const value: RaidSettings = {
     enabled: row.enabled === true,
@@ -70,29 +92,92 @@ export async function getRaidSettings(guildId: string): Promise<RaidSettings> {
     autoLockdown: row.auto_lockdown === true,
     newAccountAction: row.new_account_action === 'timeout' ? 'timeout' : 'alert_only',
     logChannelId: typeof row.log_channel_id === 'string' ? row.log_channel_id : null,
+    mentionRaidProtectionEnabled:
+      row.mention_raid_protection_enabled ?? DEFAULT_RAID_SETTINGS.mentionRaidProtectionEnabled,
+    mentionTotalLimit: Number(row.mention_total_limit ?? DEFAULT_RAID_SETTINGS.mentionTotalLimit),
+    messageFloodEnabled: row.message_flood_enabled ?? DEFAULT_RAID_SETTINGS.messageFloodEnabled,
+    messageFloodThreshold: Number(
+      row.message_flood_threshold ?? DEFAULT_RAID_SETTINGS.messageFloodThreshold,
+    ),
+    messageFloodWindowSeconds: Number(
+      row.message_flood_window_seconds ?? DEFAULT_RAID_SETTINGS.messageFloodWindowSeconds,
+    ),
+    repeatedMessageThreshold: Number(
+      row.repeated_message_threshold ?? DEFAULT_RAID_SETTINGS.repeatedMessageThreshold,
+    ),
+    repeatedMessageWindowSeconds: Number(
+      row.repeated_message_window_seconds ?? DEFAULT_RAID_SETTINGS.repeatedMessageWindowSeconds,
+    ),
+    webhookSpamThreshold: Number(
+      row.webhook_spam_threshold ?? DEFAULT_RAID_SETTINGS.webhookSpamThreshold,
+    ),
+    webhookSpamWindowSeconds: Number(
+      row.webhook_spam_window_seconds ?? DEFAULT_RAID_SETTINGS.webhookSpamWindowSeconds,
+    ),
+    timeoutMinutes: Number(
+      row.message_flood_timeout_minutes ?? DEFAULT_RAID_SETTINGS.timeoutMinutes,
+    ),
+    webhookSpamAction: row.webhook_spam_action === 'alert_only' ? 'alert_only' : 'delete-webhook',
   };
   cache.set(guildId, { value, expiresAt: Date.now() + 10_000 });
   return { ...value };
 }
 export async function saveRaidSettings(guildId: string, settings: RaidSettings, actorId: string) {
-  await db('raid_settings?on_conflict=guild_id', {
-    method: 'POST',
-    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({
-      guild_id: guildId,
-      enabled: settings.enabled,
-      join_threshold: settings.joinThreshold,
-      window_seconds: settings.windowSeconds,
-      min_account_age_days: settings.minAccountAgeDays,
-      auto_lockdown: settings.autoLockdown,
-      new_account_action: settings.newAccountAction,
-      log_channel_id: settings.logChannelId,
-      updated_by: actorId,
-      updated_at: new Date().toISOString(),
-    }),
-  });
+  const payload = {
+    guild_id: guildId,
+    enabled: settings.enabled,
+    join_threshold: settings.joinThreshold,
+    window_seconds: settings.windowSeconds,
+    min_account_age_days: settings.minAccountAgeDays,
+    auto_lockdown: settings.autoLockdown,
+    new_account_action: settings.newAccountAction,
+    log_channel_id: settings.logChannelId,
+    mention_raid_protection_enabled: settings.mentionRaidProtectionEnabled,
+    mention_total_limit: settings.mentionTotalLimit,
+    message_flood_enabled: settings.messageFloodEnabled,
+    message_flood_threshold: settings.messageFloodThreshold,
+    message_flood_window_seconds: settings.messageFloodWindowSeconds,
+    repeated_message_threshold: settings.repeatedMessageThreshold,
+    repeated_message_window_seconds: settings.repeatedMessageWindowSeconds,
+    webhook_spam_threshold: settings.webhookSpamThreshold,
+    webhook_spam_window_seconds: settings.webhookSpamWindowSeconds,
+    message_flood_timeout_minutes: settings.timeoutMinutes,
+    webhook_spam_action: settings.webhookSpamAction,
+    updated_by: actorId,
+    updated_at: new Date().toISOString(),
+  };
+  try {
+    await db('raid_settings?on_conflict=guild_id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/42703|PGRST204|column .* does not exist|schema cache/i.test(message)) throw error;
+    const {
+      mention_raid_protection_enabled,
+      mention_total_limit,
+      message_flood_enabled,
+      message_flood_threshold,
+      message_flood_window_seconds,
+      repeated_message_threshold,
+      repeated_message_window_seconds,
+      webhook_spam_threshold,
+      webhook_spam_window_seconds,
+      message_flood_timeout_minutes,
+      webhook_spam_action,
+      ...legacy
+    } = payload;
+    await db('raid_settings?on_conflict=guild_id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(legacy),
+    });
+  }
   cache.delete(guildId);
 }
+
 export async function getActiveRaidLockdown(guildId: string): Promise<RaidLockdownRecord | null> {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
   const rows = (await db(
