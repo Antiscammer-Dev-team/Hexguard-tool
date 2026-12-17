@@ -14,7 +14,11 @@ import {
   type GuildMember,
 } from 'discord.js';
 import { getScreenableBotRoles, restoreExactRoles } from './bot-screening.js';
-import { applyChannelLockdownSnapshots, restoreChannelLockdownSnapshots } from './raid-runtime.js';
+import {
+  applyChannelLockdownSnapshots,
+  canLockChannel,
+  restoreChannelLockdownSnapshots,
+} from './raid-runtime.js';
 import { formatSecurityTactic, type SecurityTactic } from './tactics.js';
 
 export type PlaybookKey = 'contain-nuke' | 'contain-raid' | 'suspicious-bot';
@@ -295,6 +299,7 @@ async function createSnapshot(
     const channels = await guild.channels.fetch();
     for (const channel of channels.values()) {
       if (!channel || !isWritableChannel(channel)) continue;
+      if (!canLockChannel(channel.permissionsFor(bot))) continue;
 
       const previous = channel.permissionOverwrites.cache.get(guild.roles.everyone.id);
       const allow = previous?.allow.bitfield ?? 0n;
