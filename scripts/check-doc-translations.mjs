@@ -23,15 +23,15 @@ const navPattern = /<nav id="home-navigation"[\s\S]*?<\/nav>/;
 const footerPattern = /<footer class="site-footer wrap">[\s\S]*?<\/footer>/;
 const homeFooterPattern = /<footer class="home-footer">[\s\S]*?<\/footer>/;
 const expectedOrder = [
-  'index.html#inicio',
-  'index.html#funciones',
+  'index.html',
+  'features.html',
   'guide.html',
+  'commands.html',
   'dashboard.html',
   'roadmap.html',
+  'changelog.html',
   'community.html',
-  'privacy.html',
-  'terms.html',
-  'legal.html',
+  'trust.html',
 ];
 
 let expectedNav;
@@ -46,17 +46,7 @@ for (const page of requiredPages) {
     continue;
   }
   if (isHome) {
-    const requiredHomeLinks = [
-      'index.html#inicio',
-      'index.html#funciones',
-      'guide.html',
-      'dashboard.html',
-      'roadmap.html',
-      'community.html',
-      'privacy.html',
-      'terms.html',
-      'legal.html',
-    ];
+    const requiredHomeLinks = expectedOrder;
     const homeLinks = [...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
     for (const href of requiredHomeLinks) {
       if (!homeLinks.includes(href))
