@@ -1073,6 +1073,32 @@ async function dmBuildActions(guild: Guild) {
     isFixActionModuleEnabled(action, modules),
   );
 }
+/** /fix action text for the DM plan: never list permissions Hexguard couldn't give back. */
+function dmActionText(guild: Guild, a: Awaited<ReturnType<typeof dmBuildActions>>[number]) {
+  let desc = a.description;
+  let note = '';
+  const me = guild.members.me;
+  if (a.kind === 'role-permissions' && me) {
+    const grantable = grantablePermissions(
+      [...me.roles.cache.values()].map((r) => ({
+        id: r.id,
+        permissions: r.permissions.bitfield,
+      })),
+      guild.id,
+    );
+    const kept = a.permissions.filter(
+      (name) => (grantable & PermissionFlagsBits[name as keyof typeof PermissionFlagsBits]) === 0n,
+    );
+    if (kept.length) {
+      const removable = a.permissions.filter((name) => !kept.includes(name));
+      desc = removable.length
+        ? 'Remove only: ' + removable.join(', ') + '. Other role permissions remain unchanged.'
+        : 'No permissions will be removed.';
+      note = "\n⚠️ Won't be removed (Hexguard couldn't restore it): " + kept.join(', ');
+    }
+  }
+  return { desc, note };
+}
 async function dmGeneratePlan(
   userId: string,
   guild: Guild,
@@ -1116,7 +1142,7 @@ async function dmGeneratePlan(
   const catalog = actions.map((a) => ({
     id: a.id,
     title: a.title,
-    description: a.description,
+    description: dmActionText(guild, a).desc,
     requiresDoubleConfirmation: a.kind === 'role-permissions' && a.requiresDoubleConfirmation,
   }));
   const prompt =
@@ -1166,32 +1192,7 @@ async function dmGeneratePlan(
     unique
       .map((id, n) => {
         const a = allowed.get(id)!;
-        const me = guild.members.me;
-        let note = '';
-        let desc = a.description;
-        if (a.kind === 'role-permissions' && me) {
-          // Same rule as /fix: never promise removing what Hexguard couldn't give back.
-          const grantable = grantablePermissions(
-            [...me.roles.cache.values()].map((r) => ({
-              id: r.id,
-              permissions: r.permissions.bitfield,
-            })),
-            guild.id,
-          );
-          const kept = a.permissions.filter(
-            (name) =>
-              (grantable & PermissionFlagsBits[name as keyof typeof PermissionFlagsBits]) === 0n,
-          );
-          if (kept.length) {
-            const removable = a.permissions.filter((name) => !kept.includes(name));
-            desc = removable.length
-              ? 'Remove only: ' +
-                removable.join(', ') +
-                '. Other role permissions remain unchanged.'
-              : 'No permissions will be removed.';
-            note = "\n⚠️ Won't be removed (Hexguard couldn't restore it): " + kept.join(', ');
-          }
-        }
+        const { desc, note } = dmActionText(guild, a);
         return n + 1 + '. ' + a.title + ' — ' + desc + note;
       })
       .join('\n') +
