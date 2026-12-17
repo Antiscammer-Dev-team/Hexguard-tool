@@ -613,3 +613,18 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 @media(prefers-reduced-motion:reduce){body.has-scroll-reveals [data-scroll-title]{opacity:1;transform:none;transition:none}.process-visual img{animation:none}.process-step,.audit-scroll-step,.audit-example-meter span,.mascot-card,.mascot-card img{transition:none!important}.process-step{opacity:1;transform:none}.audit-scroll-step{opacity:1}.mascot-card:hover{transform:none!important}}
 
 .metrics-note{margin:-12px 0 30px;color:#8298a7;font-size:10px;line-height:1.6;text-align:center}
+
+
+/* Reusable data tables for policy and trust pages. */
+.data-table-wrap{width:100%;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:5px;background:#0c151d;overscroll-behavior-inline:contain}
+.data-table{width:100%;min-width:680px;border-collapse:collapse;background:#0c151d}
+.data-table th,.data-table td{padding:14px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:11px;line-height:1.7}
+.data-table th{color:var(--cyan);background:#101c26;font:9px var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.data-table td{color:#a2b3bd}
+.data-table tbody tr:nth-child(even){background:#101b25}
+.data-table tbody tr{transition:background-color .16s ease}
+.data-table tbody tr:hover{background:#152633}
+.data-table tbody tr:last-child td{border-bottom:0}
+.data-table td code{overflow-wrap:anywhere;color:#d5e7ee}
+@media(max-width:640px){.data-table-wrap{overflow:visible;border-radius:5px}.data-table{display:block;min-width:0;width:100%}.data-table thead{display:none}.data-table tbody,.data-table tr,.data-table td{display:block;width:100%;box-sizing:border-box}.data-table tr{padding:10px 14px;border-bottom:1px solid var(--line);background:#0c151d}.data-table tbody tr:nth-child(even){background:#101b25}.data-table tr:last-child{border-bottom:0}.data-table td{padding:7px 0;border:0;font-size:11px;overflow-wrap:anywhere}.data-table td::before{display:block;margin-bottom:3px;color:#718996;font:8px var(--mono);letter-spacing:.1em;text-transform:uppercase;content:attr(data-label)}.data-table td:first-child{color:var(--white);font-weight:700}}
+@media(prefers-reduced-motion:reduce){.data-table tbody tr{transition:none}}
