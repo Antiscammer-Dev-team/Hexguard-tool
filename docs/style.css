@@ -677,4 +677,4 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 @media(max-width:820px){.home-nav.menu-open nav{background:#07101b;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 18px 40px rgba(0,0,0,.6);z-index:60}}
 @media(max-width:639px){.top.menu-open nav{background:#07101b;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}}
 .footer-links{align-items:center}
-@media(max-width:639px){.footer-links .status-badge{order:-1;flex:0 0 100%;width:max-content;max-width:max-content;margin-bottom:4px}}
+@media(max-width:639px){.footer-links .status-badge{order:-2;flex:0 0 auto;margin-bottom:4px;line-height:1}.footer-links .status-badge>span{line-height:1}.footer-links::before{content:"";order:-1;flex-basis:100%;height:0}}
