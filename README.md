@@ -55,10 +55,10 @@ After Quest has reviewed and applied `supabase/community-roles.sql`, run `npm ru
 
 ## Discord invite permission tiers
 
-All invite links use the `bot` and `applications.commands` OAuth scopes. None requests `Administrator`.
+All invite links use the `bot` and `applications.commands` OAuth scopes. None requests `Administrator`. Recommended and Full include `Manage Messages` (permission bit 8192) so Raid Mode can remove spam; Audit-only does not.
 
 - Audit-only: https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=85120&integration_type=0&scope=bot+applications.commands
-- Recommended (default): https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454043286&integration_type=0&scope=bot+applications.commands
-- Full: https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454043318&integration_type=0&scope=bot+applications.commands
+- Recommended (default): https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454051478&integration_type=0&scope=bot+applications.commands
+- Full: https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454051510&integration_type=0&scope=bot+applications.commands
 
 Bitfields are composed from `PermissionFlagsBits` in `src/invite-permissions.ts` and locked by exact-value tests.

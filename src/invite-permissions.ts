@@ -20,6 +20,7 @@ const recommendedPermissions = [
   PermissionFlagsBits.ManageChannels,
   PermissionFlagsBits.ManageRoles,
   PermissionFlagsBits.ManageWebhooks,
+  PermissionFlagsBits.ManageMessages,
   PermissionFlagsBits.ModerateMembers,
   PermissionFlagsBits.KickMembers,
   PermissionFlagsBits.BanMembers,
