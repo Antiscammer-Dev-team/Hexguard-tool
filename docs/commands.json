@@ -74,6 +74,24 @@
     "options": []
   },
   {
+    "name": "setup",
+    "nameEs": "configurar",
+    "category": "settings",
+    "categoryLabel": {
+      "en": "Settings",
+      "es": "Ajustes"
+    },
+    "description": {
+      "en": "Start the guided server security setup",
+      "es": "Inicia el asistente guiado de configuración de seguridad"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": []
+  },
+  {
     "name": "audit",
     "nameEs": "auditoria",
     "category": "audit",

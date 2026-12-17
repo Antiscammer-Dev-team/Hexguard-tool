@@ -572,8 +572,22 @@ export const botScreeningCommand = new SlashCommandBuilder()
       ),
   );
 
+export const setupCommand = new SlashCommandBuilder()
+  .setName('setup')
+  .setNameLocalizations(names('configurar'))
+  .setDescription('Start the guided server security setup')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Start the guided server security setup',
+      'Inicia el asistente guiado de configuración de seguridad',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild);
+
 export const commands = [
   botScreeningCommand,
+  setupCommand,
   auditCommand,
   checkCommand,
   scoreCommand,

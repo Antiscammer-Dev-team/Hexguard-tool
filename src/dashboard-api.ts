@@ -33,6 +33,7 @@ import { invalidateRaidSettingsCache } from './raid-store.js';
 import {
   buildSecurityPresetSnapshot,
   describeSecurityPresetChanges,
+  getSecurityPresetRequirementErrors,
   type SecurityPresetName,
   type SecurityPresetSnapshot,
 } from './security-presets.js';
@@ -933,7 +934,7 @@ export function validateTicketDashboardSettings(
   };
 }
 
-type SavedSecurityPresetState = {
+export type SavedSecurityPresetState = {
   activePreset: SecurityPresetName | null;
   previousPreset: SecurityPresetName | null;
   previousSnapshot: SecurityPresetSnapshot | null;
@@ -951,7 +952,7 @@ function isSecurityPresetSnapshot(value: unknown): value is SecurityPresetSnapsh
       typeof candidate.raid === 'object',
   );
 }
-async function getSecurityPresetConfiguration(guildId: string): Promise<{
+export async function getSecurityPresetConfiguration(guildId: string): Promise<{
   snapshot: SecurityPresetSnapshot;
   state: SavedSecurityPresetState;
 }> {
@@ -1024,57 +1025,59 @@ async function getSecurityPresetConfiguration(guildId: string): Promise<{
     },
   };
 }
-function validateSecurityPresetTarget(guild: Guild, target: SecurityPresetSnapshot): string | null {
-  const bot = guild.members.me;
-  if (!bot?.permissions.has(PermissionFlagsBits.ViewAuditLog)) {
-    return 'Hexguard needs View Audit Log to enable Anti-nuke monitoring.';
-  }
-  const logChannelId = target.antiNuke.logChannelId;
-  if (!logChannelId || target.raid.logChannelId !== logChannelId) {
-    return 'Choose one shared text log channel for Anti-nuke and Raid Mode.';
-  }
-  const channel = guild.channels.cache.get(logChannelId);
-  if (
-    !channel ||
-    (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)
-  ) {
-    return 'The selected log channel must be an existing text or announcement channel in this server.';
-  }
-  const channelPermissions = channel.permissionsFor(bot);
-  if (
-    !channelPermissions?.has([
-      PermissionFlagsBits.ViewChannel,
-      PermissionFlagsBits.SendMessages,
-      PermissionFlagsBits.EmbedLinks,
-    ])
-  ) {
-    return 'Hexguard needs View Channel, Send Messages and Embed Links in the selected log channel.';
-  }
-  if (target.antiNuke.actionsEnabled && !bot.permissions.has(PermissionFlagsBits.ManageRoles)) {
-    return 'Hexguard needs Manage Roles for the selected automatic Anti-nuke response.';
-  }
-  if (target.antiNuke.responseAction === 'quarantine') {
-    const roleId = target.antiNuke.quarantineRoleId;
-    const role = roleId ? guild.roles.cache.get(roleId) : null;
-    if (!role || role.id === guild.id || role.managed) {
-      return 'Búnker requires an existing, unmanaged quarantine role.';
-    }
-    if (
-      !bot.permissions.has(PermissionFlagsBits.ManageRoles) ||
-      bot.roles.highest.comparePositionTo(role) <= 0
-    ) {
-      return 'The quarantine role must be below Hexguard and Hexguard must have Manage Roles.';
-    }
-  }
-  if (
-    target.raid.autoLockdown &&
-    (!bot.permissions.has(PermissionFlagsBits.ManageChannels) ||
-      !bot.permissions.has(PermissionFlagsBits.ManageGuild))
-  ) {
-    return 'Búnker requires Hexguard to have Manage Channels and Manage Server for reversible raid lockdowns.';
-  }
-  return null;
+export function validateSecurityPresetTarget(
+  guild: Guild,
+  target: SecurityPresetSnapshot,
+): string | null {
+  return getSecurityPresetRequirementErrors(guild, target)[0] ?? null;
 }
+
+export async function applySecurityPresetFromWizard(
+  guild: Guild,
+  guildId: string,
+  actor: { id: string; username: string },
+  preset: SecurityPresetName,
+  before: SecurityPresetSnapshot,
+  beforeState: SavedSecurityPresetState,
+  target: SecurityPresetSnapshot,
+): Promise<void> {
+  const { snapshot: latest, state: latestState } = await getSecurityPresetConfiguration(guildId);
+  if (
+    JSON.stringify(latest) !== JSON.stringify(before) ||
+    JSON.stringify(latestState) !== JSON.stringify(beforeState)
+  ) {
+    throw new Error(
+      'Security settings changed during setup. Run /setup again to review a fresh preview.',
+    );
+  }
+  const requirementError = validateSecurityPresetTarget(guild, target);
+  if (requirementError) throw new Error(requirementError);
+  await db('rpc/apply_guild_security_preset', {
+    method: 'POST',
+    body: JSON.stringify({
+      p_guild_id: guildId,
+      p_active_preset: preset,
+      p_anti_nuke: target.antiNuke,
+      p_raid: target.raid,
+      p_previous_preset: beforeState.activePreset,
+      p_previous_snapshot: before,
+      p_updated_by: actor.id,
+    }),
+  });
+  antiNukeCache.delete(guildId);
+  invalidateRaidSettingsCache(guildId);
+  await recordDashboardChange(
+    guildId,
+    actor,
+    'security_preset.applied',
+    'Security preset applied through /setup: ' + preset,
+    {
+      preset,
+      changes: describeSecurityPresetChanges(before, target),
+    },
+  );
+}
+
 function isMissingSecurityPresetSchemaError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   return (

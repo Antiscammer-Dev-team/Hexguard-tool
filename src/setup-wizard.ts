@@ -1,0 +1,296 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelType,
+  StringSelectMenuBuilder,
+  type ChatInputCommandInteraction,
+  type MessageComponentInteraction,
+} from 'discord.js';
+import { applySecurityPresetFromWizard, getSecurityPresetConfiguration } from './dashboard-api.js';
+import {
+  buildSecurityPresetSnapshot,
+  describeSecurityPresetChanges,
+  getSecurityPresetRequirementErrors,
+  type SecurityPresetName,
+} from './security-presets.js';
+
+const WIZARD_TIMEOUT_MS = 120_000;
+
+export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise<void> {
+  const guild = i.guild;
+  if (!guild || !i.inGuild()) {
+    await i.editReply('Run /setup in a server where Hexguard is installed.');
+    return;
+  }
+  const spanish = i.locale.toLowerCase().startsWith('es');
+  const channels = guild.channels.cache
+    .filter(
+      (channel) =>
+        channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement,
+    )
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .first(25);
+  if (!channels.length) {
+    await i.editReply(
+      spanish
+        ? 'No hay canales de texto disponibles para los registros de seguridad.'
+        : 'There are no text channels available for security logs.',
+    );
+    return;
+  }
+
+  const filter = (component: MessageComponentInteraction) => component.user.id === i.user.id;
+  const channelMenu = new StringSelectMenuBuilder()
+    .setCustomId('setup:channel')
+    .setPlaceholder(spanish ? 'Elige el canal de registro' : 'Choose the log channel')
+    .addOptions(
+      channels.map((channel) => ({
+        label: channel.name.slice(0, 100),
+        value: channel.id,
+      })),
+    );
+  let message = await i.editReply({
+    content: spanish
+      ? '**Configuración de seguridad · Paso 1/3**\nElige el canal donde Hexguard enviará las alertas de Anti-nuke y Raid.'
+      : '**Security setup · Step 1/3**\nChoose the channel where Hexguard will send Anti-nuke and Raid alerts.',
+    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(channelMenu)],
+  });
+
+  const channelChoice = await message
+    .awaitMessageComponent({ filter, time: WIZARD_TIMEOUT_MS })
+    .catch(() => null);
+  if (!channelChoice || !channelChoice.isStringSelectMenu()) {
+    await i.editReply({
+      content: spanish
+        ? 'El asistente ha caducado. No se ha aplicado ningún cambio.'
+        : 'The setup wizard expired. No changes were applied.',
+      components: [],
+    });
+    return;
+  }
+  const logChannelId = channelChoice.values[0];
+  await channelChoice.deferUpdate();
+
+  const presetMenu = new StringSelectMenuBuilder()
+    .setCustomId('setup:preset')
+    .setPlaceholder(spanish ? 'Elige un modo de protección' : 'Choose a security preset')
+    .addOptions(
+      {
+        label: 'Vigilar',
+        value: 'watch',
+        description: spanish
+          ? 'Supervisión y alertas, sin acciones automáticas.'
+          : 'Monitoring and alerts; no automatic actions.',
+      },
+      {
+        label: 'Proteger',
+        value: 'protect',
+        description: spanish
+          ? 'Retirada reversible de roles, sin dry-run.'
+          : 'Reversible role removal, with dry-run off.',
+      },
+      {
+        label: 'Búnker',
+        value: 'bunker',
+        description: spanish
+          ? 'Cuarentena y bloqueo anti-raid reversible.'
+          : 'Quarantine and reversible raid lockdown.',
+      },
+    );
+  message = await i.editReply({
+    content: spanish
+      ? '**Configuración de seguridad · Paso 2/3**\nCanal elegido: <#' +
+        logChannelId +
+        '>\nElige el nivel de protección. Todavía no se ha cambiado ningún ajuste.'
+      : '**Security setup · Step 2/3**\nSelected channel: <#' +
+        logChannelId +
+        '>\nChoose the protection level. No settings have been changed.',
+    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(presetMenu)],
+  });
+  const presetChoice = await message
+    .awaitMessageComponent({ filter, time: WIZARD_TIMEOUT_MS })
+    .catch(() => null);
+  if (!presetChoice || !presetChoice.isStringSelectMenu()) {
+    await i.editReply({
+      content: spanish
+        ? 'El asistente ha caducado. No se ha aplicado ningún cambio.'
+        : 'The setup wizard expired. No changes were applied.',
+      components: [],
+    });
+    return;
+  }
+  const preset = presetChoice.values[0] as SecurityPresetName;
+  await presetChoice.deferUpdate();
+
+  let quarantineRoleId: string | null = null;
+  if (preset === 'bunker') {
+    const bot = guild.members.me;
+    const roles = guild.roles.cache
+      .filter(
+        (role) =>
+          role.id !== guild.id &&
+          !role.managed &&
+          Boolean(bot && bot.roles.highest.comparePositionTo(role) > 0),
+      )
+      .sort((a, b) => b.position - a.position)
+      .first(25);
+    if (!roles.length) {
+      await i.editReply({
+        content: spanish
+          ? 'No hay roles de cuarentena válidos por debajo del rol de Hexguard. Ajusta la jerarquía y vuelve a ejecutar /setup. No se ha aplicado ningún cambio.'
+          : 'There are no valid quarantine roles below Hexguard. Adjust the role hierarchy and run /setup again. No changes were applied.',
+        components: [],
+      });
+      return;
+    }
+    const roleMenu = new StringSelectMenuBuilder()
+      .setCustomId('setup:quarantine-role')
+      .setPlaceholder(spanish ? 'Elige el rol de cuarentena' : 'Choose the quarantine role')
+      .addOptions(roles.map((role) => ({ label: role.name.slice(0, 100), value: role.id })));
+    message = await i.editReply({
+      content: spanish
+        ? '**Configuración de seguridad · Paso 3/3**\nElige un rol de cuarentena. Debe estar por debajo del rol más alto de Hexguard.'
+        : '**Security setup · Step 3/3**\nChoose a quarantine role. It must be below Hexguard’s highest role.',
+      components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(roleMenu)],
+    });
+    const roleChoice = await message
+      .awaitMessageComponent({ filter, time: WIZARD_TIMEOUT_MS })
+      .catch(() => null);
+    if (!roleChoice || !roleChoice.isStringSelectMenu()) {
+      await i.editReply({
+        content: spanish
+          ? 'El asistente ha caducado. No se ha aplicado ningún cambio.'
+          : 'The setup wizard expired. No changes were applied.',
+        components: [],
+      });
+      return;
+    }
+    quarantineRoleId = roleChoice.values[0] ?? null;
+    await roleChoice.deferUpdate();
+  }
+
+  let before: Awaited<ReturnType<typeof getSecurityPresetConfiguration>>['snapshot'];
+  let beforeState: Awaited<ReturnType<typeof getSecurityPresetConfiguration>>['state'];
+  try {
+    const current = await getSecurityPresetConfiguration(guild.id);
+    before = current.snapshot;
+    beforeState = current.state;
+  } catch {
+    await i.editReply({
+      content: spanish
+        ? 'No se pudo leer la configuración de seguridad. Comprueba que Quest haya aplicado las migraciones SQL necesarias. No se ha cambiado nada.'
+        : 'The security configuration could not be read. Check that Quest has applied the required SQL migrations. Nothing was changed.',
+      components: [],
+    });
+    return;
+  }
+
+  const target = buildSecurityPresetSnapshot(before, preset, {
+    logChannelId,
+    quarantineRoleId,
+  });
+  const missing = getSecurityPresetRequirementErrors(guild, target);
+  if (missing.length) {
+    await i.editReply({
+      content:
+        (spanish
+          ? '**Faltan permisos o requisitos:**\n'
+          : '**Missing permissions or requirements:**\n') +
+        missing.map((item) => '• ' + item).join('\n') +
+        (spanish
+          ? '\n\nNo se ha aplicado ningún cambio. Corrige los requisitos y vuelve a ejecutar /setup.'
+          : '\n\nNo changes were applied. Fix these requirements and run /setup again.'),
+      components: [],
+    });
+    return;
+  }
+
+  const changes = describeSecurityPresetChanges(before, target);
+  const presetLabel = preset === 'watch' ? 'Vigilar' : preset === 'protect' ? 'Proteger' : 'Búnker';
+  const summary =
+    (spanish
+      ? '**Revisión final · Nada se ha aplicado todavía**\n'
+      : '**Final review · Nothing has been applied yet**\n') +
+    (spanish ? 'Canal: ' : 'Log channel: ') +
+    '<#' +
+    logChannelId +
+    '>\n' +
+    (spanish ? 'Modo: ' : 'Preset: ') +
+    presetLabel +
+    (quarantineRoleId
+      ? '\n' +
+        (spanish ? 'Rol de cuarentena: ' : 'Quarantine role: ') +
+        '<@&' +
+        quarantineRoleId +
+        '>'
+      : '') +
+    '\n\n' +
+    (changes.length
+      ? changes
+          .map((change) => '• ' + change.setting + ': ' + change.before + ' → ' + change.after)
+          .join('\n')
+      : spanish
+        ? 'No hay diferencias de configuración.'
+        : 'There are no configuration differences.') +
+    (spanish
+      ? '\n\nConfirma expresamente para aplicar estos ajustes.'
+      : '\n\nExplicitly confirm to apply these settings.');
+  const confirmRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId('setup:confirm')
+      .setLabel(spanish ? 'Confirmar y aplicar' : 'Confirm and apply')
+      .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId('setup:cancel')
+      .setLabel(spanish ? 'Cancelar' : 'Cancel')
+      .setStyle(ButtonStyle.Secondary),
+  );
+  message = await i.editReply({ content: summary, components: [confirmRow] });
+  const finalChoice = await message
+    .awaitMessageComponent({ filter, time: WIZARD_TIMEOUT_MS })
+    .catch(() => null);
+  if (!finalChoice || !finalChoice.isButton()) {
+    await i.editReply({
+      content: spanish
+        ? 'El asistente ha caducado. No se ha aplicado ningún cambio.'
+        : 'The setup wizard expired. No changes were applied.',
+      components: [],
+    });
+    return;
+  }
+  await finalChoice.deferUpdate();
+  if (finalChoice.customId === 'setup:cancel') {
+    await i.editReply({
+      content: spanish
+        ? 'Configuración cancelada. No se ha aplicado ningún cambio.'
+        : 'Setup cancelled. No changes were applied.',
+      components: [],
+    });
+    return;
+  }
+  try {
+    await applySecurityPresetFromWizard(
+      guild,
+      guild.id,
+      { id: i.user.id, username: i.user.username },
+      preset,
+      before,
+      beforeState,
+      target,
+    );
+    await i.editReply({
+      content: spanish
+        ? 'Configuración aplicada correctamente.'
+        : 'Security setup applied successfully.',
+      components: [],
+    });
+  } catch (error) {
+    await i.editReply({
+      content:
+        (spanish ? 'No se ha aplicado la configuración: ' : 'The configuration was not applied: ') +
+        (error instanceof Error ? error.message : 'Unexpected error'),
+      components: [],
+    });
+  }
+}

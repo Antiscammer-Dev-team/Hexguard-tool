@@ -61,6 +61,7 @@ import { filterFindings, runAudit } from './audit.js';
 import { buildAuditPages } from './embed.js';
 import { buildHelpEmbed } from './commandHelp.js';
 import { commands } from './commands.js';
+import { handleSetupWizard } from './setup-wizard.js';
 import { registerCommands } from './registerCommands.js';
 import { buildFixActions, type FixAction } from './fix.js';
 import { isFixActionModuleEnabled } from './fix-modules.js';
@@ -1765,6 +1766,10 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleRaidCommand(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     const commandName = normalizeCommand(i.commandName);
+    if (commandName === 'setup') {
+      await handleSetupWizard(i);
+      return;
+    }
     if (commandName === 'tickets' && i.options.getSubcommand() === 'setup') {
       await runTicketHandlerSafely(
         i as unknown as TicketErrorInteraction,

@@ -4,6 +4,7 @@ import { DEFAULT_RAID_SETTINGS } from '../src/raid.js';
 import {
   buildSecurityPresetSnapshot,
   describeSecurityPresetChanges,
+  getSecurityPresetRequirementErrors,
   type SecurityPresetSnapshot,
 } from '../src/security-presets.js';
 
@@ -70,5 +71,45 @@ describe('dashboard security presets', () => {
     const changes = describeSecurityPresetChanges(current, next);
     expect(changes.some((change) => change.setting === 'Anti-nuke response')).toBe(true);
     expect(changes.some((change) => change.setting === 'Minimum account age')).toBe(true);
+  });
+});
+
+describe('security preset setup requirements', () => {
+  it('lists every missing permission and role-hierarchy requirement for Búnker', () => {
+    const target = buildSecurityPresetSnapshot(current, 'bunker', {
+      logChannelId: 'logs',
+      quarantineRoleId: 'quarantine',
+    });
+    const guild = {
+      id: 'guild',
+      members: {
+        me: {
+          permissions: { has: () => false },
+          roles: { highest: { comparePositionTo: () => -1 } },
+        },
+      },
+      channels: {
+        cache: new Map([
+          ['logs', { type: 0, permissionsFor: () => ({ has: () => false }) }],
+        ]),
+      },
+      roles: { cache: new Map([['quarantine', { id: 'quarantine', managed: false }]]) },
+    } as never;
+    const missing = getSecurityPresetRequirementErrors(guild, target);
+    expect(missing).toContain('Missing server permission: View Audit Log.');
+    expect(missing).toContain('Missing channel permission: View Channel.');
+    expect(missing).toContain('Missing channel permission: Send Messages.');
+    expect(missing).toContain('Missing channel permission: Embed Links.');
+    expect(missing).toContain('Missing server permission: Manage Roles.');
+    expect(missing).toContain('The quarantine role must be below Hexguard in the role hierarchy.');
+    expect(missing).toContain('Missing server permission: Manage Channels.');
+    expect(missing).toContain('Missing server permission: Manage Server.');
+    const mismatchedLogs = {
+      ...target,
+      raid: { ...target.raid, logChannelId: 'different-log' },
+    };
+    expect(getSecurityPresetRequirementErrors(guild, mismatchedLogs)).toContain(
+      'Choose one shared text log channel for Anti-nuke and Raid Mode.',
+    );
   });
 });

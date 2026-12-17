@@ -1,3 +1,4 @@
+import { ChannelType, PermissionFlagsBits, type Guild } from 'discord.js';
 import type { AntiNukeSettings } from './antinuke.js';
 import type { RaidSettings } from './raid.js';
 
@@ -81,4 +82,61 @@ export function describeSecurityPresetChanges(
   return values
     .filter(([, previous, next]) => previous !== next)
     .map(([setting, previous, next]) => ({ setting, before: previous, after: next }));
+}
+
+export function getSecurityPresetRequirementErrors(
+  guild: Guild,
+  target: SecurityPresetSnapshot,
+): string[] {
+  const missing: string[] = [];
+  const bot = guild.members.me;
+  if (!bot) return ['Hexguard must be present in the server before setup can continue.'];
+  if (!bot.permissions.has(PermissionFlagsBits.ViewAuditLog)) {
+    missing.push('Missing server permission: View Audit Log.');
+  }
+  const logChannelId = target.antiNuke.logChannelId;
+  if (!logChannelId || target.raid.logChannelId !== logChannelId) {
+    missing.push('Choose one shared text log channel for Anti-nuke and Raid Mode.');
+  }
+  const channel = logChannelId ? guild.channels.cache.get(logChannelId) : null;
+  if (!channel) {
+    missing.push('Choose an existing text or announcement channel for security logs.');
+  } else if (
+    channel.type !== ChannelType.GuildText &&
+    channel.type !== ChannelType.GuildAnnouncement
+  ) {
+    missing.push('The security log channel must be a text or announcement channel.');
+  } else {
+    const permissions = channel.permissionsFor(bot);
+    if (!permissions?.has(PermissionFlagsBits.ViewChannel)) {
+      missing.push('Missing channel permission: View Channel.');
+    }
+    if (!permissions?.has(PermissionFlagsBits.SendMessages)) {
+      missing.push('Missing channel permission: Send Messages.');
+    }
+    if (!permissions?.has(PermissionFlagsBits.EmbedLinks)) {
+      missing.push('Missing channel permission: Embed Links.');
+    }
+  }
+  if (target.antiNuke.actionsEnabled && !bot.permissions.has(PermissionFlagsBits.ManageRoles)) {
+    missing.push('Missing server permission: Manage Roles.');
+  }
+  if (target.antiNuke.responseAction === 'quarantine') {
+    const roleId = target.antiNuke.quarantineRoleId;
+    const role = roleId ? guild.roles.cache.get(roleId) : null;
+    if (!role || role.id === guild.id || role.managed) {
+      missing.push('Búnker requires an existing, unmanaged quarantine role.');
+    } else if (bot.roles.highest.comparePositionTo(role) <= 0) {
+      missing.push('The quarantine role must be below Hexguard in the role hierarchy.');
+    }
+  }
+  if (target.raid.autoLockdown) {
+    if (!bot.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      missing.push('Missing server permission: Manage Channels.');
+    }
+    if (!bot.permissions.has(PermissionFlagsBits.ManageGuild)) {
+      missing.push('Missing server permission: Manage Server.');
+    }
+  }
+  return missing;
 }

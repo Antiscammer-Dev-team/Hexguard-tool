@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as commandExports from '../src/commands.js';
-import { commands, auditCommand, ticketsCommand } from '../src/commands.js';
+import { commands, auditCommand, ticketsCommand, setupCommand } from '../src/commands.js';
 import { buildHelpEmbed } from '../src/commandHelp.js';
 import { InteractionContextType, SlashCommandBuilder } from 'discord.js';
 
@@ -13,6 +13,14 @@ describe('slash command registry', () => {
     expect(exportedCommands.length).toBeGreaterThan(0);
     for (const [, command] of exportedCommands) expect(commands).toContain(command);
     expect(commands.map((command) => command.name)).toContain('tickets');
+  });
+
+  it('registers the guided setup command without configuration side effects', () => {
+    const json = setupCommand.toJSON();
+    expect(json.name).toBe('setup');
+    expect(json.name_localizations?.['es-ES']).toBe('configurar');
+    expect(json.options).toEqual([]);
+    expect(commands).toContain(setupCommand);
   });
 
   it('removes the redundant audit category subcommand', () => {
