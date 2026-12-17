@@ -4,6 +4,8 @@ All notable changes to Hexguard are documented here.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-17
+
 ### Changed
 
 - The optional DM AI assistant now uses Cloudflare Workers AI (Mistral Small 3.1) instead of Google Gemini: no training on content, no retention after the request, covered by Cloudflare's DPA. A shared daily budget keeps it inside the free allowance and replies "try again tomorrow" when it is used up. Earlier Gemini consents no longer count; users see the updated notice again. Still disabled by default (`ENABLE_DM_AI=false`).
@@ -11,6 +13,12 @@ All notable changes to Hexguard are documented here.
 
 ### Fixed
 
+- `/lockdown` pauses invites with Discord incident actions (auto-expiring) instead of the legacy invite toggle that failed with Missing Access; it keeps the log channel writable, reports what really happened, and logs when the lockdown is lifted.
+- `/fix` removes only permissions Hexguard can grant back (excluding those inherited from @everyone), shows the rest as "won't be removed", and Undo restores whatever it can and reports the rest; failed undos are logged.
+- `/fix` and `/playbook` buttons survive restarts (state in the button), and results on private messages no longer fail with Unknown Message.
+- `/playbook` Contain raid/nuke apply and undo work end to end, spare the log channel, post their outcome to the log channel and update the preview embed; option names follow the user's language.
+- `/audit` passing checks show a clear confirmation instead of recommendations or an empty field; `/score` and audit texts are localized.
+- Dashboard Logs page with "Load older cases" paging and a fallback log channel for fix/raid history.
 - Every open critical finding now lowers the score (extra uncapped penalty), and any open critical caps the score at 69 ("needs attention"); warnings keep their per-category caps.
 - Slash commands are synchronised with Discord on every deploy; `/version` reports version, commit and registered command count.
 - Dashboard change history no longer drops preset, anti-nuke, tickets and retention changes.
