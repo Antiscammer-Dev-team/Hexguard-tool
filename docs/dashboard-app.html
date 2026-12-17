@@ -220,8 +220,8 @@ button:not(.primary):hover{border-color:#00cfc7}
 <div class="footer-bottom"><span>© 2026 Hexguard · HexDrifter0</span><span data-en="Not affiliated with Discord Inc." data-es="No afiliado a Discord Inc.">Not affiliated with Discord Inc.</span><span>EN / ES</span></div></footer><script src="https://hexguard.pages.dev/home.js?v=20261216" defer></script>
 <script>
 (()=>{"use strict";
-const $=id=>document.getElementById(id),api=async(path,options={})=>{const response=await fetch(path,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Request failed ("+response.status+")");return data};
-let csrf="",selected="",settings=null,channels=[],selectedName="",fixPreviewToken="",fixUndoToken="",settingsSnapshot=null,ticketSettings=null,ticketRoles=[],ticketChannels=[],ticketError="",antiNukeSettings=null,antiNukeOwnerId="",antiNukeChannels=[],antiNukeRoles=[],presetData=null,presetPreviewToken="";
+const $=id=>document.getElementById(id),api=async(path,options={})=>{const response=await fetch(path,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(data.error||"Request failed ("+response.status+")");error.status=response.status;error.data=data;throw error}return data};
+let csrf="",selected="",settings=null,channels=[],selectedName="",fixPreviewToken="",fixUndoToken="",settingsSnapshot=null,ticketSettings=null,ticketRoles=[],ticketChannels=[],ticketError="",antiNukeSettings=null,antiNukeOwnerId="",antiNukeChannels=[],antiNukeRoles=[],presetData=null,presetPreviewToken="",presetRequestedName="";
 let language=localStorage.getItem("hexguard-dashboard-language")==="es"?"es":"en";
 const t=(en,es)=>language==="es"?es:en;
 function applyLanguage(){document.documentElement.lang=language;document.querySelectorAll("[data-en][data-es]").forEach(el=>{el.textContent=el.dataset[language]});document.querySelectorAll("[data-alt-en][data-alt-es]").forEach(el=>el.setAttribute("alt",el.dataset[language==="en"?"altEn":"altEs"]));document.querySelectorAll("[data-placeholder-en][data-placeholder-es]").forEach(el=>{el.placeholder=el.dataset["placeholder"+(language==="en"?"En":"Es")]});$("language").textContent=language==="en"?"ES":"EN";$("language").setAttribute("aria-label",t("Switch language","Cambiar idioma"));$("sidebar-toggle").textContent=t("☰ Modules","☰ Módulos");$("sidebar-toggle").setAttribute("aria-label",t("Open modules","Abrir módulos"));$("guild-filter").setAttribute("aria-label",t("Filter servers","Filtrar servidores"));$("dashboard-sidebar").setAttribute("aria-label",t("Dashboard modules","Módulos del panel"));document.querySelector(".module-nav").setAttribute("aria-label",t("Dashboard navigation","Navegación del panel"));document.dispatchEvent(new CustomEvent("hexguard:language",{detail:{language}}));}
@@ -492,6 +492,7 @@ function renderSecurityPresets(data){
 }
 async function previewSecurityPreset(preset){
  if(!selected)return;
+ presetRequestedName=preset;
  const root=$("security-presets");presetPreviewToken="";root.querySelectorAll(".fix-preview").forEach(item=>item.remove());root.querySelectorAll(".status.error").forEach(item=>item.remove());
  try{
   const data=await api("/api/guilds/"+selected+"/presets/preview",{method:"POST",headers:{"X-CSRF-Token":csrf,"Accept-Language":language},body:JSON.stringify({preset,logChannelId:$("security-preset-log-channel")?.value||null,quarantineRoleId:$("security-preset-quarantine-role")?.value||null})});
@@ -503,10 +504,12 @@ async function previewSecurityPreset(preset){
   for(const change of data.changes){const row=node("div","row"),copy=node("div");copy.append(node("b","",change.setting),node("small","muted",change.before+" → "+change.after));row.append(copy);list.append(row)}
   preview.append(list);
   const confirmLabel=node("label","module-switch"),check=document.createElement("input");check.type="checkbox";check.id="security-preset-confirm-check";confirmLabel.append(check,node("span","",t("I have reviewed and approve these exact changes.","He revisado y apruebo estos cambios exactos.")));preview.append(confirmLabel);
-  const actions=node("div","actions"),confirm=node("button","primary",data.undo?t("Confirm restoration","Confirmar restauración"):t("Confirm and apply preset","Confirmar y aplicar modo")),cancel=node("button","",t("Cancel preview","Cancelar vista previa"));
+  const confirmError=node("p","status error hidden","");confirmError.id="security-preset-confirm-error";confirmError.setAttribute("role","alert");preview.append(confirmError);
+  const actions=node("div","actions"),confirm=node("button","primary",data.undo?t("Confirm restoration","Confirmar restauración"):t("Confirm and apply preset","Confirmar y aplicar modo")),cancel=node("button","",t("Cancel preview","Cancelar vista previa")),again=node("button","",t("Preview again","Previsualizar de nuevo"));
   confirm.type="button";confirm.disabled=true;check.addEventListener("change",()=>{confirm.disabled=!check.checked});confirm.addEventListener("click",confirmSecurityPreset);
+  again.type="button";again.id="security-preset-preview-again";again.classList.add("hidden");again.addEventListener("click",()=>previewSecurityPreset(presetRequestedName));
   cancel.type="button";cancel.addEventListener("click",()=>{const logChannelId=$("security-preset-log-channel")?.value||"";const quarantineRoleId=$("security-preset-quarantine-role")?.value||"";presetPreviewToken="";renderSecurityPresets(presetData);if($("security-preset-log-channel"))$("security-preset-log-channel").value=logChannelId;if($("security-preset-quarantine-role"))$("security-preset-quarantine-role").value=quarantineRoleId});
-  actions.append(confirm,cancel);preview.append(actions);root.append(preview);
+  actions.append(confirm,cancel,again);preview.append(actions);root.append(preview);
  }catch(error){const status=node("p","status error",error.message);root.append(status)}
 }
 async function confirmSecurityPreset(){
@@ -520,7 +523,17 @@ async function confirmSecurityPreset(){
   presetData=presets;antiNukeSettings=antiNuke.settings||null;antiNukeOwnerId=antiNuke.ownerId||"";antiNukeChannels=antiNuke.channels||[];antiNukeRoles=antiNuke.roles||[];
   renderSecurityPresets(presets);renderAntiNukeSettings(antiNuke);
   message(t("Security preset applied. The previous configuration can be restored from this panel.","Modo de protección aplicado. Puedes restaurar la configuración anterior desde este panel."));
- }catch(error){const root=$("security-presets");root.append(node("p","status error",error.message));if(button)button.disabled=false}
+ }catch(error){
+  const preview=$("security-presets").querySelector(".fix-preview");
+  const status=preview?.querySelector("#security-preset-confirm-error");
+  if(status){status.textContent=error.message;status.classList.remove("hidden")}
+  const again=preview?.querySelector("#security-preset-preview-again");
+  if([409,410].includes(error.status)){
+   presetPreviewToken="";
+   if(again)again.classList.remove("hidden");
+   if(button)button.disabled=true;
+  }else if(button)button.disabled=false;
+ }
 }
 function renderAntiNukeSettings(data){
  const root=$("antinuke-settings");root.replaceChildren();

@@ -43,6 +43,7 @@ import {
   isMissingAuditHistoryRetentionColumnError,
 } from './audit-history.js';
 import { verifyTurnstileToken } from './turnstile.js';
+import { securityPresetConflict } from './security-preset-fingerprint.js';
 import { DEFAULT_RAID_SETTINGS, type RaidSettings } from './raid.js';
 import { getRaidSettings, invalidateRaidSettingsCache, saveRaidSettings } from './raid-store.js';
 import {
@@ -1809,6 +1810,7 @@ export function startDashboardServer(
               if (!state.previousSnapshot) {
                 json(res, 409, {
                   error: 'There is no previous security configuration available to restore.',
+                  changed: [],
                 });
                 return;
               }
@@ -1839,7 +1841,7 @@ export function startDashboardServer(
             }
             const requirementError = validateSecurityPresetTarget(serverGuild, target);
             if (requirementError) {
-              json(res, 409, { error: requirementError });
+              json(res, 409, { error: requirementError, changed: [] });
               return;
             }
             const token = randomBytes(24).toString('base64url');
@@ -1850,8 +1852,8 @@ export function startDashboardServer(
               preset: requested,
               activePresetAfter,
               previousPreset,
-              before,
-              beforeState: state,
+              before: structuredClone(before),
+              beforeState: structuredClone(state),
               target,
               undo,
               createdAt: Date.now(),
@@ -1882,20 +1884,29 @@ export function startDashboardServer(
             }
             const { snapshot: latest, state: latestState } =
               await getSecurityPresetConfiguration(id);
-            if (
-              JSON.stringify(latest) !== JSON.stringify(pending.before) ||
-              JSON.stringify(latestState) !== JSON.stringify(pending.beforeState)
-            ) {
+            const conflict = securityPresetConflict(
+              pending.before,
+              pending.beforeState,
+              latest,
+              latestState,
+            );
+            if (conflict) {
+              console.warn('Security preset preview rejected because managed settings changed:', {
+                guildId: id,
+                preset: pending.preset,
+                changed: conflict.changed,
+              });
               pendingDashboardPresets.delete(token);
-              json(res, 409, {
+              json(res, conflict.status, {
                 error:
                   'Security settings changed after the preview. Review a fresh preview before confirming.',
+                changed: conflict.changed,
               });
               return;
             }
             const requirementError = validateSecurityPresetTarget(serverGuild, pending.target);
             if (requirementError) {
-              json(res, 409, { error: requirementError });
+              json(res, 409, { error: requirementError, changed: [] });
               return;
             }
             await db('rpc/apply_guild_security_preset', {

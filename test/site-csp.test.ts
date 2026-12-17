@@ -29,6 +29,11 @@ describe('site Content-Security-Policy', () => {
     expect(directive('script-src')).not.toContain('unsafe-inline');
     expect(directive('style-src')).not.toContain('unsafe-inline');
   });
+  it('includes the dashboard preset-recovery script hash', () => {
+    expect(directive('script-src')).toContain(
+      "'sha256-ASSRhNm9vPJo0mDA99+8zZAqUDrAQLRAEBJ3Pl5GyX4='",
+    );
+  });
   it('lists a hash for every inline script and style (update docs/_headers after editing them)', () => {
     for (const entry of inline.script)
       expect(directive('script-src'), entry).toContain(entry.split(' ')[1]);
