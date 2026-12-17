@@ -57,6 +57,21 @@ jobs:
           fi
           echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
       - run: npm ci
+      - name: Wait until the release is verified live (version + registered commands)
+        if: env.DRY_RUN != 'true' && env.MODE == 'release'
+        run: |
+          want="${RELEASE_TAG#v}"
+          for i in $(seq 1 50); do
+            body="$(curl -fsS -m 30 https://hexguard-4uhp.onrender.com/version || true)"
+            echo "attempt $i: $body"
+            if echo "$body" | jq -e --arg v "$want" '.version == $v and (.commands // 0) > 0' >/dev/null 2>&1; then
+              echo "Live: $body"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "Release $RELEASE_TAG is not verified live (version or command registration). Not publishing."
+          exit 1
       - name: Install Playwright Chromium
         if: env.MODE == 'release' || env.MODE == 'intro'
         run: |
@@ -70,6 +85,8 @@ jobs:
         run: node scripts/render-intro-slides.mjs
       - name: Build release caption
         if: env.MODE == 'release'
+        env:
+          REQUIRE_CURATED_CAPTION: ${{ env.DRY_RUN != 'true' }}
         run: node scripts/build-social-caption.mjs > "docs/social/$RELEASE_TAG/caption.txt"
       - name: Validate commit scope
         if: env.DRY_RUN != 'true'

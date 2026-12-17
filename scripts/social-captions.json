@@ -1,0 +1,42 @@
+{
+  "v0.4.0": {
+    "hook": "🛡️ Hexguard v0.4: stop a raid or a nuke before it spreads.",
+    "bullets": [
+      "Raid Mode spots join floods and can lock the server for 30 min",
+      "New bots with risky permissions get flagged for the owner",
+      "One-click presets and a guided /setup"
+    ]
+  },
+  "v0.5.0": {
+    "hook": "🛡️ Hexguard v0.5: find the risky permissions you missed.",
+    "bullets": [
+      "/audit flags dangerous permission combos",
+      "Checks that moderators need 2FA",
+      "Optional ghost ping alerts, no message reading"
+    ]
+  },
+  "v0.6.0": {
+    "hook": "🛡️ Hexguard v0.6: respond fast, undo anything.",
+    "bullets": [
+      "Playbooks to contain a nuke, a raid or a rogue bot",
+      "Every action can be undone in one click",
+      "Alert limits tuned to your server's normal activity"
+    ]
+  },
+  "v0.7.0": {
+    "hook": "🛡️ Hexguard v0.7: keep bad actors out at the door.",
+    "bullets": [
+      "Join Gate: new members verify with one button",
+      "Native AutoMod rules against phishing and scams",
+      "A private queue for your staff's security reports"
+    ]
+  },
+  "recap-v0.4-v0.7": {
+    "hook": "🛡️ Four Hexguard updates, one goal: a Discord server nobody can wreck.",
+    "bullets": [
+      "Stops raids, nukes and rogue bots, with one-click undo",
+      "Finds risky permissions and missing 2FA",
+      "Join Gate and anti-phishing AutoMod rules"
+    ]
+  }
+}

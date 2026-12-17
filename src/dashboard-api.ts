@@ -1,4 +1,4 @@
-import { BUILD_INFO } from './build-info.js';
+import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import type { SecurityTactic } from './tactics.js';
 import { getCounterBaselineSuggestions } from './counter-baselines.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -1206,7 +1206,7 @@ export function startDashboardServer(
         return;
       }
       if (req.method === 'GET' && url.pathname === '/version') {
-        json(res, 200, BUILD_INFO);
+        json(res, 200, { ...BUILD_INFO, commands: runtimeStatus.commands });
         return;
       }
       if (req.method === 'OPTIONS' && url.pathname === '/auth/turnstile') {

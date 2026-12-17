@@ -15,3 +15,6 @@ export const BUILD_INFO = {
   version: readVersion(),
   commit: (process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT ?? 'unknown').slice(0, 12),
 } as const;
+
+/** Number of global commands confirmed with Discord in this process (null until synchronised). */
+export const runtimeStatus: { commands: number | null } = { commands: null };

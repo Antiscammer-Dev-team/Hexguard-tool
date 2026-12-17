@@ -15,15 +15,25 @@ describe('buildCaption', () => {
     ).toBe(approvedV020Caption);
   });
 
-  it('includes the release tag and release notes for other versions', () => {
+  it('builds a short human caption without PR numbers or duplicated lists', () => {
     const result = buildCaption({
       title: 'Security improvements',
       tag: 'v1.0.0',
-      notes: 'Improved audits and safer fixes.',
+      notes:
+        '- Add improved audits with many details; more text (#12)\n- Safer fixes (#13)\n- Third\n- Fourth',
     });
 
     expect(result).toContain('Hexguard v1.0.0');
-    expect(result).toContain('New in v1.0.0');
-    expect(result).toContain('Improved audits and safer fixes.');
+    expect(result).toContain('• Improved audits');
+    expect(result).not.toMatch(/#\d/);
+    expect(result).not.toContain('Fourth');
+    expect(result).toContain('Free · Link in bio');
+    expect(result.match(/Safer fixes/g)).toHaveLength(1);
+  });
+
+  it('uses curated hook and bullets when given', () => {
+    const result = buildCaption({ tag: 'v0.7.0', hook: 'Hook', bullets: ['A', 'B', 'C', 'D'] });
+    expect(result.startsWith('Hook')).toBe(true);
+    expect(result).not.toContain('• D');
   });
 });
