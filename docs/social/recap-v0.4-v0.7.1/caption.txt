@@ -1,0 +1,13 @@
+🛡️ Hexguard v0.4 → v0.7.1: five releases, one recap.
+
+🔹 v0.4: Anti-nuke responses (S1–S4 severity, reversible bans), Raid Mode, Bot Screening and a guided /setup wizard with Vigilar, Proteger and Búnker presets.
+🔹 v0.5: /audit now flags toxic permission combos and roles missing moderation 2FA. Opt-in Ghost Ping detection, metadata only.
+🔹 v0.6: Reversible security playbooks with preview, confirmation and one-click undo. Every case gets a tactic label.
+🔹 v0.7: Opt-in Join Gate, native AutoMod phishing rules and a private SOC queue for security reports.
+🔹 v0.7.1: Rebuilt /lockdown and /fix, buttons that survive restarts and a stricter security score.
+
+Free. Never reads your message content. Every action is opt-in and reversible.
+
+🔗 Link in bio. Add Hexguard and run /audit.
+
+#discord #discordbot #discordserver #cybersecurity #infosec #opensource #antinuke #antiraid #communitymanagement #hexguard

@@ -20,10 +20,12 @@ const files = (await fs.readdir(directory))
   .filter((file) =>
     mode === 'intro' ? /^intro-[1-4]\.png$/.test(file) : /^slide-\d+\.jpg$/.test(file),
   )
-  .sort();
+  .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]));
 
-if (files.length !== 4) {
-  throw new Error('Instagram carousel requires exactly four images.');
+// Generated release/intro carousels have four slides; prebuilt carousels may have 2–10 (Instagram limit).
+const expected = mode === 'prebuilt' ? null : 4;
+if (expected ? files.length !== expected : files.length < 2 || files.length > 10) {
+  throw new Error(`Unexpected number of carousel images: ${files.length}.`);
 }
 
 const api = 'https://graph.facebook.com/v22.0';

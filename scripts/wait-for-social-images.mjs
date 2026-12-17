@@ -10,10 +10,14 @@ const base = (
 ).replace(/\/$/, '');
 const directory = mode === 'intro' ? 'docs/social/intro' : path.join('docs', 'social', tag);
 const pattern = mode === 'intro' ? /^intro-[1-4]\.png$/ : /^slide-\d+\.jpg$/;
-const files = (await fs.readdir(directory)).filter((file) => pattern.test(file)).sort();
+const files = (await fs.readdir(directory))
+  .filter((file) => pattern.test(file))
+  .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]));
 
-if (files.length !== 4) {
-  throw new Error(`Expected exactly four carousel images; found ${files.length}.`);
+// Generated release/intro carousels have four slides; prebuilt carousels may have 2–10 (Instagram limit).
+const expected = mode === 'prebuilt' ? null : 4;
+if (expected ? files.length !== expected : files.length < 2 || files.length > 10) {
+  throw new Error(`Unexpected number of carousel images: ${files.length}.`);
 }
 
 for (const file of files) {
