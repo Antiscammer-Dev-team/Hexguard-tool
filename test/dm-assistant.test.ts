@@ -39,21 +39,28 @@ describe('DM assistant safety policy', () => {
     expect(privacy).not.toContain('18 or over');
     expect(privacy).not.toContain('18 años o más');
   });
-  it('keeps the privacy policy age section accurate and at version 1.5', () => {
+  it('documents the available DM AI assistant and consent-gated Workers AI processing in privacy policy v1.6', () => {
     const privacy = readFileSync(new URL('../docs/privacy.html', import.meta.url), 'utf8');
-    const ageSection = privacy.split('<h2 data-en="9. Age requirements"')[1]?.split('<h2 data-en="10. Changes to this policy"')[0];
-    const changesSection = privacy.split('<h2 data-en="10. Changes to this policy"')[1]?.split('<p class="contact-line"')[0];
+    const assistantDisclosures = privacy
+      .split(/\r?\n/)
+      .filter((line) => /DM AI assistant|DM AI|asistente IA por DM|asistente opcional de IA por DM|asistente opcional por DM|dm_ai_usage|dm_ai_consents/i.test(line))
+      .join('\n');
 
-    expect(ageSection).toBeDefined();
-    expect(ageSection).not.toContain('The assistant is currently disabled and is not offered.');
-    expect(ageSection).not.toContain('El asistente está actualmente desactivado y no se ofrece.');
-    expect(privacy).toContain('data-en="Version 1.5 · Effective 17 December 2026"');
-    expect(privacy).toContain('data-es="Versión 1.5 · Vigente desde el 17 de diciembre de 2026"');
-    expect(ageSection).toContain('users aged 14 or over');
-    expect(ageSection).toContain('usuarios de 14 años o más');
-    expect(changesSection).toContain('data-en="Version 1.5, effective 17 December 2026. This policy will be updated when the code, providers or data practices materially change."');
-    expect(changesSection).toContain('data-es="Versión 1.5, vigente desde el 17 de diciembre de 2026. Esta política se actualizará cuando cambien de forma sustancial el código, los proveedores o las prácticas de tratamiento."');
-    expect(changesSection).toContain('Version 1.5, effective 17 December 2026.');
+    expect(privacy).toContain('data-en="Version 1.6 · Effective 17 December 2026"');
+    expect(privacy).toContain('data-es="Versión 1.6 · Vigente desde el 17 de diciembre de 2026"');
+    expect(privacy).toContain('Version 1.6, effective 17 December 2026.');
+    expect(privacy).toContain('Versión 1.6, vigente desde el 17 de diciembre de 2026.');
+    expect(assistantDisclosures).not.toMatch(/\bdisabled\b|not offered|desactivado|no se ofrece|\bdormant\b|prior enabled deployment|versión activada/i);
+    expect(assistantDisclosures).toContain('Article 6(1)(a) GDPR');
+    expect(assistantDisclosures).toContain('Article 7 LOPDGDD');
+    expect(assistantDisclosures).toContain('aged 14 or over');
+    expect(assistantDisclosures).toContain('up to 30 minutes');
+    expect(assistantDisclosures).toContain('no conversation transcript is stored');
+    expect(assistantDisclosures).toContain('dm_ai_consents');
+    expect(assistantDisclosures).toContain('dm_ai_usage');
+    expect(assistantDisclosures).toContain('Cloudflare does not use this content to train models');
+    expect(assistantDisclosures).toContain('does not retain inputs or outputs after the request');
+    expect(assistantDisclosures).toMatch(/without (this|that) consent/i);
   });
 
   it('uses DMs without the Message Content privileged intent', () => {
