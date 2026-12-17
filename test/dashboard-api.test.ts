@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DASHBOARD_SECURITY,
   deleteUserData,
+  deleteExpiredAntiNukeCases,
   saveDmAiConsent,
   allowedTurnstileOrigin,
   isMissingDashboardChangeHistoryTableError,
@@ -457,13 +458,14 @@ describe('server data deletion', () => {
       expect(deleted.status).toBe(200);
       const body = (await deleted.json()) as { deletedTables: string[]; skippedTables: string[] };
       expect(body.deletedTables).toEqual([
-        'antinuke_trusted_roles', 'antinuke_cases', 'tickets_cases', 'tickets_departments',
-        'tickets_settings', 'audit_history', 'guild_settings',
+        'antinuke_trusted_roles', 'raid_settings', 'raid_lockdowns', 'raid_events',
+        'antinuke_cases', 'tickets_cases', 'tickets_departments', 'tickets_settings',
+        'audit_history', 'guild_settings',
       ]);
       expect(body.skippedTables).toEqual([
         'antinuke_trusted_users', 'antinuke_settings', 'dashboard_change_history',
       ]);
-      expect(deletes).toHaveLength(10);
+      expect(deletes).toHaveLength(13);
       expect(deletes.every((url) => url.includes('guild_id=eq.123'))).toBe(true);
       expect(deletes.some((url) => url.includes('dm_ai_usage'))).toBe(false);
       expect(deletes.some((url) => url.includes('tickets_transcripts'))).toBe(false);
@@ -476,7 +478,7 @@ describe('server data deletion', () => {
         body: JSON.stringify({ confirmation: 'Test server' }),
       });
       expect(unauthorized.status).toBe(403);
-      expect(deletes).toHaveLength(10);
+      expect(deletes).toHaveLength(13);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
@@ -502,7 +504,7 @@ describe('personal data deletion', () => {
 
     const result = await deleteUserData('123456789012345678');
     expect(result.skipped).toEqual([]);
-    expect(calls).toHaveLength(10);
+    expect(calls).toHaveLength(12);
     expect(calls.some(call => call.url.includes('/dm_ai_usage?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
     expect(calls.some(call => call.url.includes('/dm_ai_consents?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
     expect(calls.some(call => call.url.includes('/tickets_cases?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
@@ -518,6 +520,14 @@ describe('personal data deletion', () => {
     expect(calls.find(call => call.url.includes('/dashboard_change_history?actor_id=eq.123456789012345678'))).toMatchObject({
       method: 'PATCH',
       body: { actor_id: 'deleted-user', actor_username: null },
+    });
+    expect(calls.find(call => call.url.includes('/raid_events?member_id=eq.123456789012345678'))).toMatchObject({
+      method: 'PATCH',
+      body: { member_id: 'deleted-user' },
+    });
+    expect(calls.find(call => call.url.includes('/raid_events?actor_id=eq.123456789012345678'))).toMatchObject({
+      method: 'PATCH',
+      body: { actor_id: 'deleted-user' },
     });
     expect(calls.some(call => call.method === 'DELETE' && call.url.includes('/antinuke_cases?'))).toBe(false);
     expect(calls.some(call => call.method === 'DELETE' && call.url.includes('/dashboard_change_history?'))).toBe(false);
@@ -572,5 +582,24 @@ describe('DM assistant consent records', () => {
     await revokeConsent('123456789012345678');
     expect(requests[0]?.url).toContain('/dm_ai_consents?user_id=eq.123456789012345678');
     expect(requests[1]?.method).toBe('DELETE');
+  });
+});
+
+describe('Raid event retention', () => {
+  it('purges Raid events older than 90 days in the same retention pass as Anti-nuke cases', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const calls: Array<{ url: string; method: string }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(input), method: init?.method ?? 'GET' });
+      return new Response(null, { status: 204 });
+    }));
+    const now = new Date('2026-12-17T12:00:00.000Z');
+    const cutoff = '2026-09-18T12:00:00.000Z';
+    await expect(deleteExpiredAntiNukeCases(now)).resolves.toBe(cutoff);
+    expect(calls).toEqual([
+      { url: 'https://supabase.example/rest/v1/antinuke_cases?created_at=lt.' + encodeURIComponent(cutoff), method: 'DELETE' },
+      { url: 'https://supabase.example/rest/v1/raid_events?created_at=lt.' + encodeURIComponent(cutoff), method: 'DELETE' },
+    ]);
   });
 });

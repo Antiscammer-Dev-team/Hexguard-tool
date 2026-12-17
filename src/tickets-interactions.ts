@@ -91,7 +91,9 @@ export async function setupTicketPanels(i: ChatInputCommandInteraction) {
     },
   ];
   const decisionsChannel = i.options.getChannel('decisions_channel') as
-    TextChannel | NewsChannel | null;
+    | TextChannel
+    | NewsChannel
+    | null;
   const botMember = i.guild.members.me;
   if (!botMember) throw new Error('The bot member could not be resolved.');
 

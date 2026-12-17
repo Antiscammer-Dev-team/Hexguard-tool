@@ -1,7 +1,12 @@
 import { PermissionFlagsBits, type Guild, type GuildMember } from 'discord.js';
 
 export type AntiNukeResponseAction =
-  'none' | 'remove-roles' | 'quarantine' | 'timeout' | 'kick' | 'ban';
+  | 'none'
+  | 'remove-roles'
+  | 'quarantine'
+  | 'timeout'
+  | 'kick'
+  | 'ban';
 
 export type AntiNukeActionSettings = {
   actionsEnabled: boolean;

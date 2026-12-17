@@ -84,9 +84,12 @@ describe('Anti-nuke case retention', () => {
 
     expect(ANTINUKE_CASE_RETENTION_DAYS).toBe(90);
     expect(cutoff).toBe('2026-09-21T12:00:00.000Z');
-    expect(requests).toHaveLength(1);
+    expect(requests).toHaveLength(2);
     expect(requests[0]?.method).toBe('DELETE');
     expect(requests[0]?.url).toContain('antinuke_cases?created_at=lt.');
     expect(decodeURIComponent(requests[0]?.url ?? '')).toContain(cutoff);
+    expect(requests[1]?.method).toBe('DELETE');
+    expect(requests[1]?.url).toContain('raid_events?created_at=lt.');
+    expect(decodeURIComponent(requests[1]?.url ?? '')).toContain(cutoff);
   });
 });

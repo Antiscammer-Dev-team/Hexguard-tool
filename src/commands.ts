@@ -374,6 +374,117 @@ export const ticketsCommand = new SlashCommandBuilder()
           .addChoices({ name: 'Open', value: 'open' }, { name: 'Paused', value: 'paused' }),
       ),
   );
+
+export const raidCommand = new SlashCommandBuilder()
+  .setName('raid')
+  .setNameLocalizations(names('raid'))
+  .setDescription('Configure Raid Mode monitoring')
+  .setDescriptionLocalizations(
+    descriptions('Configure Raid Mode monitoring', 'Configura la vigilancia anti-raid'),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('on')
+      .setNameLocalizations(names('activar'))
+      .setDescription('Enable Raid Mode')
+      .setDescriptionLocalizations(descriptions('Enable Raid Mode', 'Activa Raid Mode'))
+      .addIntegerOption((o) =>
+        o
+          .setName('join_threshold')
+          .setDescription('Joins needed to detect a burst (default 8)')
+          .setMinValue(2)
+          .setMaxValue(50),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('window_seconds')
+          .setDescription('Join window in seconds (default 10)')
+          .setMinValue(5)
+          .setMaxValue(60),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('min_account_age_days')
+          .setDescription('Minimum account age in days (default 7)')
+          .setMinValue(0)
+          .setMaxValue(365),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('log_channel')
+          .setDescription('Channel for Raid Mode alerts')
+          .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('auto_lockdown')
+          .setDescription('Automatically lock on a detected join burst (default off)'),
+      )
+      .addStringOption((o) =>
+        o
+          .setName('new_account_action')
+          .setDescription('Response to accounts below the age limit')
+          .addChoices(
+            { name: 'Alerts only', value: 'alert_only' },
+            { name: '10-minute timeout', value: 'timeout' },
+          ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('off')
+      .setNameLocalizations(names('desactivar'))
+      .setDescription('Disable Raid Mode')
+      .setDescriptionLocalizations(descriptions('Disable Raid Mode', 'Desactiva Raid Mode')),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('status')
+      .setNameLocalizations(names('estado'))
+      .setDescription('Show Raid Mode status')
+      .setDescriptionLocalizations(
+        descriptions('Show Raid Mode status', 'Muestra el estado de Raid Mode'),
+      ),
+  );
+export const lockdownCommand = new SlashCommandBuilder()
+  .setName('lockdown')
+  .setNameLocalizations(names('bloqueo'))
+  .setDescription('Apply or undo a temporary server lockdown')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Apply or undo a temporary server lockdown',
+      'Activa o deshace un bloqueo temporal',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('on')
+      .setNameLocalizations(names('activar'))
+      .setDescription('Block writing and pause invites for 30 minutes')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Block writing and pause invites for 30 minutes',
+          'Bloquea escritura y pausa invitaciones durante 30 minutos',
+        ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('off')
+      .setNameLocalizations(names('desactivar'))
+      .setDescription('Undo the active lockdown and restore previous settings')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Undo the active lockdown and restore previous settings',
+          'Deshace el bloqueo y restaura los ajustes anteriores',
+        ),
+      ),
+  );
+
 export const commands = [
   auditCommand,
   checkCommand,
@@ -383,4 +494,6 @@ export const commands = [
   settingsCommand,
   helpCommand,
   ticketsCommand,
+  raidCommand,
+  lockdownCommand,
 ];

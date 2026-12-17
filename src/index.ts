@@ -86,6 +86,8 @@ import {
   setupTicketPanels,
   updateTicketDepartmentStatusCommand,
 } from './tickets-interactions.js';
+import { handleRaidCommand, registerRaidProtection } from './raid-runtime.js';
+import { isRaidCommandCooldownExempt } from './raid.js';
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Falta DISCORD_TOKEN en .env');
@@ -1737,7 +1739,8 @@ client.on(Events.InteractionCreate, async (i) => {
   }
   const now = Date.now(),
     lastCommand = guildCommandCooldowns.get(i.guild.id) ?? 0;
-  if (now - lastCommand < COMMAND_COOLDOWN) {
+  const cooldownExempt = isRaidCommandCooldownExempt(i.commandName);
+  if (!cooldownExempt && now - lastCommand < COMMAND_COOLDOWN) {
     const seconds = Math.ceil((COMMAND_COOLDOWN - (now - lastCommand)) / 1000);
     await i.reply({
       content: i.locale.toLowerCase().startsWith('es')
@@ -1747,9 +1750,10 @@ client.on(Events.InteractionCreate, async (i) => {
     });
     return;
   }
-  guildCommandCooldowns.set(i.guild.id, now);
+  if (!cooldownExempt) guildCommandCooldowns.set(i.guild.id, now);
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   try {
+    if (await handleRaidCommand(i)) return;
     const commandName = normalizeCommand(i.commandName);
     if (commandName === 'tickets' && i.options.getSubcommand() === 'setup') {
       await runTicketHandlerSafely(
@@ -2130,4 +2134,5 @@ setInterval(() => {
   for (const [id, s] of dmUndoPlans) if (now - s.createdAt > DM_SESSION_TTL) dmUndoPlans.delete(id);
 }, 60_000).unref();
 startDashboardServer(client);
+registerRaidProtection(client);
 client.login(token);
