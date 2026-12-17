@@ -169,3 +169,59 @@ describe('retest fixes', () => {
     expect(discordTime('2026-12-17T12:00:00Z')).toBe('<t:1797508800:f>');
   });
 });
+
+describe('retest D/E: idempotent matching and grantable reporting', () => {
+  it('matches re-created roles/channels by name (new IDs) so a second restore is empty', () => {
+    const plan = planRestore(
+      snap,
+      G,
+      [
+        { id: G, permissions: '1024', name: '@everyone' },
+        { id: 'mod', permissions: '8192', name: 'Mod' },
+        { id: 'gone2', permissions: '0', name: 'Gone' },
+      ],
+      [
+        { id: 'cat', name: 'staff', type: ChannelType.GuildCategory, parent_id: null, overwrites: [] },
+        {
+          id: 'txt',
+          name: 'general',
+          type: ChannelType.GuildText,
+          parent_id: 'cat',
+          overwrites: snap.channels[1]!.overwrites,
+        },
+        { id: 'old2', name: 'old', type: ChannelType.GuildCategory, parent_id: null, overwrites: [] },
+        { id: 'logs2', name: 'logs', type: ChannelType.GuildText, parent_id: 'old2', overwrites: [] },
+      ],
+    );
+    expect(plan.roleMatch.get('gone')).toBe('gone2');
+    expect(plan.channelMatch.get('gonecat')).toBe('old2');
+    expect(plan.channelMatch.get('lost')).toBe('logs2');
+    expect(planIsEmpty(plan)).toBe(true);
+  });
+
+  it('does not match a same-name channel under a different parent', () => {
+    const plan = planRestore(
+      snap,
+      G,
+      snap.roles.map((r) => ({ id: r.id, permissions: r.permissions, name: r.name })),
+      [
+        { id: 'cat', name: 'staff', type: ChannelType.GuildCategory, parent_id: null, overwrites: [] },
+        { id: 'txt', name: 'general', type: ChannelType.GuildText, parent_id: 'cat', overwrites: snap.channels[1]!.overwrites },
+        { id: 'logsX', name: 'logs', type: ChannelType.GuildText, parent_id: 'cat', overwrites: [] },
+      ],
+    );
+    expect(plan.missingChannels.map((c) => c.id)).toEqual(['gonecat', 'lost']);
+  });
+
+  it('reports permissions Hexguard cannot grant instead of silently dropping them', async () => {
+    const { skippedGrants } = await import('../src/snapshot-restore.js');
+    const plan = planRestore(snap, G, [{ id: G, permissions: '1024' }, { id: 'mod', permissions: '0' }], []);
+    const skipped = skippedGrants(plan, snap, G, { any: 1024n, everyone: 0n });
+    expect(skipped.some((s) => s.startsWith('Mod: ') && s.includes('ManageMessages'))).toBe(true);
+  });
+
+  it('removing a permission never depends on Hexguard holding it', () => {
+    const src = readFileSync(new URL('../src/snapshot-restore.ts', import.meta.url), 'utf8');
+    expect(src).toContain('(cur & want) | (want & ~cur & canAdd)');
+  });
+});

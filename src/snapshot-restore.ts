@@ -29,14 +29,26 @@ type SnapChannel = GuildStructureSnapshot['channels'][number];
 
 export type RestorePlan = {
   missingRoles: SnapRole[];
-  rolePermissionChanges: { role: SnapRole; current: string }[];
+  rolePermissionChanges: { role: SnapRole; current: string; currentId: string }[];
   missingChannels: SnapChannel[];
-  overwriteChanges: { channel: SnapChannel; currentCount: number; removeIds: string[] }[];
+  overwriteChanges: {
+    channel: SnapChannel;
+    currentId: string;
+    currentCount: number;
+    removeIds: string[];
+  }[];
+  /** Snapshot role ID -> current role ID (same ID, or matched by name after a re-create). */
+  roleMatch: Map<string, string>;
+  /** Snapshot channel ID -> current channel ID (same ID, or matched by name/type/parent). */
+  channelMatch: Map<string, string>;
 };
 
-type CurrentRole = { id: string; permissions: string; managed?: boolean };
+type CurrentRole = { id: string; permissions: string; managed?: boolean; name?: string };
 type CurrentChannel = {
   id: string;
+  name?: string;
+  type?: number;
+  parent_id?: string | null;
   overwrites: { id: string; type: number; allow: string; deny: string }[];
 };
 
@@ -52,7 +64,12 @@ const RESTORABLE_CHANNEL_TYPES = new Set<number>([
 const overwriteKey = (o: { id: string; allow: string; deny: string }) =>
   o.id + ':' + o.allow + ':' + o.deny;
 
-/** Pure diff between a snapshot and the current structure (used by preview, apply and tests). */
+/**
+ * Pure diff between a snapshot and the current structure (used by preview, apply and tests).
+ * Items are matched by ID first; when the ID is gone, an unclaimed item with the same name
+ * (and, for channels, the same type and parent) counts as the same item. This keeps restore
+ * idempotent: re-created roles/channels get new Discord IDs but are not re-created again.
+ */
 export function planRestore(
   snapshot: GuildStructureSnapshot,
   guildId: string,
@@ -61,13 +78,74 @@ export function planRestore(
 ): RestorePlan {
   const roleById = new Map(roles.map((r) => [r.id, r]));
   const channelById = new Map(channels.map((c) => [c.id, c]));
-  const missingRoles = snapshot.roles.filter((r) => r.id !== guildId && !roleById.has(r.id));
+  const snapRoleIds = new Set(snapshot.roles.map((r) => r.id));
+  const snapChannelIds = new Set(snapshot.channels.map((c) => c.id));
+
+  const roleMatch = new Map<string, string>();
+  const claimedRoles = new Set<string>();
+  for (const r of snapshot.roles)
+    if (roleById.has(r.id)) {
+      roleMatch.set(r.id, r.id);
+      claimedRoles.add(r.id);
+    }
+  for (const r of snapshot.roles) {
+    if (roleMatch.has(r.id) || r.id === guildId) continue;
+    const found = roles.find(
+      (c) =>
+        !c.managed &&
+        c.name !== undefined &&
+        c.name === r.name &&
+        !snapRoleIds.has(c.id) &&
+        !claimedRoles.has(c.id),
+    );
+    if (found) {
+      roleMatch.set(r.id, found.id);
+      claimedRoles.add(found.id);
+    }
+  }
+
+  const channelMatch = new Map<string, string>();
+  const claimedChannels = new Set<string>();
+  for (const c of snapshot.channels)
+    if (channelById.has(c.id)) {
+      channelMatch.set(c.id, c.id);
+      claimedChannels.add(c.id);
+    }
+  // Categories first so children can match against a matched parent.
+  const byCategoryFirst = [...snapshot.channels].sort(
+    (a, b) =>
+      Number(b.type === ChannelType.GuildCategory) - Number(a.type === ChannelType.GuildCategory),
+  );
+  for (const c of byCategoryFirst) {
+    if (channelMatch.has(c.id)) continue;
+    const parent = c.parent_id ? (channelMatch.get(c.parent_id) ?? null) : null;
+    if (c.parent_id && !parent) continue; // parent itself is missing, so the child is too
+    const found = channels.find(
+      (x) =>
+        x.name !== undefined &&
+        x.name === c.name &&
+        x.type === c.type &&
+        (x.parent_id ?? null) === parent &&
+        !snapChannelIds.has(x.id) &&
+        !claimedChannels.has(x.id),
+    );
+    if (found) {
+      channelMatch.set(c.id, found.id);
+      claimedChannels.add(found.id);
+    }
+  }
+
+  const missingRoles = snapshot.roles.filter((r) => r.id !== guildId && !roleMatch.has(r.id));
   const rolePermissionChanges = snapshot.roles
-    .filter((r) => roleById.has(r.id) && !roleById.get(r.id)!.managed)
-    .filter((r) => roleById.get(r.id)!.permissions !== r.permissions)
-    .map((role) => ({ role, current: roleById.get(role.id)!.permissions }));
+    .filter((r) => roleMatch.has(r.id) && !roleById.get(roleMatch.get(r.id)!)!.managed)
+    .filter((r) => roleById.get(roleMatch.get(r.id)!)!.permissions !== r.permissions)
+    .map((role) => ({
+      role,
+      currentId: roleMatch.get(role.id)!,
+      current: roleById.get(roleMatch.get(role.id)!)!.permissions,
+    }));
   const missingChannels = snapshot.channels
-    .filter((c) => RESTORABLE_CHANNEL_TYPES.has(c.type) && !channelById.has(c.id))
+    .filter((c) => RESTORABLE_CHANNEL_TYPES.has(c.type) && !channelMatch.has(c.id))
     // Categories first so children can be parented to the re-created category.
     .sort((a, b) =>
       a.type === ChannelType.GuildCategory && b.type !== ChannelType.GuildCategory
@@ -76,26 +154,38 @@ export function planRestore(
           ? 1
           : a.position - b.position,
     );
-  const snapshotRoleIds = new Set([guildId, ...snapshot.roles.map((r) => r.id)]);
+  const mapRole = (id: string) => (id === guildId ? id : (roleMatch.get(id) ?? id));
+  const knownRoleIds = new Set([guildId, ...roleMatch.values()]);
   const overwriteChanges = snapshot.channels
-    .filter((c) => channelById.has(c.id))
+    .filter((c) => channelMatch.has(c.id))
     .flatMap((channel) => {
+      const currentId = channelMatch.get(channel.id)!;
       const current = channelById
-        .get(channel.id)!
+        .get(currentId)!
         .overwrites.filter((o) => o.type === OverwriteType.Role);
-      const want = new Set(channel.overwrites.map(overwriteKey));
+      const wanted = channel.overwrites
+        .filter((o) => o.id === guildId || roleMatch.has(o.id))
+        .map((o) => ({ ...o, id: mapRole(o.id) }));
+      const want = new Set(wanted.map(overwriteKey));
       const have = new Set(current.map(overwriteKey));
       // Extra overwrites for @everyone or roles that existed at capture time are changes too
       // (e.g. a deny added later on a channel that was category-synced with no overwrites).
       const extra = current.filter(
-        (o) => snapshotRoleIds.has(o.id) && !channel.overwrites.some((w) => w.id === o.id),
+        (o) => knownRoleIds.has(o.id) && !wanted.some((w) => w.id === o.id),
       );
       const differs = [...want].some((k) => !have.has(k)) || extra.length > 0;
       return differs
-        ? [{ channel, currentCount: current.length, removeIds: extra.map((o) => o.id) }]
+        ? [{ channel, currentId, currentCount: current.length, removeIds: extra.map((o) => o.id) }]
         : [];
     });
-  return { missingRoles, rolePermissionChanges, missingChannels, overwriteChanges };
+  return {
+    missingRoles,
+    rolePermissionChanges,
+    missingChannels,
+    overwriteChanges,
+    roleMatch,
+    channelMatch,
+  };
 }
 
 export function planIsEmpty(plan: RestorePlan) {
@@ -112,6 +202,7 @@ function currentStructure(guild: Guild) {
     id: r.id,
     permissions: r.permissions.bitfield.toString(),
     managed: r.managed,
+    name: r.name,
   }));
   const channels: CurrentChannel[] = [];
   for (const c of guild.channels.cache.values()) {
@@ -119,6 +210,9 @@ function currentStructure(guild: Guild) {
     const ch = c as GuildChannel;
     channels.push({
       id: ch.id,
+      name: ch.name,
+      type: ch.type,
+      parent_id: ch.parentId ?? null,
       overwrites: [...ch.permissionOverwrites.cache.values()].map((o) => ({
         id: o.id,
         type: o.type,
@@ -130,13 +224,52 @@ function currentStructure(guild: Guild) {
   return { roles, channels };
 }
 
-function botGrantable(guild: Guild) {
+/**
+ * Bits Hexguard may put on roles/overwrites. Discord lets a bot grant any permission it holds
+ * at guild level (including via @everyone); Administrator means all. Removing bits needs no
+ * such check. For the @everyone role itself only bits held through Hexguard's own roles count,
+ * so a restore never leaves something Hexguard could not give back (same rule as /fix).
+ */
+function botPermissions(guild: Guild) {
   const me = guild.members.me;
-  if (!me) return 0n;
-  return grantablePermissions(
+  if (!me) return { any: 0n, everyone: 0n };
+  const all = me.permissions.bitfield;
+  const any = (all & PermissionFlagsBits.Administrator) !== 0n ? ~0n : all;
+  const everyone = grantablePermissions(
     [...me.roles.cache.values()].map((r) => ({ id: r.id, permissions: r.permissions.bitfield })),
     guild.id,
   );
+  return { any, everyone };
+}
+
+export function permissionNames(bits: bigint) {
+  return Object.entries(PermissionFlagsBits)
+    .filter(([, bit]) => (bits & bit) !== 0n)
+    .map(([name]) => name);
+}
+
+/** Bits a restore would add but Hexguard cannot grant, per snapshot item (for preview + report). */
+export function skippedGrants(
+  plan: RestorePlan,
+  snapshot: GuildStructureSnapshot,
+  guildId: string,
+  perms: { any: bigint; everyone: bigint },
+) {
+  const out: string[] = [];
+  const note = (label: string, bits: bigint) => {
+    if (bits) out.push(label + ': ' + permissionNames(bits).join(', '));
+  };
+  for (const r of plan.missingRoles) note(r.name, BigInt(r.permissions) & ~perms.any);
+  for (const c of plan.rolePermissionChanges) {
+    const add = BigInt(c.role.permissions) & ~BigInt(c.current);
+    note(c.role.name, add & ~(c.role.id === guildId ? perms.everyone : perms.any));
+  }
+  const overwriteBits = (ch: SnapChannel) =>
+    ch.overwrites.reduce((acc, o) => acc | BigInt(o.allow) | BigInt(o.deny), 0n) & ~perms.any;
+  for (const ch of plan.missingChannels) note(channelLabel(ch), overwriteBits(ch));
+  for (const c of plan.overwriteChanges) note(channelLabel(c.channel), overwriteBits(c.channel));
+  void snapshot;
+  return out;
 }
 
 export function channelLabel(c: { name: string; type: number }) {
@@ -224,6 +357,14 @@ export async function handleSnapshotRestoreCommand(i: ChatInputCommandInteractio
       ).slice(0, 4000),
     )
     .addFields(summarize(plan, es));
+  const skipped = skippedGrants(plan, record.snapshot, i.guild.id, botPermissions(i.guild));
+  if (skipped.length)
+    embed.addFields({
+      name: es
+        ? '⚠️ No se restaurará (Hexguard no tiene estos permisos)'
+        : "⚠️ Won't be restored (Hexguard doesn't have these permissions)",
+      value: skipped.slice(0, 10).join('\n').slice(0, 1024),
+    });
   await i.editReply({
     embeds: [embed],
     components: [
@@ -363,10 +504,13 @@ export async function applyRestore(
   await Promise.all([guild.roles.fetch(), guild.channels.fetch()]);
   const { roles, channels } = currentStructure(guild);
   const plan = planRestore(snapshot, guild.id, roles, channels);
-  const grantable = botGrantable(guild);
-  const failures: string[] = [];
-  const roleIdMap = new Map<string, string>();
-  const channelIdMap = new Map<string, string>();
+  const perms = botPermissions(guild);
+  const grantable = perms.any;
+  const failures: string[] = skippedGrants(plan, snapshot, guild.id, perms).map(
+    (s) => 'not granted (Hexguard lacks it) ' + s,
+  );
+  const roleIdMap = new Map<string, string>(plan.roleMatch);
+  const channelIdMap = new Map<string, string>(plan.channelMatch);
   const report = {
     rolesCreated: 0,
     rolesUpdated: 0,
@@ -394,14 +538,17 @@ export async function applyRestore(
     }
   }
 
-  for (const { role, current } of plan.rolePermissionChanges) {
-    const live = guild.roles.cache.get(role.id);
+  for (const { role, current, currentId } of plan.rolePermissionChanges) {
+    const live = guild.roles.cache.get(currentId);
     if (!live?.editable) {
       failures.push('role ' + role.name + ': above Hexguard');
       continue;
     }
-    // Only change bits Hexguard can grant; keep the others as they are now.
-    const target = (BigInt(current) & ~grantable) | (BigInt(role.permissions) & grantable);
+    // Removals always apply; additions only for bits Hexguard may grant (others stay off).
+    const canAdd = role.id === guild.id ? perms.everyone : perms.any;
+    const want = BigInt(role.permissions);
+    const cur = BigInt(current);
+    const target = (cur & want) | (want & ~cur & canAdd);
     if (target === BigInt(current)) continue;
     try {
       await live.setPermissions(target, reason);
@@ -426,10 +573,7 @@ export async function applyRestore(
 
   for (const channel of plan.missingChannels) {
     try {
-      const parent = channel.parent_id
-        ? (channelIdMap.get(channel.parent_id) ??
-          (guild.channels.cache.has(channel.parent_id) ? channel.parent_id : null))
-        : null;
+      const parent = channel.parent_id ? (channelIdMap.get(channel.parent_id) ?? null) : null;
       const options: GuildChannelCreateOptions = {
         name: channel.name,
         type: channel.type as GuildChannelCreateOptions['type'],
@@ -450,8 +594,8 @@ export async function applyRestore(
     }
   }
 
-  for (const { channel, removeIds } of plan.overwriteChanges) {
-    const live = guild.channels.cache.get(channel.id);
+  for (const { channel, removeIds, currentId } of plan.overwriteChanges) {
+    const live = guild.channels.cache.get(currentId);
     if (!live || !('permissionOverwrites' in live)) continue;
     try {
       for (const id of removeIds) await live.permissionOverwrites.delete(id, reason);
