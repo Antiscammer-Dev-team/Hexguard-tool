@@ -1416,7 +1416,7 @@ export function startDashboardServer(
         return;
       }
       const match = url.pathname.match(
-        /^\/api\/guilds\/(\d+)(?:\/(settings|history|changes|channels|tickets|data|antinuke|presets|presets\/preview|presets\/confirm|audit|fix\/actions|fix\/preview|fix\/confirm|fix\/undo))?$/,
+        /^\/api\/guilds\/(\d+)(?:\/(settings|history|changes|channels|tickets|data|antinuke|antinuke\/cases|presets|presets\/preview|presets\/confirm|audit|fix\/actions|fix\/preview|fix\/confirm|fix\/undo))?$/,
       );
       if (match) {
         const id = match[1]!,
@@ -1964,6 +1964,27 @@ export function startDashboardServer(
                 'Apply supabase/antinuke-actions.sql, supabase/raid-mode.sql and supabase/security-presets.sql manually before using security presets.',
             });
           }
+          return;
+        }
+        if (req.method === 'GET' && section === 'antinuke/cases') {
+          // Older Anti-nuke cases for the Logs page, newest first, keyset-paged by created_at.
+          const before = url.searchParams.get('before') ?? '';
+          const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 20));
+          if (before && Number.isNaN(Date.parse(before))) {
+            json(res, 400, { error: 'Invalid before cursor' });
+            return;
+          }
+          const rows = await db(
+            'antinuke_cases?guild_id=eq.' +
+              id +
+              (before
+                ? '&created_at=lt.' + encodeURIComponent(new Date(before).toISOString())
+                : '') +
+              '&select=case_number,severity,executor_id,event_kind,event_count,window_seconds,action,action_status,tactic,created_at&order=created_at.desc&limit=' +
+              (limit + 1),
+          );
+          const list = Array.isArray(rows) ? rows : [];
+          json(res, 200, { cases: list.slice(0, limit), hasMore: list.length > limit });
           return;
         }
         if (req.method === 'GET' && section === 'antinuke') {
