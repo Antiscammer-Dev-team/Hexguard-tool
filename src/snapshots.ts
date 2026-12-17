@@ -60,6 +60,11 @@ export type GuildStructureSnapshot = {
   };
 };
 
+/** Discord renders <t:…> in each viewer's own timezone. */
+export function discordTime(iso: string) {
+  return '<t:' + Math.floor(Date.parse(iso) / 1000) + ':f>';
+}
+
 export function isRoleOverwrite(type: number) {
   return type === OverwriteType.Role;
 }
@@ -203,12 +208,12 @@ export async function handleSnapshotCommand(i: ChatInputCommandInteraction) {
     await i.editReply(
       spanish
         ? 'Snapshot guardado: ' +
-            new Date(saved.created_at).toLocaleString('es-ES') +
+            discordTime(saved.created_at) +
             ' · ' +
             Math.ceil(saved.byte_size / 1024) +
             ' KiB · máximo 7 capturas.'
         : 'Snapshot saved: ' +
-            new Date(saved.created_at).toLocaleString('en-US') +
+            discordTime(saved.created_at) +
             ' · ' +
             Math.ceil(saved.byte_size / 1024) +
             ' KiB · 7-snapshot limit.',
@@ -233,7 +238,7 @@ export async function handleSnapshotCommand(i: ChatInputCommandInteraction) {
             index +
             1 +
             '. ' +
-            new Date(snapshot.created_at).toLocaleString(spanish ? 'es-ES' : 'en-US') +
+            discordTime(snapshot.created_at) +
             ' · ' +
             Math.ceil(snapshot.byte_size / 1024) +
             ' KiB',
@@ -257,11 +262,7 @@ export async function handleSnapshotCommand(i: ChatInputCommandInteraction) {
       SNAPSHOT_RETENTION_COUNT +
       '\n' +
       (spanish ? 'Última captura: ' : 'Latest snapshot: ') +
-      (latest
-        ? new Date(latest.created_at).toLocaleString(spanish ? 'es-ES' : 'en-US')
-        : spanish
-          ? 'ninguna'
-          : 'none') +
+      (latest ? discordTime(latest.created_at) : spanish ? 'ninguna' : 'none') +
       '\n' +
       (spanish ? 'Límite por captura: ' : 'Per-snapshot limit: ') +
       MAX_SNAPSHOT_BYTES / 1024 +

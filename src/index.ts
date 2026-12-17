@@ -197,6 +197,19 @@ client.once(Events.ClientReady, async (c) => {
   };
   maintainSocQueue();
   setInterval(maintainSocQueue, 60 * 60 * 1000).unref();
+  // Render's free tier stops instances after ~15 min without inbound HTTP traffic, which also
+  // drops the Discord gateway connection. A light self-ping through the public URL keeps it up.
+  const keepAliveUrl = process.env.KEEPALIVE_URL ?? process.env.RENDER_EXTERNAL_URL;
+  if (keepAliveUrl && process.env.DISABLE_KEEPALIVE !== 'true') {
+    setInterval(
+      () => {
+        void fetch(keepAliveUrl.replace(/\/$/, '') + '/health', {
+          signal: AbortSignal.timeout(10_000),
+        }).catch(() => undefined);
+      },
+      10 * 60 * 1000,
+    ).unref();
+  }
   const runDailySnapshots = () => {
     void maintainDailySnapshots(c).catch((error) => {
       console.error('Daily structure snapshot scheduler failed:', error);

@@ -16,7 +16,7 @@ import {
 import { getGuildSnapshot, listGuildSnapshots } from './dashboard-api.js';
 import { grantablePermissions } from './fix-executor.js';
 import { postRaidLog } from './raid-runtime.js';
-import type { GuildStructureSnapshot } from './snapshots.js';
+import { discordTime, type GuildStructureSnapshot } from './snapshots.js';
 
 /**
  * Guided restore from a structure snapshot. Non-destructive by design: it only re-creates
@@ -31,7 +31,7 @@ export type RestorePlan = {
   missingRoles: SnapRole[];
   rolePermissionChanges: { role: SnapRole; current: string }[];
   missingChannels: SnapChannel[];
-  overwriteChanges: { channel: SnapChannel; currentCount: number }[];
+  overwriteChanges: { channel: SnapChannel; currentCount: number; removeIds: string[] }[];
 };
 
 type CurrentRole = { id: string; permissions: string; managed?: boolean };
@@ -76,6 +76,7 @@ export function planRestore(
           ? 1
           : a.position - b.position,
     );
+  const snapshotRoleIds = new Set([guildId, ...snapshot.roles.map((r) => r.id)]);
   const overwriteChanges = snapshot.channels
     .filter((c) => channelById.has(c.id))
     .flatMap((channel) => {
@@ -84,8 +85,15 @@ export function planRestore(
         .overwrites.filter((o) => o.type === OverwriteType.Role);
       const want = new Set(channel.overwrites.map(overwriteKey));
       const have = new Set(current.map(overwriteKey));
-      const differs = [...want].some((k) => !have.has(k));
-      return differs ? [{ channel, currentCount: current.length }] : [];
+      // Extra overwrites for @everyone or roles that existed at capture time are changes too
+      // (e.g. a deny added later on a channel that was category-synced with no overwrites).
+      const extra = current.filter(
+        (o) => snapshotRoleIds.has(o.id) && !channel.overwrites.some((w) => w.id === o.id),
+      );
+      const differs = [...want].some((k) => !have.has(k)) || extra.length > 0;
+      return differs
+        ? [{ channel, currentCount: current.length, removeIds: extra.map((o) => o.id) }]
+        : [];
     });
   return { missingRoles, rolePermissionChanges, missingChannels, overwriteChanges };
 }
@@ -131,6 +139,10 @@ function botGrantable(guild: Guild) {
   );
 }
 
+export function channelLabel(c: { name: string; type: number }) {
+  return c.type === ChannelType.GuildCategory ? '📁 ' + c.name : '#' + c.name;
+}
+
 function summarize(plan: RestorePlan, es: boolean) {
   const list = (items: string[]) =>
     items.length
@@ -155,7 +167,7 @@ function summarize(plan: RestorePlan, es: boolean) {
         ' (' +
         plan.missingChannels.length +
         ')',
-      value: list(plan.missingChannels.map((c) => '#' + c.name)),
+      value: list(plan.missingChannels.map(channelLabel)),
     },
     {
       name:
@@ -163,7 +175,7 @@ function summarize(plan: RestorePlan, es: boolean) {
         ' (' +
         plan.overwriteChanges.length +
         ')',
-      value: list(plan.overwriteChanges.map((c) => '#' + c.channel.name)),
+      value: list(plan.overwriteChanges.map((c) => channelLabel(c.channel))),
     },
   ].map((f) => ({ name: f.name.slice(0, 256), value: f.value.slice(0, 1024) }));
 }
@@ -187,7 +199,7 @@ export async function handleSnapshotRestoreCommand(i: ChatInputCommandInteractio
   await Promise.all([i.guild.roles.fetch(), i.guild.channels.fetch()]);
   const { roles, channels } = currentStructure(i.guild);
   const plan = planRestore(record.snapshot, i.guild.id, roles, channels);
-  const when = new Date(meta.created_at).toLocaleString(es ? 'es-ES' : 'en-US');
+  const when = discordTime(meta.created_at);
   if (planIsEmpty(plan)) {
     await i.editReply(
       es
@@ -236,52 +248,109 @@ const PREVIEW_TTL_MS = 10 * 60 * 1000;
 export async function handleSnapshotRestoreButton(i: ButtonInteraction) {
   if (!i.guild) return;
   const es = i.locale.toLowerCase().startsWith('es');
+  console.log(
+    'Snapshot restore button ' +
+      i.customId.split(':')[1] +
+      ' in ' +
+      i.guild.id +
+      ' (rss ' +
+      Math.round(process.memoryUsage().rss / 1048576) +
+      ' MB)',
+  );
+  // Acknowledge first: Discord gives 3 s, everything else happens afterwards.
+  try {
+    await i.deferUpdate();
+  } catch (error) {
+    console.warn('Snapshot restore: could not acknowledge button:', error);
+    return;
+  }
   const [, action, snapshotId, actorId, ts] = i.customId.split(':');
-  if (actorId !== i.user.id || !i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-    await i.reply({
-      content: es
-        ? 'Solo quien abrió la vista previa puede usarla.'
-        : 'Only the moderator who opened this preview can use it.',
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-  await i.deferUpdate();
-  if (action === 'cancel') {
+  try {
+    if (actorId !== i.user.id || !i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      await i.followUp({
+        content: es
+          ? 'Solo quien abrió la vista previa puede usarla.'
+          : 'Only the moderator who opened this preview can use it.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    if (action === 'cancel') {
+      await i.editReply({
+        content: es ? 'Restauración cancelada.' : 'Restore cancelled.',
+        embeds: [],
+        components: [],
+      });
+      return;
+    }
+    if (!ts || Date.now() - parseInt(ts, 36) > PREVIEW_TTL_MS) {
+      await i.editReply({
+        content: es
+          ? 'La vista previa ha caducado. Ejecuta /snapshot restore de nuevo.'
+          : 'This preview expired. Run /snapshot restore again.',
+        embeds: [],
+        components: [],
+      });
+      return;
+    }
     await i.editReply({
-      content: es ? 'Restauración cancelada.' : 'Restore cancelled.',
+      content: es ? '⏳ Restaurando…' : '⏳ Restoring…',
       embeds: [],
       components: [],
     });
-    return;
+    const record = await getGuildSnapshot(i.guild.id, snapshotId!);
+    if (!record) throw new Error(es ? 'Snapshot no encontrado.' : 'Snapshot not found.');
+    const report = await applyRestore(i.guild, record.snapshot, i.user.id);
+    const text = formatReport(report, es);
+    await i.editReply({ content: text.slice(0, 1900) }).catch(() => undefined);
+    await postRaidLog(
+      i.guild,
+      'Hexguard · Guided restore',
+      'Actor: <@' + i.user.id + '>\n' + formatReport(report, false),
+      report.failures.length ? 0xe74c3c : 0x2ecc71,
+    );
+  } catch (error) {
+    console.error('Snapshot restore failed for ' + i.guild.id + ':', error);
+    const message = error instanceof Error ? error.message : 'Unexpected error';
+    await i
+      .editReply({
+        content: (es ? 'La restauración falló: ' : 'Restore failed: ') + message,
+        embeds: [],
+        components: [],
+      })
+      .catch(() => undefined);
+    await postRaidLog(
+      i.guild,
+      'Hexguard · Guided restore failed',
+      'Actor: <@' + i.user.id + '>\n' + message,
+      0xe74c3c,
+    );
   }
-  if (!ts || Date.now() - parseInt(ts, 36) > PREVIEW_TTL_MS) {
-    await i.editReply({
-      content: es
-        ? 'La vista previa ha caducado. Ejecuta /snapshot restore de nuevo.'
-        : 'This preview expired. Run /snapshot restore again.',
-      embeds: [],
-      components: [],
-    });
-    return;
-  }
-  const record = await getGuildSnapshot(i.guild.id, snapshotId!);
-  if (!record) throw new Error('Snapshot not found.');
-  const report = await applyRestore(i.guild, record.snapshot, i.user.id);
-  const text =
-    (es ? 'Restauración completada. ' : 'Restore finished. ') +
+}
+
+export type RestoreReport = {
+  rolesCreated: number;
+  rolesUpdated: number;
+  channelsCreated: number;
+  overwritesRestored: number;
+  failures: string[];
+};
+
+export function formatReport(report: RestoreReport, es: boolean) {
+  return (
+    (report.failures.length
+      ? es
+        ? 'Restauración parcial. '
+        : 'Partial restore. '
+      : es
+        ? 'Restauración completada. '
+        : 'Restore finished. ') +
     (es
       ? `Roles recreados: ${report.rolesCreated}, permisos de rol: ${report.rolesUpdated}, canales recreados: ${report.channelsCreated}, canales con permisos restaurados: ${report.overwritesRestored}.`
       : `Roles re-created: ${report.rolesCreated}, role permissions: ${report.rolesUpdated}, channels re-created: ${report.channelsCreated}, channel overwrites restored: ${report.overwritesRestored}.`) +
     (report.failures.length
       ? (es ? '\nNo se pudo: ' : '\nCould not: ') + report.failures.slice(0, 10).join('; ')
-      : '');
-  await i.editReply({ content: text.slice(0, 1900), embeds: [], components: [] });
-  await postRaidLog(
-    i.guild,
-    'Hexguard · Guided restore',
-    'Actor: <@' + i.user.id + '>\n' + text,
-    report.failures.length ? 0xe74c3c : 0x2ecc71,
+      : '')
   );
 }
 
@@ -375,14 +444,17 @@ export async function applyRestore(
       channelIdMap.set(channel.id, created.id);
       report.channelsCreated++;
     } catch (error) {
-      failures.push('#' + channel.name + ': ' + (error instanceof Error ? error.message : 'error'));
+      failures.push(
+        channelLabel(channel) + ': ' + (error instanceof Error ? error.message : 'error'),
+      );
     }
   }
 
-  for (const { channel } of plan.overwriteChanges) {
+  for (const { channel, removeIds } of plan.overwriteChanges) {
     const live = guild.channels.cache.get(channel.id);
     if (!live || !('permissionOverwrites' in live)) continue;
     try {
+      for (const id of removeIds) await live.permissionOverwrites.delete(id, reason);
       // Put back the snapshot's role overwrites; member overwrites and roles not in the snapshot stay.
       for (const o of mapOverwrites(channel.overwrites)) {
         await live.permissionOverwrites.edit(
@@ -403,7 +475,9 @@ export async function applyRestore(
       }
       report.overwritesRestored++;
     } catch (error) {
-      failures.push('#' + channel.name + ': ' + (error instanceof Error ? error.message : 'error'));
+      failures.push(
+        channelLabel(channel) + ': ' + (error instanceof Error ? error.message : 'error'),
+      );
     }
   }
   return report;

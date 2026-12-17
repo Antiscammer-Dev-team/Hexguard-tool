@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ChannelType, OverwriteType } from 'discord.js';
-import { planIsEmpty, planRestore } from '../src/snapshot-restore.js';
+import { readFileSync } from 'node:fs';
+import { channelLabel, planIsEmpty, planRestore } from '../src/snapshot-restore.js';
+import { discordTime } from '../src/snapshots.js';
 import type { GuildStructureSnapshot } from '../src/snapshots.js';
 
 const G = '100';
@@ -114,5 +116,56 @@ describe('guided restore plan', () => {
     expect(plan.rolePermissionChanges.map((c) => c.role.id)).toEqual(['mod']);
     expect(plan.missingChannels.map((c) => c.id)).toEqual(['gonecat', 'lost']);
     expect(plan.overwriteChanges.map((c) => c.channel.id)).toEqual(['txt']);
+  });
+});
+
+describe('retest fixes', () => {
+  it('detects an @everyone overwrite added to a channel that had none (category-synced)', () => {
+    const plan = planRestore(
+      snap,
+      G,
+      snap.roles.map((r) => ({ id: r.id, permissions: r.permissions })),
+      [
+        { id: 'cat', overwrites: [{ id: G, type: OverwriteType.Role, allow: '0', deny: '64' }] },
+        { id: 'txt', overwrites: snap.channels[1]!.overwrites },
+        { id: 'lost', overwrites: [] },
+        { id: 'gonecat', overwrites: [] },
+      ],
+    );
+    expect(plan.overwriteChanges.map((c) => [c.channel.id, c.removeIds])).toEqual([['cat', [G]]]);
+  });
+
+  it('ignores overwrites for roles created after the snapshot', () => {
+    const plan = planRestore(
+      snap,
+      G,
+      snap.roles.map((r) => ({ id: r.id, permissions: r.permissions })),
+      [
+        {
+          id: 'cat',
+          overwrites: [{ id: 'newrole', type: OverwriteType.Role, allow: '0', deny: '64' }],
+        },
+        { id: 'txt', overwrites: snap.channels[1]!.overwrites },
+        { id: 'lost', overwrites: [] },
+        { id: 'gonecat', overwrites: [] },
+      ],
+    );
+    expect(planIsEmpty(plan)).toBe(true);
+  });
+
+  it('labels categories without #', () => {
+    expect(channelLabel({ name: 'TEST-CAT', type: ChannelType.GuildCategory })).toBe('📁 TEST-CAT');
+    expect(channelLabel({ name: 'general', type: ChannelType.GuildText })).toBe('#general');
+  });
+
+  it('acknowledges the button before doing any work and catches failures', () => {
+    const src = readFileSync(new URL('../src/snapshot-restore.ts', import.meta.url), 'utf8');
+    const body = src.slice(src.indexOf('export async function handleSnapshotRestoreButton'));
+    expect(body.indexOf('await i.deferUpdate()')).toBeLessThan(body.indexOf('getGuildSnapshot'));
+    expect(body).toContain('Guided restore failed');
+  });
+
+  it('shows snapshot times as Discord timestamps (viewer timezone)', () => {
+    expect(discordTime('2026-12-17T12:00:00Z')).toBe('<t:1797508800:f>');
   });
 });
