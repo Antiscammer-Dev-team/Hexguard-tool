@@ -673,3 +673,8 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 /* Consistent keyboard focus across site navigation, links, controls and the interactive demo. */
 :where(a,button,input,select,textarea,[role="button"],[tabindex]):focus-visible{outline:2px solid var(--cyan,#00e5ff);outline-offset:3px;border-radius:4px}
 :where(.home-menu-toggle,.menu-toggle,.lang,.home-lang,.demo button,.demo a,.audit-demo button,.audit-demo a):focus-visible{outline:3px solid var(--cyan,#00e5ff);outline-offset:4px;box-shadow:0 0 0 2px rgba(7,11,16,.95)}
+/* Mobile polish: opaque menu panel and aligned footer status pill */
+@media(max-width:820px){.home-nav.menu-open nav{background:#07101b;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 18px 40px rgba(0,0,0,.6);z-index:60}}
+@media(max-width:639px){.top.menu-open nav{background:#07101b;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}}
+.footer-links{align-items:center}
+@media(max-width:639px){.footer-links .status-badge{order:-1;flex:0 0 100%;width:max-content;max-width:max-content;margin-bottom:4px}}
