@@ -9,10 +9,11 @@ import { exposedStaffChannels } from '../src/rules/exposedStaffChannels.js';
 import { botBloat } from '../src/rules/botBloat.js';
 import { offlineBots } from '../src/rules/offlineBots.js';
 import { configurationCoverage } from '../src/rules/configurationCoverage.js';
+import { toxicPermissionCombos } from '../src/rules/toxicPermissionCombos.js';
 describe('Auditoría de configuración', () => {
   const g = messyGuild();
   it('incluye las reglas base y la cobertura ampliada', () => {
-    expect(RULES).toHaveLength(4);
+    expect(RULES).toHaveLength(5);
     expect(RULES.some((r) => r.id === 'configuration-coverage')).toBe(true);
   });
   it('detecta bot administrador', () =>
@@ -271,5 +272,54 @@ describe('Auditoría de configuración', () => {
     ]);
     expect(result.findings[0].severity).toBe('info');
     expect(result.score).toBe(100);
+  });
+});
+
+describe('Combinaciones tóxicas de permisos', () => {
+  it('informa si @everyone tiene Manage Webhooks', () => {
+    const base = cleanGuild();
+    const everyone = { ...base.roles[0], permissions: [...base.roles[0].permissions, 'ManageWebhooks'] };
+    const findings = toxicPermissionCombos.run({ ...base, roles: [everyone, ...base.roles.slice(1)] });
+    expect(findings).toHaveLength(1);
+    expect(findings[0].severity).toBe('info');
+    expect(findings[0].fixHint).toContain('Remove the permission');
+  });
+
+  it('informa sobre Manage Roles en la parte alta de la jerarquía humana', () => {
+    const base = cleanGuild();
+    const roles = base.roles.map((role) =>
+      role.id === 'a'
+        ? { ...role, permissions: ['ManageRoles'], position: 8 }
+        : role,
+    );
+    const findings = toxicPermissionCombos.run({ ...base, roles });
+    expect(findings.some((finding) => finding.title.includes('Manage Roles'))).toBe(true);
+  });
+
+  it('detecta un rol Administrator que un bot con Manage Roles puede asignar', () => {
+    const base = cleanGuild();
+    const roles = [
+      ...base.roles,
+      { id: 'bot-manager', name: 'Bot Manager', position: 9, permissions: ['ManageRoles'], managed: true, botId: 'b2', memberCount: 1 },
+      { id: 'assignable-admin', name: 'Assignable Admin', position: 6, permissions: ['Administrator'], managed: false, memberCount: 0 },
+    ];
+    const members = [
+      ...base.members,
+      { id: 'b2', name: 'Role Bot', bot: true, roleIds: [base.id, 'bot-manager'] },
+    ];
+    const findings = toxicPermissionCombos.run({ ...base, roles, members });
+    expect(findings.some((finding) => finding.roleId === 'assignable-admin')).toBe(true);
+  });
+
+  it('no genera hallazgos si los permisos peligrosos no forman una combinación', () => {
+    expect(toxicPermissionCombos.run(cleanGuild())).toEqual([]);
+  });
+
+  it('todos los hallazgos son informativos y no reducen la puntuación', () => {
+    const base = cleanGuild();
+    const everyone = { ...base.roles[0], permissions: [...base.roles[0].permissions, 'ManageWebhooks'] };
+    const findings = toxicPermissionCombos.run({ ...base, roles: [everyone, ...base.roles.slice(1)] });
+    expect(findings.every((finding) => finding.severity === 'info' && finding.weight === 0)).toBe(true);
+    expect(calculateScore(findings)).toBe(100);
   });
 });
