@@ -2,12 +2,20 @@
 
 All notable changes to Hexguard are documented here.
 
-## [Unreleased] (v0.4 en curso)
+## [Unreleased]
+
+## [0.4.0] - 2026-12-17
 
 - Add dashboard sign-in protection with server-side Cloudflare Turnstile verification (#75, #77).
 - Add security headers to the Cloudflare Pages deployment (#70).
 - Add configurable audit-history retention; default is unlimited (0 days), with operator-applied SQL migration (#76).
 - Fix static asset caching so updated public assets are not hidden behind stale cache entries (#68).
+
+- Add opt-in Anti-nuke responses with S1–S4 case severity, structured case reports, owner escalation and reversible ban support; automatic actions remain disabled by default (#101).
+- Add opt-in Raid Mode with configurable join detection, alert-first defaults, batched alerts and reversible channel/invite lockdown (#115).
+- Add Bot Screening for newly added bots with dangerous permissions, owner review and optional quarantine; monitoring and role changes remain opt-in (#116).
+- Add Vigilar, Proteger and Búnker security presets with preview, explicit confirmation, stale-state protection and one-step restoration of the previous Anti-nuke/Raid configuration (#118).
+- Add the bilingual guided `/setup` wizard for log-channel and preset selection, permission checks, final review and explicit application (#120).
 
 ## [0.3.0] - 2026-12-16
 
