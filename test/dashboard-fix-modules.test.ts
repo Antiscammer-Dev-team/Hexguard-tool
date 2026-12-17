@@ -16,6 +16,8 @@ vi.mock('../src/fix-executor.js', () => ({
   applyFixAction: mocks.applyFixAction,
   undoFixAction: mocks.undoFixAction,
   getFixLogChannel: mocks.getFixLogChannel,
+  guildGrantable: () => null,
+  withoutEmptyRoleFixes: <T>(actions: T[]) => actions,
 }));
 
 const settingAction: FixAction = {

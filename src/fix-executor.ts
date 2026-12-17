@@ -204,6 +204,39 @@ export function grantablePermissions(
   return (bits & PermissionFlagsBits.Administrator) !== 0n ? ~0n : bits;
 }
 
+/** Permissions in a role fix that Hexguard could give back after removing them. */
+export function restorableFixPermissions(
+  permissions: readonly string[],
+  grantable: bigint,
+): string[] {
+  return permissions.filter(
+    (name) =>
+      (grantable & (PermissionFlagsBits[name as keyof typeof PermissionFlagsBits] ?? 0n)) !== 0n,
+  );
+}
+
+/**
+ * Drops role fixes where Hexguard couldn't safely remove anything (every permission is one the
+ * bot couldn't restore). `grantable` null means the bot member isn't known: keep everything.
+ */
+export function withoutEmptyRoleFixes<T extends FixAction>(
+  actions: T[],
+  grantable: bigint | null,
+): T[] {
+  if (grantable === null) return actions;
+  return actions.filter(
+    (action) =>
+      action.kind !== 'role-permissions' ||
+      restorableFixPermissions(action.permissions, grantable).length > 0,
+  );
+}
+
+/** What Hexguard can grant back in this guild, or null when its member isn't cached. */
+export function guildGrantable(guild: Guild): bigint | null {
+  const me = guild.members?.me;
+  return me ? botGrantable(guild, me as never) : null;
+}
+
 function botGrantable(
   guild: Guild,
   me: { roles: { cache: Map<string, { id: string; permissions: { bitfield: bigint } }> } },

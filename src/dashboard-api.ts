@@ -22,6 +22,8 @@ import {
   applyFixAction,
   undoFixAction,
   getFixLogChannel,
+  guildGrantable,
+  withoutEmptyRoleFixes,
   type AppliedFix,
 } from './fix-executor.js';
 import { DiscordApiError, createDiscordGuildCache } from './discord-guild-cache.js';
@@ -1800,8 +1802,11 @@ export function startDashboardServer(
               ? 'es'
               : 'en';
             const modules = await getGuildModules(id);
-            const actions = buildFixActions(snapshot, locale).filter((action) =>
-              isFixActionModuleEnabled(action, modules),
+            const actions = withoutEmptyRoleFixes(
+              buildFixActions(snapshot, locale).filter((action) =>
+                isFixActionModuleEnabled(action, modules),
+              ),
+              guildGrantable(serverGuild),
             );
             const logChannelId = await resolveFixLogChannelId(id);
             if (!logChannelId) {

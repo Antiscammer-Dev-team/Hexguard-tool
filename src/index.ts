@@ -85,6 +85,8 @@ import {
   getFixLogChannel,
   encodeAppliedFix,
   grantablePermissions,
+  guildGrantable,
+  withoutEmptyRoleFixes,
   decodeAppliedFix,
   type AppliedFix,
 } from './fix-executor.js';
@@ -779,6 +781,26 @@ async function handleFixButton(i: ButtonInteraction) {
           : '\n\n' + emoji('warning') + " Won't be removed (Hexguard couldn't restore it): ") +
         unrestorable.join(', ')
       : '';
+    if (action.kind === 'role-permissions' && unrestorable.length === action.permissions.length) {
+      await i.update({
+        content:
+          emoji('info') +
+          ' ' +
+          (spanish
+            ? 'No hay nada que Hexguard pueda retirar de forma segura en ' +
+              action.roleName +
+              ': no podría restaurar ' +
+              unrestorable.join(', ') +
+              '. Revísalo manualmente. No se ha cambiado nada.'
+            : 'Nothing Hexguard can safely remove from ' +
+              action.roleName +
+              ": it couldn't restore " +
+              unrestorable.join(', ') +
+              '. Review it manually. No changes were made.'),
+        components: [],
+      });
+      return;
+    }
     const confirm = new ButtonBuilder()
       .setCustomId('fix:confirm:' + token + ':' + index)
       .setLabel(spanish ? 'Confirmar cambio' : 'Confirm change')
@@ -1094,8 +1116,9 @@ function dmSession(userId: string) {
 async function dmBuildActions(guild: Guild) {
   const snapshot = await collect(guild, presences);
   const modules = await getGuildModules(guild.id);
-  return buildFixActions(snapshot, 'en').filter((action) =>
-    isFixActionModuleEnabled(action, modules),
+  return withoutEmptyRoleFixes(
+    buildFixActions(snapshot, 'en').filter((action) => isFixActionModuleEnabled(action, modules)),
+    guildGrantable(guild),
   );
 }
 /** /fix action text for the DM plan: never list permissions Hexguard couldn't give back. */
@@ -2362,7 +2385,10 @@ client.on(Events.InteractionCreate, async (i) => {
       }
       const spanish = i.locale.toLowerCase().startsWith('es');
       const snap = await collect(i.guild, presences);
-      const actions = buildFixActions(snap, spanish ? 'es' : 'en');
+      const actions = withoutEmptyRoleFixes(
+        buildFixActions(snap, spanish ? 'es' : 'en'),
+        guildGrantable(i.guild),
+      );
       if (!actions.length) {
         await i.editReply(
           spanish
