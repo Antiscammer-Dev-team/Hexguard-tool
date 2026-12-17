@@ -387,7 +387,7 @@ export async function handleAutoModPhishingButton(i: ButtonInteraction) {
   await i.deferUpdate();
   try {
     const ruleIds = await applyRules(i.guild, preview);
-    await i.message.edit({
+    await i.editReply({
       content:
         'Hexguard phishing/scam AutoMod enabled. Updated or created ' +
         ruleIds.length +
@@ -395,7 +395,7 @@ export async function handleAutoModPhishingButton(i: ButtonInteraction) {
       components: [],
     });
   } catch (error) {
-    await i.message.edit({
+    await i.editReply({
       content:
         'AutoMod apply failed: ' +
         (error instanceof Error ? error.message : 'Unexpected error') +

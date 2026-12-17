@@ -25,6 +25,7 @@ import {
   deleteExpiredAntiNukeCases,
   getGhostPingSettings,
   saveGhostPingSettings,
+  recordDashboardChange,
 } from './dashboard-api.js';
 import {
   ActionRowBuilder,
@@ -786,6 +787,13 @@ async function handleFixButton(i: ButtonInteraction) {
         );
       const log = await getFixLogChannel(i.guild, pending.logChannelId);
       const applied = await applyFixAction(i.guild, action, i.user.id);
+      void recordDashboardChange(
+        i.guild.id,
+        { id: i.user.id, username: i.user.username },
+        'fix.applied',
+        applied.title,
+        { source: 'discord', kind: applied.kind },
+      );
       pendingFixes.delete(token);
       const undoToken = i.id + String(index);
       pendingUndos.set(undoToken, {
@@ -892,6 +900,13 @@ async function handleFixButton(i: ButtonInteraction) {
     try {
       const log = await getFixLogChannel(i.guild, pending.logChannelId);
       await undoFixAction(i.guild, pending.applied, i.user.id);
+      void recordDashboardChange(
+        i.guild.id,
+        { id: i.user.id, username: i.user.username },
+        'fix.undone',
+        pending.applied.title,
+        { source: 'discord', kind: pending.applied.kind },
+      );
       pendingUndos.delete(token);
       let logStatus = i.locale.toLowerCase().startsWith('es')
         ? 'La reversión quedó registrada.'

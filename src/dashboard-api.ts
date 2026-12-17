@@ -777,7 +777,7 @@ export async function deleteUserData(userId: string) {
   return { completed, skipped };
 }
 
-async function recordDashboardChange(
+export async function recordDashboardChange(
   guildId: string,
   actor: { id: string; username: string },
   action: string,
