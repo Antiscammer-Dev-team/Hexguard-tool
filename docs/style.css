@@ -659,3 +659,13 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 @keyframes hof-shimmer{0%,70%,100%{transform:translateX(-100%)}85%{transform:translateX(100%)}}
 @media(max-width:640px){.hof-section-heading{display:grid;gap:14px}.hof-live-label{justify-self:start}.hof-entry{grid-template-columns:42px minmax(0,1fr);gap:12px;padding:16px;min-height:86px}.hof-rank{grid-row:1;grid-column:1}.hof-entry-copy{grid-row:1;grid-column:2}.hof-entry-score{grid-row:2;grid-column:2;display:flex;align-items:baseline;gap:8px;text-align:left}.hof-entry-score strong{font-size:17px}.hof-entry-score span{margin:0}.hof-rank-1 .hof-entry-name{font-size:24px}.hof-rank-2 .hof-entry-name{font-size:21px}.hof-rank-3 .hof-entry-name{font-size:20px}}
 @media(prefers-reduced-motion:reduce){.hof-entry.hof-top-three:before{animation:none;transform:none;opacity:0}}
+
+/* Trust & Safety discoverability */
+.footer-trust{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:22px;padding-top:15px;border-top:1px solid #1b2c39}
+.footer-trust b{color:var(--cyan);font:9px var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.footer-trust a{color:#a3b3bd;font:10px var(--mono)}
+.footer-trust a:hover,.footer-trust a:focus-visible,.invite-perms-link:hover,.invite-perms-link:focus-visible{color:#4de1cb}
+.invite-perms-link{display:inline-flex;align-items:center;margin:0 6px;padding:6px 2px;color:#8fa6b4;font:10px var(--mono);letter-spacing:.04em;text-decoration:underline;text-underline-offset:3px;align-self:center}
+.home-footer{grid-template-columns:1.5fr repeat(5,1fr)}
+@media(max-width:1000px){.home-footer{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:560px){.home-footer{grid-template-columns:repeat(2,1fr)}.footer-trust{flex-direction:column;align-items:flex-start}}
