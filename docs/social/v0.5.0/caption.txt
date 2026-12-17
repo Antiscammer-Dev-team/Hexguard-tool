@@ -1,0 +1,11 @@
+🛡️ Hexguard v0.5.0: security posture management for Discord.
+
+• Add toxic permission-combination findings to `/audit`, including dangerous role and permission combinations with actionable recommendations (#122). • Add a moderation 2FA check that identifies roles requiring server-level two-factor authentication and reports the security gap (#123). • Add opt-in Ghost Ping detection using bounded, metadata-only in-memory monitoring; message content is never stored (#124). • Persis
+
+New in v0.5.0: • Add toxic permission-combination findings to `/audit`, including dangerous role and permission combinations with actionable recommendations (#122). • Add a moderation 2FA check that identifies roles requiring server-level two-factor authentication and reports the security gap (#123). • Add opt-in Ghost Ping detection using bounded, metadata-only in-memory monitoring; message content is never stored (#124). • Persist Ghost Ping opt-in settings across restarts using a service-role-only Supabase table; mention metadata remains in memory and is excluded from persistence (#125).
+
+Free. Open source. Least privilege by design.
+
+🔗 Link in bio · /audit
+
+#discord #discordbot #cybersecurity #opensource
