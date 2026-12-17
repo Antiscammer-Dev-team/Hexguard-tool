@@ -35,6 +35,7 @@ import {
 } from './fix-executor.js';
 import { DiscordApiError, createDiscordGuildCache } from './discord-guild-cache.js';
 import { isMissingTicketsSchemaError } from './tickets.js';
+import { createAntiNukeSettingsLoader } from './antinuke-settings-loader.js';
 import {
   DEFAULT_AUDIT_HISTORY_RETENTION_DAYS,
   getAuditHistoryCutoff,
@@ -73,7 +74,6 @@ const TURNSTILE_LOGIN_URL =
   'https://hexdrifter0.github.io/Hexguard-Discord-Bot/dashboard.html?turnstile=required';
 const defaults = { roles: true, channels: true, settings: true, bots: true, webhooks: true };
 const DASHBOARD_FIX_TTL = 10 * 60 * 1000;
-const antiNukeCache = new Map<string, { settings: AntiNukeSettings; expiresAt: number }>();
 const MODULE_DISABLED_MESSAGE =
   'Este módulo está desactivado en el panel. / This module is disabled in the dashboard.';
 type PendingDashboardFix = {
@@ -349,91 +349,89 @@ export async function getGuildModules(guildId: string) {
   }
 }
 
-export async function getAntiNukeSettings(guildId: string): Promise<AntiNukeSettings> {
-  const cached = antiNukeCache.get(guildId);
-  if (cached && cached.expiresAt > Date.now()) return cached.settings;
-  const fallback: AntiNukeSettings = {
-    ...DEFAULT_ANTINUKE_SETTINGS,
-    trustedUserIds: [],
+const antiNukeFallback: AntiNukeSettings = {
+  ...DEFAULT_ANTINUKE_SETTINGS,
+  trustedUserIds: [],
+};
+
+function isMissingAntiNukeSchemaError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /(?:42703|PGRST204|42P01)/i.test(message);
+}
+
+async function loadFullAntiNukeSettings(guildId: string): Promise<AntiNukeSettings> {
+  const [settingsRows, trustedRows, trustedRoleRows] = await Promise.all([
+    db(
+      'antinuke_settings?guild_id=eq.' +
+        guildId +
+        '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes',
+    ),
+    db('antinuke_trusted_users?guild_id=eq.' + guildId + '&select=user_id,expires_at'),
+    db('antinuke_trusted_roles?guild_id=eq.' + guildId + '&select=role_id'),
+  ]);
+  const saved = settingsRows[0] ?? {};
+  return {
+    enabled: saved.enabled === true,
+    logChannelId: typeof saved.log_channel_id === 'string' ? saved.log_channel_id : null,
+    channelDeleteThreshold: Number(saved.channel_delete_threshold ?? 3),
+    channelCreateThreshold: Number(saved.channel_create_threshold ?? 5),
+    roleDeleteThreshold: Number(saved.role_delete_threshold ?? 3),
+    roleCreateThreshold: Number(saved.role_create_threshold ?? 5),
+    banKickThreshold: Number(saved.ban_kick_threshold ?? 5),
+    windowSeconds: Number(saved.window_seconds ?? 60),
+    cooldownSeconds: Number(saved.cooldown_seconds ?? 60),
+    trustedUserIds: trustedRows
+      .filter(
+        (row: { user_id: string; expires_at?: string | null }) =>
+          !row.expires_at || Date.parse(row.expires_at) > Date.now(),
+      )
+      .map((row: { user_id: string }) => row.user_id),
+    trustedRoleIds: trustedRoleRows.map((row: { role_id: string }) => row.role_id),
+    actionsEnabled: saved.actions_enabled === true,
+    dryRun: saved.dry_run !== false,
+    responseAction: saved.response_action ?? 'none',
+    quarantineRoleId:
+      typeof saved.quarantine_role_id === 'string' ? saved.quarantine_role_id : null,
+    timeoutMinutes: Number(saved.timeout_minutes ?? 60),
   };
+}
+
+async function loadLegacyAntiNukeSettings(guildId: string): Promise<AntiNukeSettings> {
+  const [legacyRows, trustedRows] = await Promise.all([
+    db(
+      'antinuke_settings?guild_id=eq.' +
+        guildId +
+        '&select=enabled,log_channel_id,channel_delete_threshold,role_delete_threshold,ban_kick_threshold,window_seconds,cooldown_seconds',
+    ),
+    db('antinuke_trusted_users?guild_id=eq.' + guildId + '&select=user_id'),
+  ]);
+  const saved = legacyRows[0] ?? {};
+  return {
+    ...antiNukeFallback,
+    enabled: saved.enabled === true,
+    logChannelId: typeof saved.log_channel_id === 'string' ? saved.log_channel_id : null,
+    channelDeleteThreshold: Number(saved.channel_delete_threshold ?? 3),
+    roleDeleteThreshold: Number(saved.role_delete_threshold ?? 3),
+    banKickThreshold: Number(saved.ban_kick_threshold ?? 5),
+    windowSeconds: Number(saved.window_seconds ?? 60),
+    cooldownSeconds: Number(saved.cooldown_seconds ?? 60),
+    trustedUserIds: trustedRows.map((row: { user_id: string }) => row.user_id),
+  };
+}
+
+const antiNukeSettingsLoader = createAntiNukeSettingsLoader<AntiNukeSettings>({
+  load: loadFullAntiNukeSettings,
+  loadLegacy: async (guildId) => loadLegacyAntiNukeSettings(guildId),
+  fallback: antiNukeFallback,
+  isMissingSchemaError: isMissingAntiNukeSchemaError,
+  warn: (...values) => console.warn(...values),
+});
+
+export async function getAntiNukeSettings(guildId: string): Promise<AntiNukeSettings> {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return fallback;
+    return antiNukeFallback;
   }
-  try {
-    const [settingsRows, trustedRows, trustedRoleRows] = await Promise.all([
-      db(
-        'antinuke_settings?guild_id=eq.' +
-          guildId +
-          '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes',
-      ),
-      db('antinuke_trusted_users?guild_id=eq.' + guildId + '&select=user_id,expires_at'),
-      db('antinuke_trusted_roles?guild_id=eq.' + guildId + '&select=role_id'),
-    ]);
-    const saved = settingsRows[0] ?? {};
-    const settings: AntiNukeSettings = {
-      enabled: saved.enabled === true,
-      logChannelId: typeof saved.log_channel_id === 'string' ? saved.log_channel_id : null,
-      channelDeleteThreshold: Number(saved.channel_delete_threshold ?? 3),
-      channelCreateThreshold: Number(saved.channel_create_threshold ?? 5),
-      roleDeleteThreshold: Number(saved.role_delete_threshold ?? 3),
-      roleCreateThreshold: Number(saved.role_create_threshold ?? 5),
-      banKickThreshold: Number(saved.ban_kick_threshold ?? 5),
-      windowSeconds: Number(saved.window_seconds ?? 60),
-      cooldownSeconds: Number(saved.cooldown_seconds ?? 60),
-      trustedUserIds: trustedRows
-        .filter(
-          (row: { user_id: string; expires_at?: string | null }) =>
-            !row.expires_at || Date.parse(row.expires_at) > Date.now(),
-        )
-        .map((row: { user_id: string }) => row.user_id),
-      trustedRoleIds: trustedRoleRows.map((row: { role_id: string }) => row.role_id),
-      actionsEnabled: saved.actions_enabled === true,
-      dryRun: saved.dry_run !== false,
-      responseAction: saved.response_action ?? 'none',
-      quarantineRoleId:
-        typeof saved.quarantine_role_id === 'string' ? saved.quarantine_role_id : null,
-      timeoutMinutes: Number(saved.timeout_minutes ?? 60),
-    };
-    antiNukeCache.set(guildId, { settings, expiresAt: Date.now() + 15_000 });
-    return settings;
-  } catch (error) {
-    // Keep the v0.3 alert-only path working until Quest applies the v0.4 migration.
-    try {
-      const [legacyRows, trustedRows] = await Promise.all([
-        db(
-          'antinuke_settings?guild_id=eq.' +
-            guildId +
-            '&select=enabled,log_channel_id,channel_delete_threshold,role_delete_threshold,ban_kick_threshold,window_seconds,cooldown_seconds',
-        ),
-        db('antinuke_trusted_users?guild_id=eq.' + guildId + '&select=user_id'),
-      ]);
-      const saved = legacyRows[0] ?? {};
-      const legacy: AntiNukeSettings = {
-        ...fallback,
-        enabled: saved.enabled === true,
-        logChannelId: typeof saved.log_channel_id === 'string' ? saved.log_channel_id : null,
-        channelDeleteThreshold: Number(saved.channel_delete_threshold ?? 3),
-        roleDeleteThreshold: Number(saved.role_delete_threshold ?? 3),
-        banKickThreshold: Number(saved.ban_kick_threshold ?? 5),
-        windowSeconds: Number(saved.window_seconds ?? 60),
-        cooldownSeconds: Number(saved.cooldown_seconds ?? 60),
-        trustedUserIds: trustedRows.map((row: { user_id: string }) => row.user_id),
-      };
-      antiNukeCache.set(guildId, { settings: legacy, expiresAt: Date.now() + 15_000 });
-      console.warn(
-        'Anti-nuke v0.4 settings are not installed; legacy alert-only mode remains active.',
-      );
-      return legacy;
-    } catch (legacyError) {
-      console.warn(
-        'Anti-nuke settings could not be loaded; alerts remain disabled:',
-        error,
-        legacyError,
-      );
-      antiNukeCache.set(guildId, { settings: fallback, expiresAt: Date.now() + 15_000 });
-      return fallback;
-    }
-  }
+  return antiNukeSettingsLoader.get(guildId);
 }
 
 export type AntiNukeCaseInput = {
@@ -544,7 +542,7 @@ export async function addAntiNukeTrustedUser(
         });
       }
     }
-    antiNukeCache.delete(guildId);
+    antiNukeSettingsLoader.clear(guildId);
     return 'added';
   } catch (error) {
     console.warn('Temporary Anti-nuke trusted user could not be added:', error);
@@ -1343,7 +1341,7 @@ export async function applySecurityPresetFromWizard(
       p_updated_by: actor.id,
     }),
   });
-  antiNukeCache.delete(guildId);
+  antiNukeSettingsLoader.clear(guildId);
   invalidateRaidSettingsCache(guildId);
   await recordDashboardChange(
     guildId,
@@ -1921,7 +1919,7 @@ export function startDashboardServer(
                 p_updated_by: current.value.user.id,
               }),
             });
-            antiNukeCache.delete(id);
+            antiNukeSettingsLoader.clear(id);
             invalidateRaidSettingsCache(id);
             pendingDashboardPresets.delete(token);
             await recordDashboardChange(
@@ -2569,7 +2567,7 @@ export function startDashboardServer(
               ),
             });
           }
-          antiNukeCache.delete(id);
+          antiNukeSettingsLoader.clear(id);
           await recordDashboardChange(
             id,
             current.value.user,

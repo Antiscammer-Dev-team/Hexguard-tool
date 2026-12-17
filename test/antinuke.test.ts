@@ -188,6 +188,51 @@ describe('Anti-nuke rolling thresholds and cooldown', () => {
       );
     }
   });
+
+  it('keeps alert cooldowns independent for each event type', () => {
+    const tracker = new AntiNukeWindow();
+    expect(
+      tracker.record('guild', 'actor', 'bot-add', settings, 10_000, 'bot', true),
+    ).toMatchObject({ kind: 'bot-add' });
+    expect(
+      tracker.record('guild', 'actor', 'bot-add', settings, 20_000, 'bot-2', true),
+    ).toBeNull();
+    expect(
+      tracker.record('guild', 'actor', 'webhook-create', settings, 20_000, 'hook', true),
+    ).toMatchObject({ kind: 'webhook-create' });
+    expect(
+      tracker.record('guild', 'actor', 'role-create', settings, 20_000, 'role', true),
+    ).toMatchObject({ kind: 'role-create' });
+  });
+
+  it('claims at most one response action per executor and configured window', () => {
+    const tracker = new AntiNukeWindow();
+    expect(tracker.claimAction('guild', 'actor', 60, 1_000)).toBe(true);
+    expect(tracker.claimAction('guild', 'actor', 60, 20_000)).toBe(false);
+    expect(tracker.claimAction('guild', 'other-actor', 60, 20_000)).toBe(true);
+    expect(tracker.claimAction('guild', 'actor', 60, 61_000)).toBe(true);
+    tracker.clearGuild('guild');
+    expect(tracker.claimAction('guild', 'actor', 60, 62_000)).toBe(true);
+  });
+
+  it('exposes a qualified event when its alert is suppressed by the per-type cooldown', () => {
+    const tracker = new AntiNukeWindow();
+    tracker.record('guild', 'actor', 'webhook-create', settings, 1_000, null, true);
+    const detection = tracker.recordEvent(
+      'guild',
+      'actor',
+      'webhook-create',
+      settings,
+      2_000,
+      null,
+      true,
+    );
+    expect(detection.alert).toBeNull();
+    expect(detection.qualified).toBe(true);
+    expect(detection.event).toMatchObject({ kind: 'webhook-create' });
+    expect(tracker.claimAction('guild', 'actor', 60, 2_000)).toBe(true);
+    expect(tracker.claimAction('guild', 'actor', 60, 3_000)).toBe(false);
+  });
 });
 
 describe('Anti-nuke dashboard validation', () => {

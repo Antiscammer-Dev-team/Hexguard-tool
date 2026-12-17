@@ -396,7 +396,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       isAntiNukeMemberTrusted(executor, guild.ownerId, settings.trustedRoleIds, !testMode)
     )
       return;
-    const alert = antiNukeWindow.record(
+    const detection = antiNukeWindow.recordEvent(
       guild.id,
       executorId,
       classification.kind,
@@ -405,8 +405,6 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       entry.targetId ?? null,
       classification.immediate,
     );
-    if (!alert) return;
-
     const actionSettings = {
       actionsEnabled: settings.actionsEnabled,
       dryRun: testMode || settings.dryRun,
@@ -417,6 +415,23 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       trustedRoleIds: settings.trustedRoleIds,
     };
     const plan = planAntiNukeAction(actionSettings, executor, guild);
+    const actionClaimed =
+      detection.qualified &&
+      plan.status === 'applied' &&
+      !testMode &&
+      antiNukeWindow.claimAction(guild.id, executorId, settings.cooldownSeconds);
+    if (!detection.alert && !actionClaimed) return;
+
+    const alert = detection.event ?? detection.alert!;
+    const actionPlan =
+      plan.status === 'applied' && !testMode && !actionClaimed
+        ? {
+            ...plan,
+            status: 'skipped' as const,
+            reason:
+              'An automatic response was already attempted for this executor within the configured window.',
+          }
+        : plan;
     const severity = getAntiNukeSeverity(alert);
     const caseRecord = await createAntiNukeCase({
       guildId: guild.id,
@@ -428,18 +443,18 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       threshold: alert.threshold,
       windowSeconds: alert.windowSeconds,
       severity,
-      action: plan.action,
-      actionStatus: plan.status === 'applied' ? 'pending' : plan.status,
-      actionReason: plan.reason,
+      action: actionPlan.action,
+      actionStatus: actionPlan.status === 'applied' ? 'pending' : actionPlan.status,
+      actionReason: actionPlan.reason,
       dryRun: actionSettings.dryRun,
       undoData: null,
     });
-    let actionResult = plan;
-    if (plan.status === 'applied' && !testMode) {
+    let actionResult = actionPlan;
+    if (actionPlan.status === 'applied' && !testMode) {
       if (!caseRecord) {
         actionResult = {
           status: 'blocked',
-          action: plan.action,
+          action: actionPlan.action,
           reason:
             'Case storage is unavailable; automated action was blocked to preserve an audit trail.',
           reversible: false,
@@ -526,13 +541,13 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
     const logChannel = settings.logChannelId
       ? guild.channels.cache.get(settings.logChannelId)
       : null;
-    if (logChannel?.isTextBased() && 'send' in logChannel) {
+    if (detection.alert && logChannel?.isTextBased() && 'send' in logChannel) {
       try {
         await logChannel.send(payload);
       } catch (error) {
         console.error('Anti-nuke log alert could not be delivered:', error);
       }
-    } else {
+    } else if (detection.alert) {
       console.warn('Anti-nuke alert channel is unavailable for guild ' + guild.id);
     }
     try {

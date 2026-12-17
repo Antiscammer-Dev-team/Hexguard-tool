@@ -219,6 +219,53 @@ describe("dashboard security summary", () => {
   });
 });
 
+describe("Anti-nuke sidebar status", () => {
+  it("shows the saved active response action instead of the static alert-only label", async () => {
+    const settings = {
+      ...baseResponses["/api/guilds/123/antinuke"].settings,
+      enabled: true,
+      actionsEnabled: true,
+      dryRun: false,
+      responseAction: "remove-roles"
+    };
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/antinuke": { ...baseResponses["/api/guilds/123/antinuke"], settings }
+    };
+    const { dom } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const chip = dom.window.document.querySelector('[data-module-target="antinuke"] .module-chip');
+    expect(chip.textContent).toBe("ACTIVE · remove-roles");
+    expect(chip.getAttribute("data-en")).toBe("ACTIVE · remove-roles");
+    expect(chip.getAttribute("data-es")).toBe("ACTIVE · remove-roles");
+    dom.window.close();
+  });
+
+  it("keeps the alert-only label when responses are disabled or dry-run remains enabled", async () => {
+    const settings = {
+      ...baseResponses["/api/guilds/123/antinuke"].settings,
+      enabled: true,
+      actionsEnabled: true,
+      dryRun: true,
+      responseAction: "kick"
+    };
+    const responses = {
+      ...baseResponses,
+      "/api/guilds/123": { latestAudit: null },
+      "/api/guilds/123/antinuke": { ...baseResponses["/api/guilds/123/antinuke"], settings }
+    };
+    const { dom } = dashboard(responses, "es");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(
+      dom.window.document.querySelector('[data-module-target="antinuke"] .module-chip').textContent
+    ).toBe("Solo alertas");
+    dom.window.close();
+  });
+});
+
 describe("dashboard module settings", () => {
   it("renders existing audit switches and exposes the new security presets panel", async () => {
     const responses = {

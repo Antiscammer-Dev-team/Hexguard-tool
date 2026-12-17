@@ -27,6 +27,24 @@ export const DEFAULT_ANTINUKE_ACTION_SETTINGS: AntiNukeActionSettings = {
   trustedRoleIds: [],
 };
 
+const dangerousRolePermissions = [
+  PermissionFlagsBits.Administrator,
+  PermissionFlagsBits.ManageGuild,
+  PermissionFlagsBits.ManageRoles,
+  PermissionFlagsBits.ManageChannels,
+  PermissionFlagsBits.ManageWebhooks,
+  PermissionFlagsBits.BanMembers,
+  PermissionFlagsBits.KickMembers,
+  PermissionFlagsBits.ManageMessages,
+  PermissionFlagsBits.ManageThreads,
+  PermissionFlagsBits.ModerateMembers,
+  PermissionFlagsBits.ManageNicknames,
+  PermissionFlagsBits.ManageGuildExpressions,
+  PermissionFlagsBits.ManageEvents,
+  PermissionFlagsBits.MentionEveryone,
+  PermissionFlagsBits.ManageEmojisAndStickers,
+].reduce((bits, permission) => bits | permission, 0n);
+
 export type AntiNukeActionStatus = 'disabled' | 'dry-run' | 'skipped' | 'blocked' | 'applied';
 
 export type AntiNukeActionResult = {
@@ -57,6 +75,14 @@ export function isAntiNukeMemberTrusted(
   return Array.from(member.roles.cache.values()).some((role) => trustedRoleIds.includes(role.id));
 }
 
+function hasOnlyManagedDangerousIntegrationRole(member: GuildMember): boolean {
+  if (!member.user.bot) return false;
+  const dangerousRoles = Array.from(member.roles.cache.values()).filter(
+    (role) => (role.permissions.bitfield & dangerousRolePermissions) !== 0n,
+  );
+  return dangerousRoles.length === 1 && dangerousRoles[0]?.managed === true;
+}
+
 export function planAntiNukeAction(
   settings: AntiNukeActionSettings,
   member: GuildMember | null,
@@ -82,6 +108,19 @@ export function planAntiNukeAction(
   if (!bot) return result('blocked', action, 'Hexguard bot member could not be resolved.');
   if (member.id === bot.id)
     return result('skipped', action, 'Hexguard cannot take action against itself.');
+  if (
+    (action === 'remove-roles' || action === 'quarantine') &&
+    hasOnlyManagedDangerousIntegrationRole(member)
+  ) {
+    if (!member.kickable || bot.roles.highest.comparePositionTo(member.roles.highest) <= 0) {
+      return result(
+        'blocked',
+        'kick',
+        'The managed integration role cannot be removed and Hexguard cannot kick this bot due to Discord permissions or role hierarchy.',
+      );
+    }
+    return result('applied', 'kick', 'managed role cannot be removed; kicked bot instead.');
+  }
   if (
     member.id === guild.ownerId ||
     bot.roles.highest.comparePositionTo(member.roles.highest) <= 0
@@ -163,14 +202,14 @@ export async function executeAntiNukeAction(
         await member.timeout(settings.timeoutMinutes * 60_000, reason);
         return result('applied', plan.action, 'Member timed out.', true, { previousTimeout });
       }
-      case 'kick':
+      case 'kick': {
         await member.kick(reason);
-        return result(
-          'applied',
-          plan.action,
-          'Member kicked. This action cannot be undone.',
-          false,
-        );
+        const kickReason =
+          plan.reason === 'managed role cannot be removed; kicked bot instead.'
+            ? plan.reason
+            : 'Member kicked. This action cannot be undone.';
+        return result('applied', plan.action, kickReason, false);
+      }
       case 'ban':
         await member.ban({ reason });
         return result(

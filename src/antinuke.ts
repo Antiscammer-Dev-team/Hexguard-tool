@@ -174,11 +174,18 @@ export function isAntiNukeTrusted(
   );
 }
 
+export type AntiNukeDetection = {
+  alert: AntiNukeAlert | null;
+  qualified: boolean;
+  event: AntiNukeAlert | null;
+};
+
 export class AntiNukeWindow {
   private readonly events = new Map<string, number[]>();
   private readonly lastAlerts = new Map<string, number>();
+  private readonly lastActions = new Map<string, number>();
 
-  record(
+  recordEvent(
     guildId: string,
     executorId: string,
     kind: AntiNukeEventKind,
@@ -186,7 +193,7 @@ export class AntiNukeWindow {
     now = Date.now(),
     targetId: string | null = null,
     immediate = false,
-  ): AntiNukeAlert | null {
+  ): AntiNukeDetection {
     const key = guildId + ':' + executorId + ':' + kind;
     const windowMs = settings.windowSeconds * 1000;
     const timestamps = (this.events.get(key) ?? []).filter((time) => now - time < windowMs);
@@ -204,14 +211,11 @@ export class AntiNukeWindow {
               : kind === 'ban-kick'
                 ? settings.banKickThreshold
                 : 1;
-    if (!immediate && timestamps.length < threshold) return null;
-    const cooldownKey = immediate ? key : guildId + ':' + executorId + ':activity';
-    const lastAlert = this.lastAlerts.get(cooldownKey);
-    if (lastAlert !== undefined && now - lastAlert < settings.cooldownSeconds * 1000) {
-      return null;
+    if (!immediate && timestamps.length < threshold) {
+      return { alert: null, qualified: false, event: null };
     }
-    this.lastAlerts.set(cooldownKey, now);
-    return {
+
+    const event: AntiNukeAlert = {
       guildId,
       executorId,
       targetId,
@@ -221,14 +225,44 @@ export class AntiNukeWindow {
       windowSeconds: settings.windowSeconds,
       immediate,
     };
+    const lastAlert = this.lastAlerts.get(key);
+    if (lastAlert !== undefined && now - lastAlert < settings.cooldownSeconds * 1000) {
+      return { alert: null, qualified: true, event };
+    }
+    this.lastAlerts.set(key, now);
+    return { alert: event, qualified: true, event };
+  }
+
+  record(
+    guildId: string,
+    executorId: string,
+    kind: AntiNukeEventKind,
+    settings: AntiNukeSettings,
+    now = Date.now(),
+    targetId: string | null = null,
+    immediate = false,
+  ): AntiNukeAlert | null {
+    return this.recordEvent(guildId, executorId, kind, settings, now, targetId, immediate).alert;
+  }
+
+  claimAction(guildId: string, executorId: string, cooldownSeconds: number, now = Date.now()) {
+    const key = guildId + ':' + executorId;
+    const lastAction = this.lastActions.get(key);
+    if (lastAction !== undefined && now - lastAction < cooldownSeconds * 1000) return false;
+    this.lastActions.set(key, now);
+    return true;
   }
 
   clearGuild(guildId: string) {
     for (const key of this.events.keys()) {
       if (key.startsWith(guildId + ':')) this.events.delete(key);
     }
-    for (const key of this.lastAlerts.keys())
+    for (const key of this.lastAlerts.keys()) {
       if (key.startsWith(guildId + ':')) this.lastAlerts.delete(key);
+    }
+    for (const key of this.lastActions.keys()) {
+      if (key.startsWith(guildId + ':')) this.lastActions.delete(key);
+    }
   }
 }
 

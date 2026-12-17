@@ -1,3 +1,4 @@
+import { PermissionFlagsBits } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_ANTINUKE_ACTION_SETTINGS,
@@ -9,6 +10,7 @@ import {
 function fixture() {
   const member = {
     id: '222222222222222222',
+    user: { bot: false },
     roles: {
       cache: new Map(),
       highest: { comparePositionTo: vi.fn(() => 1) },
@@ -124,6 +126,43 @@ describe('Anti-nuke action safety', () => {
   });
 });
 
+
+describe('Anti-nuke managed integration bot fallback', () => {
+  it.each(['remove-roles', 'quarantine'] as const)(
+    'kicks a bot when %s cannot remove its only dangerous managed integration role',
+    async (responseAction) => {
+      const { member, rawMember, guild, settings } = fixture();
+      rawMember.user.bot = true;
+      rawMember.roles.cache.set('555555555555555555', {
+        id: '555555555555555555',
+        managed: true,
+        permissions: { bitfield: PermissionFlagsBits.ManageRoles },
+      } as never);
+      const actionSettings = {
+        ...settings,
+        responseAction,
+        quarantineRoleId: responseAction === 'quarantine' ? '333333333333333333' : null,
+      };
+
+      const plan = planAntiNukeAction(actionSettings, member, guild);
+      expect(plan).toMatchObject({
+        status: 'applied',
+        action: 'kick',
+        reason: 'managed role cannot be removed; kicked bot instead.',
+      });
+
+      const result = await executeAntiNukeAction(actionSettings, member, guild, 'test');
+      expect(result).toMatchObject({
+        status: 'applied',
+        action: 'kick',
+        reason: 'managed role cannot be removed; kicked bot instead.',
+      });
+      expect(rawMember.kick).toHaveBeenCalledTimes(1);
+      expect(rawMember.roles.remove).not.toHaveBeenCalled();
+      expect(rawMember.roles.add).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe('Anti-nuke ban reversal', () => {
   it('stores the banned user ID and marks bans reversible', async () => {

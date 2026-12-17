@@ -537,8 +537,15 @@ async function confirmSecurityPreset(){
 }
 function renderAntiNukeSettings(data){
  const root=$("antinuke-settings");root.replaceChildren();
- if(data.unavailable||!data.settings){root.append(node("p","status error",t("Anti-nuke settings are unavailable. Apply supabase/antinuke-alerts.sql and supabase/antinuke-actions.sql manually, then reload this server.","Los ajustes de Anti-nuke no están disponibles. Aplica manualmente supabase/antinuke-alerts.sql y supabase/antinuke-actions.sql y vuelve a cargar este servidor.")));$("antinuke-save").disabled=true;return}
+ const chip=document.querySelector('[data-module-target="antinuke"] .module-chip');
+ if(data.unavailable||!data.settings){
+  if(chip){chip.textContent=t("Unavailable","No disponible");chip.setAttribute("data-en","Unavailable");chip.setAttribute("data-es","No disponible")}
+  root.append(node("p","status error",t("Anti-nuke settings are unavailable. Apply supabase/antinuke-alerts.sql and supabase/antinuke-actions.sql manually, then reload this server.","Los ajustes de Anti-nuke no están disponibles. Aplica manualmente supabase/antinuke-alerts.sql y supabase/antinuke-actions.sql y vuelve a cargar este servidor.")));$("antinuke-save").disabled=true;return
+ }
  const value=data.settings;
+ const active=value.enabled===true&&value.actionsEnabled===true&&value.dryRun===false&&typeof value.responseAction==="string"&&value.responseAction!=="none";
+ const chipText=active?"ACTIVE · "+value.responseAction:t("Alerts only","Solo alertas");
+ if(chip){chip.textContent=chipText;chip.setAttribute("data-en",chipText);chip.setAttribute("data-es",chipText)}
  const addSwitch=(id,title,description,checked)=>{const label=node("label","module-switch"),input=document.createElement("input");input.type="checkbox";input.role="switch";input.id=id;input.checked=checked===true;label.append(input,node("span","",input.checked?t("On","Activado"):t("Off","Desactivado")));const card=node("article","module-card"),head=node("div","module-card-head"),copy=node("div");copy.append(node("h3","",title),node("p","",description));head.append(copy,label);card.append(head);root.append(card)};
  addSwitch("antinuke-enabled",t("Enable alert monitoring","Activar supervisión de alertas"),t("The server owner and trusted users or roles are always exempt.","El propietario y los usuarios o roles de confianza siempre están exentos."),value.enabled);
  const channelLabel=node("label","",t("Alert log channel","Canal de logs de alertas")),channel=document.createElement("select");channel.id="antinuke-log-channel";const none=node("option","",t("Select a text channel","Selecciona un canal de texto"));none.value="";channel.append(none);for(const item of antiNukeChannels){const option=node("option","","#"+item.name);option.value=item.id;channel.append(option)}channel.value=value.logChannelId||"";channelLabel.append(channel);root.append(channelLabel);
