@@ -55,7 +55,8 @@ export async function applyFixAction(
   const role = await guild.roles.fetch(action.roleId);
   if (!role) throw new Error('El rol ya no existe.');
   const owner = members.get(guild.ownerId) ?? (await guild.members.fetch(guild.ownerId));
-  if (owner.roles.cache.has(role.id))
+  // Everyone (owner included) has @everyone, so the owner-role guard must not apply to it.
+  if (role.id !== guild.id && owner.roles.cache.has(role.id))
     throw new Error('Protección: no se pueden retirar permisos de un rol asignado al propietario.');
   const humans = [...members.values()].filter((member) => !member.user.bot);
   const assignedHumans = humans.filter((member) => member.roles.cache.has(role.id)).length;

@@ -832,7 +832,7 @@ async function handleFixButton(i: ButtonInteraction) {
         .setCustomId('fix:undo:' + undoToken)
         .setLabel(i.locale.toLowerCase().startsWith('es') ? 'Deshacer cambio' : 'Undo change')
         .setStyle(ButtonStyle.Secondary);
-      await i.message.edit({
+      await i.editReply({
         content: i.locale.toLowerCase().startsWith('es')
           ? '**Cambio aplicado.**\n' +
             applied.title +
@@ -847,7 +847,8 @@ async function handleFixButton(i: ButtonInteraction) {
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(undo)],
       });
     } catch (error) {
-      await i.message.edit({
+      console.warn('Fix confirm failed for ' + i.guild.id + ':', error);
+      await i.editReply({
         content:
           (i.locale.toLowerCase().startsWith('es')
             ? '**No se completó ningún cambio.** '
@@ -914,14 +915,14 @@ async function handleFixButton(i: ButtonInteraction) {
           ? 'El cambio se revirtió, pero no se pudo enviar el registro.'
           : 'The change was reverted, but the log message could not be delivered.';
       }
-      await i.message.edit({
+      await i.editReply({
         content: i.locale.toLowerCase().startsWith('es')
           ? '**Cambio revertido:** ' + pending.applied.title + '\n' + logStatus
           : '**Change reverted:** ' + pending.applied.title + '\n' + logStatus,
         components: [],
       });
     } catch (error) {
-      await i.message.edit({
+      await i.editReply({
         content:
           (i.locale.toLowerCase().startsWith('es')
             ? '**No se pudo deshacer.** '

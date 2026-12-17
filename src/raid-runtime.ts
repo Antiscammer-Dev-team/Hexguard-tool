@@ -56,6 +56,15 @@ export function canLockChannel(
   return Boolean(permissions && LOCKDOWN_CHANNEL_PERMISSIONS.every((p) => permissions.has(p)));
 }
 
+export function describeDiscordError(error: unknown): string {
+  const e = error as { code?: number | string; status?: number; message?: string };
+  return (
+    (e?.code !== undefined ? 'code ' + e.code + ': ' : '') +
+    (e?.message ?? String(error)) +
+    (e?.status ? ' (HTTP ' + e.status + ')' : '')
+  );
+}
+
 function writable(channel: GuildBasedChannel) {
   return (
     channel.type === ChannelType.GuildText ||
@@ -192,11 +201,17 @@ export async function applyChannelLockdownSnapshots(
       if (allow.toString() !== snapshot.allow || deny.toString() !== snapshot.deny) {
         throw new Error('Channel permissions changed after the preview: ' + snapshot.channelId);
       }
-      await channel.permissionOverwrites.edit(
-        guild.roles.everyone,
-        { SendMessages: false },
-        { reason },
-      );
+      try {
+        await channel.permissionOverwrites.edit(
+          guild.roles.everyone,
+          { SendMessages: false },
+          { reason },
+        );
+      } catch (error) {
+        throw new Error(
+          'Lockdown step failed on <#' + snapshot.channelId + '>: ' + describeDiscordError(error),
+        );
+      }
     }
   } catch (error) {
     const failures = await restoreSnapshots(guild, snapshots, true, reason + ': rollback');
@@ -304,6 +319,7 @@ async function applyLockdown(guild: Guild, actorId: string) {
       deny: previous?.deny.bitfield.toString() ?? '0',
     });
   }
+  let invitePauseError: string | null = null;
   const record: RaidLockdownRecord = {
     guildId: guild.id,
     expiresAt: new Date(Date.now() + LOCKDOWN_MS).toISOString(),
@@ -322,7 +338,18 @@ async function applyLockdown(guild: Guild, actorId: string) {
             snapshots,
             'Hexguard Raid Mode: temporary 30-minute lockdown',
           );
-          if (!invitesWereDisabled) await guild.disableInvites(true);
+          if (!invitesWereDisabled) {
+            try {
+              await guild.disableInvites(true);
+            } catch (error) {
+              // Pausing invites is best-effort: channel lockdown still applies.
+              invitePauseError = describeDiscordError(error);
+              record.invitesWereDisabled = true; // nothing to restore for invites
+              console.warn(
+                'Raid lockdown: invite pause failed for ' + guild.id + ': ' + invitePauseError,
+              );
+            }
+          }
         },
         async () => {
           const failures = await restoreSnapshots(guild, snapshots);
@@ -344,11 +371,13 @@ async function applyLockdown(guild: Guild, actorId: string) {
       expiresAt: record.expiresAt,
       channels: snapshots.length,
       skippedChannels: skippedChannelIds.length,
+      invitePauseError,
       invitesDisabledByHexguard: !invitesWereDisabled,
     },
     actorId,
   );
-  return { ...record, skippedChannelIds };
+  if (invitePauseError) await saveRaidLockdown(record).catch(() => undefined);
+  return { ...record, skippedChannelIds, invitePauseError };
 }
 function restoreOnStartup(client: Client, guild: Guild) {
   void getActiveRaidLockdown(guild.id)
@@ -532,6 +561,16 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
       const record = await applyLockdown(guild, i.user.id);
       scheduleUnlock(i.client, record);
       const skipped = 'skippedChannelIds' in record ? record.skippedChannelIds : [];
+      const inviteNote =
+        'invitePauseError' in record && record.invitePauseError
+          ? es
+            ? '\n⚠️ No se pudieron pausar las invitaciones (' +
+              record.invitePauseError +
+              '); el bloqueo de canales sí está activo.'
+            : '\n⚠️ Invites could not be paused (' +
+              record.invitePauseError +
+              '); the channel lockdown is active.'
+          : '';
       const skippedNote = skipped.length
         ? (es
             ? '\n⚠️ Omitidos ' +
@@ -556,11 +595,13 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
           ? 'Lockdown activado durante 30 minutos (' +
               record.overwrites.length +
               ' canales). Se restaurarán los overwrites anteriores y el estado previo de las invitaciones.' +
-              skippedNote
+              skippedNote +
+              inviteNote
           : 'Lockdown enabled for 30 minutes (' +
               record.overwrites.length +
               ' channels). Previous overwrites and invite state will be restored automatically.' +
-              skippedNote,
+              skippedNote +
+              inviteNote,
       );
       return true;
     }
@@ -579,7 +620,7 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
     console.error('Raid command failed:', error);
     await i.editReply(
       (es ? 'No se pudo completar la operación: ' : 'Operation failed: ') +
-        (error instanceof Error ? error.message : 'Unexpected error'),
+        describeDiscordError(error),
     );
     return true;
   }
