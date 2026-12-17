@@ -83,6 +83,7 @@ import {
   undoFixAction,
   getFixLogChannel,
   encodeAppliedFix,
+  grantablePermissions,
   decodeAppliedFix,
   type AppliedFix,
 } from './fix-executor.js';
@@ -715,12 +716,19 @@ async function handleFixButton(i: ButtonInteraction) {
     const botMember = i.guild.members.me;
     const unrestorable =
       action.kind === 'role-permissions' && botMember
-        ? action.permissions.filter(
-            (name) =>
-              !botMember.permissions.has(
-                PermissionFlagsBits[name as keyof typeof PermissionFlagsBits],
-              ),
-          )
+        ? (() => {
+            const grantable = grantablePermissions(
+              [...botMember.roles.cache.values()].map((r) => ({
+                id: r.id,
+                permissions: r.permissions.bitfield,
+              })),
+              i.guild.id,
+            );
+            return action.permissions.filter(
+              (name) =>
+                (grantable & PermissionFlagsBits[name as keyof typeof PermissionFlagsBits]) === 0n,
+            );
+          })()
         : [];
     const unrestorableNote = unrestorable.length
       ? (spanish

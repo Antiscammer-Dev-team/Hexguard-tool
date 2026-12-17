@@ -609,7 +609,13 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
             : '\n⚠️ Invites could not be paused (' +
               record.invitePauseError +
               '); the channel lockdown is active.'
-          : '';
+          : record.invitesWereDisabled
+            ? es
+              ? '\n✅ Las invitaciones ya estaban pausadas.'
+              : '\n✅ Invites were already paused.'
+            : es
+              ? '\n✅ Invitaciones pausadas hasta que termine el bloqueo.'
+              : '\n✅ Invites paused until the lockdown ends.';
       const skippedNote = skipped.length
         ? (es
             ? '\n⚠️ Omitidos ' +

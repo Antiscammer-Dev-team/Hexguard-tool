@@ -82,8 +82,9 @@ export async function applyFixAction(
     );
   // Only remove what Hexguard itself holds: Discord refuses to re-grant a permission the bot
   // lacks, so removing it would make Undo impossible (50013 Missing Permissions).
-  const restorable = action.permissions.filter((name) =>
-    me.permissions.has(PermissionFlagsBits[name as keyof typeof PermissionFlagsBits]),
+  const grantable = botGrantable(guild, me as never);
+  const restorable = action.permissions.filter(
+    (name) => (grantable & PermissionFlagsBits[name as keyof typeof PermissionFlagsBits]) !== 0n,
   );
   const notRestorable = action.permissions.filter((name) => !restorable.includes(name));
   if (!restorable.length)
@@ -189,6 +190,30 @@ async function membersForCheck(guild: Guild) {
   }
 }
 
+/**
+ * Permissions Hexguard can grant back after a change. Discord only lets a bot grant permissions it
+ * holds; perms it gets *through @everyone* don't count, because removing them from @everyone
+ * also removes them from the bot. Administrator (on a non-@everyone role) covers everything.
+ */
+export function grantablePermissions(
+  botRoles: { id: string; permissions: bigint }[],
+  everyoneRoleId: string,
+): bigint {
+  let bits = 0n;
+  for (const role of botRoles) if (role.id !== everyoneRoleId) bits |= role.permissions;
+  return (bits & PermissionFlagsBits.Administrator) !== 0n ? ~0n : bits;
+}
+
+function botGrantable(
+  guild: Guild,
+  me: { roles: { cache: Map<string, { id: string; permissions: { bitfield: bigint } }> } },
+) {
+  return grantablePermissions(
+    [...me.roles.cache.values()].map((r) => ({ id: r.id, permissions: r.permissions.bitfield })),
+    guild.id,
+  );
+}
+
 export async function undoFixAction(guild: Guild, applied: AppliedFix, userId: string) {
   const reason = 'Hexguard: reversión confirmada por ' + userId;
   if (applied.kind === 'guild-setting') {
@@ -229,5 +254,25 @@ export async function undoFixAction(guild: Guild, applied: AppliedFix, userId: s
     throw new Error(
       'Los permisos del rol cambiaron después de la corrección; no se sobrescribirán.',
     );
-  await role.setPermissions(BigInt(applied.before), reason);
+  // Partial restore: give back what Hexguard can grant; report the rest.
+  const removed = BigInt(applied.before) & ~BigInt(applied.after);
+  const grantable = botGrantable(guild, me as never);
+  const missing = removed & ~grantable;
+  const target = BigInt(applied.after) | (removed & grantable);
+  if (target !== BigInt(applied.after)) await role.setPermissions(target, reason);
+  if (missing) {
+    const names = Object.entries(PermissionFlagsBits)
+      .filter(([, bit]) => (missing & bit) !== 0n)
+      .map(([name]) => name);
+    throw new Error(
+      (target !== BigInt(applied.after) ? 'Restauración parcial. ' : '') +
+        'Hexguard no puede volver a conceder: ' +
+        names.join(', ') +
+        '. Concédelo manualmente. / ' +
+        (target !== BigInt(applied.after) ? 'Partially restored. ' : '') +
+        'Hexguard cannot grant back: ' +
+        names.join(', ') +
+        '. Restore it manually.',
+    );
+  }
 }

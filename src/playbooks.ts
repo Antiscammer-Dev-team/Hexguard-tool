@@ -472,6 +472,24 @@ function expiryRef(id: string, entry: Pending | undefined, i: ButtonInteraction)
   return '\n-# ref: ' + reason + ' · ' + BUILD_INFO.commit;
 }
 
+/** Replace the preview embed's "Preview only" text with the real outcome. */
+function outcomeEmbeds(i: ButtonInteraction, text: string) {
+  const original = i.message.embeds[0];
+  if (!original) return [];
+  return [
+    EmbedBuilder.from(original)
+      .setDescription(text.slice(0, 4000))
+      .setColor(/fail|falló|could not|no se pudo|parcial/i.test(text) ? 0xe74c3c : 0x2ecc71),
+  ];
+}
+
+async function editOutcome(
+  i: ButtonInteraction,
+  payload: { content: string } & Record<string, unknown>,
+) {
+  await i.editReply({ ...payload, embeds: outcomeEmbeds(i, payload.content) });
+}
+
 function buttonRow(customId: string, label: string, style: ButtonStyle) {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style),
@@ -823,7 +841,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
         entry.key,
         i.locale.toLowerCase().startsWith('es') ? 'es' : 'en',
       ).label;
-      await i.editReply({
+      await editOutcome(i, {
         content:
           (isSpanish ? 'Playbook aplicado: ' : 'Playbook applied: ') +
           label +
@@ -857,7 +875,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
         }).catch(() => undefined);
       }
 
-      await i.editReply({
+      await editOutcome(i, {
         content:
           (isSpanish ? 'Falló el playbook: ' : 'Playbook failed: ') +
           (error instanceof Error ? error.message : 'Unexpected error') +
@@ -918,7 +936,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
         status: failures.length ? 'partial' : 'reverted',
         applied_steps: [...remaining].reverse(),
       });
-      await i.editReply({
+      await editOutcome(i, {
         content: failures.length
           ? (isSpanish
               ? 'Playbook revertido parcialmente. Los pasos restantes requieren revisión manual: '
@@ -939,7 +957,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
           : [],
       });
     } catch (error) {
-      await i.editReply({
+      await editOutcome(i, {
         content:
           (isSpanish ? 'No se pudo deshacer el playbook: ' : 'Could not undo playbook: ') +
           (error instanceof Error ? error.message : 'Unexpected error'),
