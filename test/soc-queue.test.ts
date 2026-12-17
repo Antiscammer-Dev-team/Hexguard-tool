@@ -99,3 +99,11 @@ describe('SOC queue staff setup guidance', () => {
     expect(buildSocQueueStaffRolesSetupMessage(true)).toContain('Primero configura');
   });
 });
+
+import { readFileSync as readSocSource } from 'node:fs';
+describe('SOC queue deferred button replies', () => {
+  it('edits via editReply, never i.message.edit', () => {
+    const src = readSocSource(new URL('../src/soc-queue.ts', import.meta.url), 'utf8');
+    expect(src).not.toContain('i.message.edit(');
+  });
+});

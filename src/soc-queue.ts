@@ -301,7 +301,7 @@ export async function handleSocQueueButton(i: ButtonInteraction) {
     await syncSocQueuePanel(i.guild).catch((error) => {
       console.error('SOC queue metrics panel could not be initialized:', error);
     });
-    await i.message.edit({
+    await i.editReply({
       content:
         'Private SOC queue enabled in <#' +
         channel.id +
@@ -309,7 +309,7 @@ export async function handleSocQueueButton(i: ButtonInteraction) {
       components: [],
     });
   } catch (error) {
-    await i.message.edit({
+    await i.editReply({
       content:
         'SOC queue setup failed: ' +
         (error instanceof Error ? error.message : 'Unexpected error') +
