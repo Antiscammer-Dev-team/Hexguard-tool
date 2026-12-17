@@ -4,6 +4,12 @@ All notable changes to Hexguard are documented here.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
+- Add an opt-in Join Gate with Pending-role verification through a Discord button; it is disabled by default, timeout handling is alert-only unless kicking is explicitly enabled, and no Message Content intent is required (#135).
+- Add native Discord AutoMod phishing/scam rules with curated presets, non-mutating previews, explicit moderator confirmation and block/alert modes; removal is restricted to Hexguard-managed rule IDs (#136).
+- Add a private SOC queue for security-report tickets, with staff-only access, ID-and-status-only cards, aggregate queue metrics and 45-day card/reference retention; underlying ticket cases keep their existing retention policy (#134).
+
 ## [0.6.0] - 2026-12-17
 
 - Add tactic labels to Anti-nuke, Raid and Bot Screening cases and embeds, persisting the classified tactic with each case (#127).

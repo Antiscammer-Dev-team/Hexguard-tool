@@ -1,6 +1,6 @@
 {
   "name": "hexguard-discord-bot",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "Bot de Discord que audita la seguridad de un servidor con /audit (solo lectura).",
