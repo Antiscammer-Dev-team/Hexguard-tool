@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DASHBOARD_SECURITY,
   deleteUserData,
+  deleteGuildData,
   deleteExpiredAntiNukeCases,
+  getGhostPingSettings,
+  saveGhostPingSettings,
   saveDmAiConsent,
   allowedTurnstileOrigin,
   isMissingDashboardChangeHistoryTableError,
@@ -458,14 +461,14 @@ describe('server data deletion', () => {
       expect(deleted.status).toBe(200);
       const body = (await deleted.json()) as { deletedTables: string[]; skippedTables: string[] };
       expect(body.deletedTables).toEqual([
-        'antinuke_trusted_roles', 'raid_settings', 'raid_lockdowns', 'raid_events',
+        'ghost_ping_settings', 'antinuke_trusted_roles', 'raid_settings', 'raid_lockdowns', 'raid_events',
         'guild_security_presets', 'bot_screening_settings', 'bot_screening_cases', 'antinuke_cases', 'tickets_cases', 'tickets_departments', 'tickets_settings',
         'audit_history', 'guild_settings',
       ]);
       expect(body.skippedTables).toEqual([
         'antinuke_trusted_users', 'antinuke_settings', 'dashboard_change_history',
       ]);
-      expect(deletes).toHaveLength(16);
+      expect(deletes).toHaveLength(17);
       expect(deletes.every((url) => url.includes('guild_id=eq.123'))).toBe(true);
       expect(deletes.some((url) => url.includes('dm_ai_usage'))).toBe(false);
       expect(deletes.some((url) => url.includes('tickets_transcripts'))).toBe(false);
@@ -478,7 +481,7 @@ describe('server data deletion', () => {
         body: JSON.stringify({ confirmation: 'Test server' }),
       });
       expect(unauthorized.status).toBe(403);
-      expect(deletes).toHaveLength(16);
+      expect(deletes).toHaveLength(17);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
@@ -504,7 +507,7 @@ describe('personal data deletion', () => {
 
     const result = await deleteUserData('123456789012345678');
     expect(result.skipped).toEqual([]);
-    expect(calls).toHaveLength(16);
+    expect(calls).toHaveLength(17);
     expect(calls.some(call => call.url.includes('/dm_ai_usage?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
     expect(calls.some(call => call.url.includes('/dm_ai_consents?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
     expect(calls.some(call => call.url.includes('/tickets_cases?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
@@ -617,5 +620,91 @@ describe('Raid event retention', () => {
       { url: 'https://supabase.example/rest/v1/antinuke_cases?created_at=lt.' + encodeURIComponent(cutoff), method: 'DELETE' },
       { url: 'https://supabase.example/rest/v1/raid_events?created_at=lt.' + encodeURIComponent(cutoff), method: 'DELETE' },
     ]);
+  });
+});
+
+
+describe('Ghost Ping settings persistence', () => {
+  it('upserts only the server opt-in configuration using the service-role API', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const requests: Array<{
+      url: string;
+      method: string;
+      headers: Headers;
+      body: Record<string, unknown>;
+    }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        requests.push({
+          url: String(input),
+          method: init?.method ?? 'GET',
+          headers: new Headers(init?.headers),
+          body: init?.body ? JSON.parse(String(init.body)) : {},
+        });
+        return new Response(null, { status: 204 });
+      }),
+    );
+
+    await saveGhostPingSettings('guild-1', true, 'channel-1', 'admin-1');
+
+    const request = requests[0]!;
+    expect(request.url).toBe(
+      'https://supabase.example/rest/v1/ghost_ping_settings?on_conflict=guild_id',
+    );
+    expect(request.method).toBe('POST');
+    expect(request.headers.get('Prefer')).toBe('resolution=merge-duplicates,return=minimal');
+    expect(request.headers.get('Authorization')).toBe('Bearer test-service-role-key');
+    expect(request.body).toMatchObject({
+      guild_id: 'guild-1',
+      enabled: true,
+      log_channel_id: 'channel-1',
+      updated_by: 'admin-1',
+    });
+    expect(request.body).not.toHaveProperty('message_id');
+    expect(request!.body).not.toHaveProperty('mention_ids');
+    expect(typeof request!.body.updated_at).toBe('string');
+  });
+
+  it('loads only enabled settings for startup restoration', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const row = {
+      guild_id: 'guild-1',
+      enabled: true,
+      log_channel_id: 'channel-1',
+      updated_by: 'admin-1',
+      updated_at: '2026-12-17T12:00:00.000Z',
+    };
+    const fetchMock = vi.fn(async (_input: string | URL | Request) =>
+      new Response(JSON.stringify([row]), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getGhostPingSettings()).resolves.toEqual([row]);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/ghost_ping_settings?enabled=eq.true&select=guild_id,enabled,log_channel_id,updated_by,updated_at',
+    );
+  });
+
+  it('includes persisted Ghost Ping settings in server-data deletion', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        urls.push(String(input));
+        return new Response(null, { status: 204 });
+      }),
+    );
+
+    const result = await deleteGuildData('guild-1');
+
+    expect(urls).toContain(
+      'https://supabase.example/rest/v1/ghost_ping_settings?guild_id=eq.guild-1',
+    );
+    expect(result.deletedTables).toContain('ghost_ping_settings');
   });
 });

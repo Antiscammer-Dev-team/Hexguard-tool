@@ -35,6 +35,9 @@ describe('self-service privacy deletion', () => {
     const history = requests.find((request) =>
       request.url.includes('/dashboard_change_history?actor_id='),
     );
+    const ghostPingSettings = requests.find((request) =>
+      request.url.includes('/ghost_ping_settings?updated_by='),
+    );
 
     expect(caseResponse).toMatchObject({
       method: 'PATCH',
@@ -47,6 +50,10 @@ describe('self-service privacy deletion', () => {
     expect(history).toMatchObject({
       method: 'PATCH',
       body: { actor_id: 'deleted-user', actor_username: null },
+    });
+    expect(ghostPingSettings).toMatchObject({
+      method: 'PATCH',
+      body: { updated_by: 'deleted-user' },
     });
     expect(
       requests.some(

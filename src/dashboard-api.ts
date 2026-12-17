@@ -245,6 +245,56 @@ async function db(path: string, init: RequestInit = {}) {
   return t ? JSON.parse(t) : null;
 }
 
+export type GhostPingSettingsRecord = {
+  guild_id: string;
+  enabled: boolean;
+  log_channel_id: string | null;
+  updated_by: string | null;
+  updated_at: string;
+};
+
+export async function getGhostPingSettings(): Promise<GhostPingSettingsRecord[]> {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return [];
+  try {
+    const rows = await db(
+      'ghost_ping_settings?enabled=eq.true&select=guild_id,enabled,log_channel_id,updated_by,updated_at',
+    );
+    return Array.isArray(rows)
+      ? rows.filter(
+          (row: Partial<GhostPingSettingsRecord>) =>
+            typeof row.guild_id === 'string' &&
+            row.enabled === true &&
+            typeof row.log_channel_id === 'string',
+        )
+      : [];
+  } catch (error) {
+    console.warn('Ghost Ping settings could not be loaded; detection remains disabled:', error);
+    return [];
+  }
+}
+
+export async function saveGhostPingSettings(
+  guildId: string,
+  enabled: boolean,
+  logChannelId: string | null,
+  updatedBy: string,
+): Promise<void> {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error('Supabase is not configured');
+  }
+  await db('ghost_ping_settings?on_conflict=guild_id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({
+      guild_id: guildId,
+      enabled,
+      log_channel_id: enabled ? logChannelId : null,
+      updated_by: updatedBy,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+}
+
 export async function getGuildModules(guildId: string) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return { ...defaults };
@@ -510,6 +560,7 @@ export function isMissingGuildDataTableError(error: unknown) {
 }
 
 const GUILD_DATA_TABLES = [
+  'ghost_ping_settings',
   'antinuke_trusted_roles',
   'raid_settings',
   'raid_lockdowns',
@@ -629,6 +680,12 @@ export async function deleteUserData(userId: string) {
     {
       label: 'bot_screening_settings editor reference',
       path: 'bot_screening_settings?updated_by=eq.' + id,
+      method: 'PATCH',
+      body: { updated_by: 'deleted-user' },
+    },
+    {
+      label: 'ghost_ping_settings editor reference',
+      path: 'ghost_ping_settings?updated_by=eq.' + id,
       method: 'PATCH',
       body: { updated_by: 'deleted-user' },
     },
