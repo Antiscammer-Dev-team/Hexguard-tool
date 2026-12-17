@@ -105,6 +105,7 @@ describe('v0.2 configuration audit', () => {
     expect(commands.map((c) => c.name)).toEqual([
       'joingate',
       'automod-phishing',
+      'soc-queue',
       'botscreening',
       'playbook',
       'ghost-pings',

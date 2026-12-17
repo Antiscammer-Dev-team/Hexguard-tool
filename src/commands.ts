@@ -857,9 +857,70 @@ export const autoModPhishingCommand = new SlashCommandBuilder()
       ),
   );
 
+export const socQueueCommand = new SlashCommandBuilder()
+  .setName('soc-queue')
+  .setNameLocalizations(names('cola_soc'))
+  .setDescription('Configure the private SOC incident queue')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Configure the private SOC incident queue',
+      'Configura la cola privada de incidentes del SOC',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('setup')
+      .setNameLocalizations(names('configurar'))
+      .setDescription('Preview and secure a private SOC queue channel')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Preview and secure a private SOC queue channel',
+          'Previsualiza y protege un canal privado para la cola SOC',
+        ),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('channel')
+          .setNameLocalizations(names('canal'))
+          .setDescription('Text channel to secure and use as the SOC queue')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Text channel to secure and use as the SOC queue',
+              'Canal de texto que se protegerá y usará como cola SOC',
+            ),
+          )
+          .addChannelTypes(ChannelType.GuildText)
+          .setRequired(true),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('disable')
+      .setNameLocalizations(names('desactivar'))
+      .setDescription('Disable queue mirroring without deleting cases or channel')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Disable queue mirroring without deleting cases or channel',
+          'Desactiva la cola sin borrar casos ni el canal',
+        ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('status')
+      .setNameLocalizations(names('estado'))
+      .setDescription('Show private SOC queue status')
+      .setDescriptionLocalizations(
+        descriptions('Show private SOC queue status', 'Muestra el estado de la cola SOC privada'),
+      ),
+  );
+
 export const commands = [
   joinGateCommand,
   autoModPhishingCommand,
+  socQueueCommand,
   botScreeningCommand,
   playbookCommand,
   ghostPingsCommand,

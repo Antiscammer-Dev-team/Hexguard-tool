@@ -44,6 +44,7 @@ import {
   type TicketDepartmentStatus,
   type TicketFaqKey,
 } from './tickets.js';
+import { publishSocQueueTicket, syncSocQueueTicket } from './soc-queue.js';
 
 export function getTicketSetupPermissionErrorMessage(
   error: unknown,
@@ -517,6 +518,7 @@ export async function handleTicketButton(i: ButtonInteraction) {
         embeds: [buildTicketSummary(updated, isSpanish(i.locale))],
         components: buildTicketStaffControls(id, isSpanish(i.locale)),
       });
+      await syncSocQueueTicket(i.guild, id);
     }
     await i.reply({
       content: isSpanish(i.locale) ? 'Has reclamado este caso.' : 'You claimed this ticket.',
@@ -544,6 +546,7 @@ export async function handleTicketButton(i: ButtonInteraction) {
       await thread.setArchived(true);
     }
     await updateTicketCase(id, { status: 'closed', closed_at: new Date().toISOString() });
+    await syncSocQueueTicket(i.guild, id);
     await i.reply({
       content: isSpanish(i.locale)
         ? 'Caso cerrado. Transcript guardado.'
@@ -684,6 +687,7 @@ export async function handleTicketModal(i: ModalSubmitInteraction) {
         components: buildTicketStaffControls(ticket.id, isSpanish(i.locale)),
         allowedMentions: { users: [i.user.id] },
       });
+      await publishSocQueueTicket(i.guild, ticket, isSpanish(i.locale));
       await i.editReply(
         (isSpanish(i.locale) ? 'Caso creado: ' : 'Ticket created: ') + ticket.case_number + '.',
       );
@@ -779,6 +783,7 @@ export async function handleTicketModal(i: ModalSubmitInteraction) {
       decision_reason: reason,
       closed_at: closedAt,
     });
+    await syncSocQueueTicket(i.guild, id);
 
     let publicNoticeSent = false;
     if (settings.decisions_channel_id) {
