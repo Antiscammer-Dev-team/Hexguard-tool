@@ -12,6 +12,7 @@ import 'dotenv/config';
 import {
   startDashboardServer,
   saveAuditHistory,
+  markBaseFindings,
   consumeDmAiQuota,
   saveDmAiConsent,
   hasDmAiConsent,
@@ -2369,7 +2370,16 @@ client.on(Events.InteractionCreate, async (i) => {
             category as 'roles' | 'channels' | 'bots' | 'webhooks' | 'settings',
           )
         : result.findings;
-      if (!category) void saveAuditHistory(i.guild.id, i.guild.name, result.score, result.findings);
+      // Save the base (unlocalized) findings so the dashboard can show them in each reader's language.
+      if (!category) {
+        const base = runAudit(snap, undefined, await getGuildModules(i.guild.id));
+        void saveAuditHistory(
+          i.guild.id,
+          i.guild.name,
+          base.score,
+          markBaseFindings(base.findings),
+        );
+      }
       const pages = buildAuditPages(
         i.guild.name,
         { score: result.score, findings },

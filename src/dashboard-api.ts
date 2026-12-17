@@ -14,6 +14,8 @@ import {
 } from 'discord.js';
 import { collect } from './collect.js';
 import { runAudit } from './audit.js';
+import { localizeAuditFindings } from './audit-localization.js';
+import type { Finding } from './types.js';
 import { buildFixActions } from './fix.js';
 import { isFixActionModuleEnabled } from './fix-modules.js';
 import {
@@ -941,6 +943,21 @@ async function pruneAuditHistory(guildId: string, retentionDays: number) {
   );
 }
 
+/** Marker for findings saved in base form, so each reader can localize them. */
+const BASE_TEXT = 'base';
+export function markBaseFindings(findings: Finding[]) {
+  return findings.map((f) => ({ ...f, i18n: BASE_TEXT }));
+}
+/** Localize base findings for one reader; older rows (already localized) stay as saved. */
+export function localizeStoredFindings(findings: unknown, locale: 'es' | 'en') {
+  if (!Array.isArray(findings)) return findings;
+  return findings.map((f: Finding & { i18n?: string }) => {
+    if (f?.i18n !== BASE_TEXT) return f;
+    const { i18n: _marker, ...base } = f;
+    void _marker;
+    return localizeAuditFindings([base as Finding], locale)[0];
+  });
+}
 export async function saveAuditHistory(
   guildId: string,
   guildName: string,
@@ -1736,11 +1753,21 @@ export function startDashboardServer(
           if (section === 'audit') {
             const snapshot = await collect(serverGuild, process.env.ENABLE_PRESENCES === 'true');
             const audit = runAudit(snapshot, undefined, await getGuildModules(id));
-            await saveAuditHistory(id, serverGuild.name, audit.score, audit.findings);
+            await saveAuditHistory(
+              id,
+              serverGuild.name,
+              audit.score,
+              markBaseFindings(audit.findings),
+            );
+            const auditLocale = (req.headers['accept-language'] ?? '')
+              .toLowerCase()
+              .startsWith('es')
+              ? 'es'
+              : 'en';
             json(res, 200, {
               audit: {
                 score: audit.score,
-                findings: audit.findings,
+                findings: localizeAuditFindings(audit.findings, auditLocale),
                 createdAt: new Date().toISOString(),
               },
             });
@@ -1975,7 +2002,15 @@ export function startDashboardServer(
               id +
               '&select=id,score,findings,created_at&order=created_at.desc&limit=1',
           );
-          json(res, 200, { latestAudit: rows[0] ?? null });
+          const lang = (req.headers['accept-language'] ?? '').toLowerCase().startsWith('es')
+            ? 'es'
+            : 'en';
+          const latest = rows[0] ?? null;
+          json(res, 200, {
+            latestAudit: latest
+              ? { ...latest, findings: localizeStoredFindings(latest.findings, lang) }
+              : null,
+          });
           return;
         }
         if (req.method === 'GET' && section === 'changes') {

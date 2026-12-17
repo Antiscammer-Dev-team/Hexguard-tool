@@ -9,6 +9,11 @@ export const DANGEROUS = [
   'BanMembers',
   'KickMembers',
 ] as const;
+/** A human role only counts as broad when it reaches several people, not one or two admins. */
+export const BROAD_ROLE_MIN_MEMBERS = 3;
+export function isBroadHumanRole(assigned: number, humans: number) {
+  return assigned >= BROAD_ROLE_MIN_MEMBERS && humans > 0 && assigned / humans >= 0.25;
+}
 export const everyoneRole = (g: GuildSnapshot) => g.roles.find((r) => r.id === g.id);
 export const roleById = (g: GuildSnapshot, id: string) => g.roles.find((r) => r.id === id);
 export const hasPerm = (r: RoleSnap | undefined, p: string) => !!r && r.permissions.includes(p);

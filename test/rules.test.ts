@@ -61,7 +61,7 @@ describe('Auditoría de configuración', () => {
     const base = cleanGuild();
     const admin = {
       id: 'empty-admin',
-      name: 'Admin',
+      name: 'Small Admin',
       position: 10,
       permissions: [
         'ManageGuild',
@@ -119,7 +119,7 @@ describe('Auditoría de configuración', () => {
     const base = cleanGuild();
     const admin = {
       id: 'empty-admin',
-      name: 'Admin',
+      name: 'Small Admin',
       position: 10,
       permissions: [
         'ManageGuild',
@@ -188,7 +188,7 @@ describe('Auditoría de configuración', () => {
         ...base.roles,
         {
           id: 'admin-empty',
-          name: 'Admin',
+          name: 'Small Admin',
           position: 9,
           permissions: [
             'Administrator',
@@ -277,7 +277,14 @@ describe('Auditoría de configuración', () => {
   it('un crítico abierto limita la nota a 69', () => {
     expect(
       calculateScore([
-        { rule: 'x', severity: 'critical', title: 'X', detail: '', category: 'webhooks', weight: 1 },
+        {
+          rule: 'x',
+          severity: 'critical',
+          title: 'X',
+          detail: '',
+          category: 'webhooks',
+          weight: 1,
+        },
       ]),
     ).toBe(69);
   });
@@ -309,8 +316,14 @@ describe('Auditoría de configuración', () => {
 describe('Combinaciones tóxicas de permisos', () => {
   it('informa si @everyone tiene Manage Webhooks', () => {
     const base = cleanGuild();
-    const everyone = { ...base.roles[0], permissions: [...base.roles[0].permissions, 'ManageWebhooks'] };
-    const findings = toxicPermissionCombos.run({ ...base, roles: [everyone, ...base.roles.slice(1)] });
+    const everyone = {
+      ...base.roles[0],
+      permissions: [...base.roles[0].permissions, 'ManageWebhooks'],
+    };
+    const findings = toxicPermissionCombos.run({
+      ...base,
+      roles: [everyone, ...base.roles.slice(1)],
+    });
     expect(findings).toHaveLength(1);
     expect(findings[0].severity).toBe('critical');
     expect(findings[0].fixHint).toContain('Remove Manage Webhooks');
@@ -319,12 +332,17 @@ describe('Combinaciones tóxicas de permisos', () => {
   it('reports @everyone + Manage Webhooks only once and offers a /fix', async () => {
     const { buildFixActions } = await import('../src/fix.js');
     const base = cleanGuild();
-    const everyone = { ...base.roles[0], permissions: [...base.roles[0].permissions, 'ManageWebhooks'] };
+    const everyone = {
+      ...base.roles[0],
+      permissions: [...base.roles[0].permissions, 'ManageWebhooks'],
+    };
     const owner = base.members.find((m) => m.id === base.ownerId);
     const guild = {
       ...base,
       roles: [everyone, ...base.roles.slice(1)],
-      members: base.members.map((m) => (m === owner ? { ...m, roleIds: [...m.roleIds, base.id] } : m)),
+      members: base.members.map((m) =>
+        m === owner ? { ...m, roleIds: [...m.roleIds, base.id] } : m,
+      ),
     };
     const result = runAudit(guild);
     const mentions = result.findings.filter(
@@ -338,9 +356,7 @@ describe('Combinaciones tóxicas de permisos', () => {
   it('informa sobre Manage Roles en la parte alta de la jerarquía humana', () => {
     const base = cleanGuild();
     const roles = base.roles.map((role) =>
-      role.id === 'a'
-        ? { ...role, permissions: ['ManageRoles'], position: 8 }
-        : role,
+      role.id === 'a' ? { ...role, permissions: ['ManageRoles'], position: 8 } : role,
     );
     const findings = toxicPermissionCombos.run({ ...base, roles });
     expect(findings.some((finding) => finding.title.includes('Manage Roles'))).toBe(true);
@@ -350,8 +366,23 @@ describe('Combinaciones tóxicas de permisos', () => {
     const base = cleanGuild();
     const roles = [
       ...base.roles,
-      { id: 'bot-manager', name: 'Bot Manager', position: 9, permissions: ['ManageRoles'], managed: true, botId: 'b2', memberCount: 1 },
-      { id: 'assignable-admin', name: 'Assignable Admin', position: 6, permissions: ['Administrator'], managed: false, memberCount: 0 },
+      {
+        id: 'bot-manager',
+        name: 'Bot Manager',
+        position: 9,
+        permissions: ['ManageRoles'],
+        managed: true,
+        botId: 'b2',
+        memberCount: 1,
+      },
+      {
+        id: 'assignable-admin',
+        name: 'Assignable Admin',
+        position: 6,
+        permissions: ['Administrator'],
+        managed: false,
+        memberCount: 0,
+      },
     ];
     const members = [
       ...base.members,
@@ -367,10 +398,18 @@ describe('Combinaciones tóxicas de permisos', () => {
 
   it('@everyone + Manage Webhooks es crítico y reduce la puntuación; el resto sigue informativo', () => {
     const base = cleanGuild();
-    const everyone = { ...base.roles[0], permissions: [...base.roles[0].permissions, 'ManageWebhooks'] };
-    const findings = toxicPermissionCombos.run({ ...base, roles: [everyone, ...base.roles.slice(1)] });
+    const everyone = {
+      ...base.roles[0],
+      permissions: [...base.roles[0].permissions, 'ManageWebhooks'],
+    };
+    const findings = toxicPermissionCombos.run({
+      ...base,
+      roles: [everyone, ...base.roles.slice(1)],
+    });
     const others = findings.filter((finding) => finding.roleId !== base.id);
-    expect(others.every((finding) => finding.severity === 'info' && finding.weight === 0)).toBe(true);
+    expect(others.every((finding) => finding.severity === 'info' && finding.weight === 0)).toBe(
+      true,
+    );
     expect(calculateScore(findings)).toBeLessThan(100);
   });
 });
@@ -426,5 +465,51 @@ describe('Requisito de 2FA para moderación', () => {
     expect(findings).toHaveLength(1);
     expect(findings[0].severity).toBe('warning');
     expect(findings[0].weight).toBeUndefined();
+  });
+});
+
+describe('role-permissions severity (community report)', () => {
+  const base = () => {
+    const g = messyGuild();
+    g.roles.push(
+      {
+        id: 'hexbot',
+        name: 'Hexguard',
+        position: 9,
+        permissions: ['ManageGuild', 'ManageWebhooks'],
+        managed: true,
+        botId: 'hex',
+        memberCount: 1,
+      },
+      {
+        id: 'small-admin',
+        name: 'Small Admin',
+        position: 7,
+        permissions: ['Administrator'],
+        managed: false,
+        memberCount: 1,
+      },
+    );
+    return g;
+  };
+  const find = (g: ReturnType<typeof messyGuild>, name: string) =>
+    configurationCoverage
+      .run(g)
+      .find((f) => f.rule === 'role-permissions' && f.title.includes(name));
+  it('treats a managed bot role (incl. Hexguard) as an integration: info only', () => {
+    const f = find(base(), 'Hexguard');
+    expect(f?.severity).toBe('info');
+    expect(f?.detail).toContain('integración');
+  });
+  it('does not penalize a 1-person admin role in a tiny server', () => {
+    expect(find(base(), 'Small Admin')?.severity).toBe('info');
+  });
+  it('still flags Administrator granted to many people as critical', () => {
+    const g = base();
+    const role = g.roles.find((r) => r.id === 'small-admin')!;
+    role.memberCount = 3;
+    for (const id of ['x1', 'x2', 'x3'])
+      g.members.push({ id, name: id, bot: false, roleIds: [g.id, 'small-admin'] });
+    expect(find(g, 'Small Admin')?.severity).toBe('critical');
   });
 });

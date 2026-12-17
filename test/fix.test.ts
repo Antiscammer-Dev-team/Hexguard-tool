@@ -48,7 +48,15 @@ describe('buildFixActions', () => {
       managed: false,
       memberCount: 1,
     });
+    // Broad = at least 3 humans; a 1–2 person admin role is normal and not offered as a fix.
     snapshot.members.find((member) => member.id === '2')?.roleIds.push('staff-admin');
+    for (const id of ['3', '4'])
+      snapshot.members.push({
+        id,
+        name: 'staff ' + id,
+        bot: false,
+        roleIds: [snapshot.id, 'staff-admin'],
+      });
     const action = buildFixActions(snapshot).find(
       (item) => item.kind === 'role-permissions' && item.roleId === 'staff-admin',
     );

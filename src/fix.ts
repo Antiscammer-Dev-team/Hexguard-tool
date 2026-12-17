@@ -1,3 +1,4 @@
+import { isBroadHumanRole } from './rules/util.js';
 import type { GuildSnapshot } from './types.js';
 export type GuildSetting = 'explicitContentFilter';
 export type FixAction =
@@ -64,8 +65,7 @@ export function buildFixActions(snapshot: GuildSnapshot, locale: 'es' | 'en' = '
     if (role.managed || (role.id !== snapshot.id && ownerRoles.has(role.id))) continue;
     if (topHumanRole?.id === role.id && role.permissions.includes('Administrator')) continue;
     const assignedHumans = humans.filter((member) => member.roleIds.includes(role.id)).length;
-    const broad =
-      role.id === snapshot.id || (humans.length > 0 && assignedHumans / humans.length >= 0.25);
+    const broad = role.id === snapshot.id || isBroadHumanRole(assignedHumans, humans.length);
     if (!broad) continue;
     const permissions = sensitivePermissions.filter((permission) =>
       role.permissions.includes(permission),

@@ -45,18 +45,23 @@ describe("dashboard security summary", () => {
           findings: [
             { rule: "role-permissions", roleId: "123", severity: "critical", title: "@everyone has dangerous permissions", detail: "Administrator is enabled.", fixHint: "Remove sensitive permissions." },
             { rule: "offline-bots", severity: "warning", title: "1 bot offline", detail: "Audit helper is offline.", fixHint: "Restore it or remove it." },
-            { rule: "explicit-filter", severity: "warning", title: "Explicit filter below maximum", detail: "The filter is not at level 2." }
+            { rule: "explicit-filter", severity: "warning", title: "Explicit filter below maximum", detail: "The filter is not at level 2." },
+            { rule: "role-permissions", roleId: "999", severity: "warning", title: "Role Admin has sensitive permissions", detail: "No safe action exists for this role." }
           ]
         }
-      }
+      },
+      "/api/guilds/123/fix/actions": { actions: [{ id: "role-123" }, { id: "explicit-filter" }] }
     };
     const { dom } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
     await new Promise(resolve => setTimeout(resolve, 0));
     const { document } = dom.window;
     expect(document.querySelector(".score-gauge-number")?.textContent).toBe("78");
     expect(document.querySelector(".score-gauge")?.getAttribute("aria-label")).toContain("78");
-    expect(document.querySelectorAll(".security-notice")).toHaveLength(3);
+    expect(document.querySelectorAll(".security-notice")).toHaveLength(4);
     expect([...document.querySelectorAll(".security-notice button")].map(button => button.textContent)).toEqual(["Fix", "Fix"]);
+    // No matching safe action (offline bot, role 999): Manual label instead of a dead Fix button.
+    expect([...document.querySelectorAll(".severity-manual")].map(label => label.textContent)).toEqual(["Manual", "Manual"]);
     dom.window.close();
   });
 
@@ -185,6 +190,7 @@ describe("dashboard security summary", () => {
       }
     };
     const { dom, calls } = dashboard(responses);
+    await new Promise(resolve => setTimeout(resolve, 0));
     await new Promise(resolve => setTimeout(resolve, 0));
     dom.window.document.querySelector(".security-notice button").click();
     await new Promise(resolve => setTimeout(resolve, 0));

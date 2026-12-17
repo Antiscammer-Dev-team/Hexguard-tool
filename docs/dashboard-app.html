@@ -30,7 +30,7 @@
 .severity-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0 12px}
 .severity-count{display:flex;align-items:center;gap:8px;padding:10px 9px;border:1px solid var(--line);border-radius:10px;background:#0b141d}
 .severity-count strong{font-size:1.25rem;line-height:1}.severity-count span{font-size:.7rem;color:var(--muted)}
-.severity-critical strong,.severity-label.severity-critical{color:var(--red)}.severity-warning strong,.severity-label.severity-warning{color:#ffc66d}.severity-info strong,.severity-label.severity-info{color:var(--cyan)}.severity-ok strong,.severity-label.severity-ok{color:var(--green)}
+.severity-critical strong,.severity-label.severity-critical{color:var(--red)}.severity-label.severity-manual{color:var(--muted,#9aa4b2)}.severity-warning strong,.severity-label.severity-warning{color:#ffc66d}.severity-info strong,.severity-label.severity-info{color:var(--cyan)}.severity-ok strong,.severity-label.severity-ok{color:var(--green)}
 .finding{padding:12px 0;border-bottom:1px solid var(--line)}.finding-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.finding-head b{font-size:.9rem}.finding p{overflow-wrap:anywhere;font-size:.85rem}
 .severity-label{flex:none;padding:3px 7px;border:1px solid currentColor;border-radius:30px;font-size:.65rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
 .score-chart-wrap{margin:12px 0 18px;padding:14px 12px;border:1px solid var(--line);border-radius:12px;background:#0b141d}
@@ -272,6 +272,7 @@ function renderScoreGauge(parent,score,createdAt){
 }
 function showModule(target){document.querySelectorAll("[data-module-panel]").forEach(panel=>{panel.hidden=panel.dataset.modulePanel!==target});document.querySelectorAll("[data-module-target]").forEach(item=>{if(item.dataset.moduleTarget===target)item.setAttribute("aria-current","page");else item.removeAttribute("aria-current")});closeSidebar()}
 function renderSecurityNotices(parent,findings){
+ fixActionCache=null;
  const section=node("section","security-notices");section.append(node("h3","",t("Alerts","Avisos")));
  const alerts=(Array.isArray(findings)?findings:[]).filter(f=>f.severity==="critical"||f.severity==="warning");
  if(!alerts.length){section.append(node("p","muted",t("No actionable security alerts in this audit.","Esta auditoría no contiene avisos de seguridad accionables.")));parent.append(section);return}
@@ -282,11 +283,17 @@ function renderSecurityNotices(parent,findings){
   if(finding.fixHint&&finding.detail)copy.append(node("p","",finding.fixHint));
   item.append(copy);
   const canPreview=(finding.rule==="explicit-filter")||(finding.rule==="role-permissions"&&typeof finding.roleId==="string"&&finding.roleId.length>0);
-  if(canPreview){const button=node("button","primary",t("Fix","Arreglar"));button.type="button";button.addEventListener("click",()=>openFindingFix(finding,button));item.append(button)}
+  const actionId=finding.rule==="explicit-filter"?"explicit-filter":"role-"+finding.roleId;
+  const slot=node("div","security-notice-action");item.append(slot);
+  // Only offer Fix when a matching safe action really exists; otherwise show Manual + the guidance above.
+  const manual=()=>{slot.replaceChildren(node("span","severity-label severity-manual",t("Manual","Manual")))};
+  if(canPreview){fixActionIds().then(ids=>{if(!ids.has(actionId)){manual();return}const button=node("button","primary",t("Fix","Arreglar"));button.type="button";button.addEventListener("click",()=>openFindingFix(finding,button));slot.replaceChildren(button)}).catch(manual)}else manual();
   section.append(item);
  }
  parent.append(section);
 }
+let fixActionCache=null;
+function fixActionIds(){if(!fixActionCache||fixActionCache.guild!==selected){const guild=selected;fixActionCache={guild,promise:post("/api/guilds/"+guild+"/fix/actions").then(data=>new Set((data.actions||[]).map(a=>a.id))).catch(e=>{fixActionCache=null;throw e})}}return fixActionCache.promise}
 async function openFindingFix(finding,button){
  if(!selected)return;const original=button.textContent;button.disabled=true;button.textContent=t("Loading…","Cargando…");
  try{
@@ -353,7 +360,7 @@ async function selectGuild(id,name){
  if(selected&&id!==selected&&hasUnsavedChanges()&&!window.confirm(t("Discard unsaved changes and switch servers?","¿Descartar los cambios sin guardar y cambiar de servidor?")))return;
  selected=id;selectedName=name;try{localStorage.setItem("hexguard-dashboard-guild",id)}catch{}deleteConfirm.value="";deleteStatus.textContent="";updateDeleteConfirmation();renderGuilds(window.__guilds||[]);message(t("Loading ","Cargando ")+name+"…");$("overview").textContent=t("Loading…","Cargando…");$("settings").textContent=t("Loading…","Cargando…");$("history").textContent=t("Loading…","Cargando…");$("clear-audit-history").disabled=true;$("save").disabled=true;$("audit-now").disabled=false;$("fix-open").disabled=false;
  try{
-  const [overview,history,config,channelData,changeData,ticketsData,antiNukeData,presetsData]=await Promise.all([api("/api/guilds/"+id),api("/api/guilds/"+id+"/history"),api("/api/guilds/"+id+"/settings"),api("/api/guilds/"+id+"/channels"),api("/api/guilds/"+id+"/changes"),api("/api/guilds/"+id+"/tickets",{headers:{"Accept-Language":language}}).catch(error=>({unavailable:true,error:error.message})),api("/api/guilds/"+id+"/antinuke").catch(error=>({unavailable:true,error:error.message})),api("/api/guilds/"+id+"/presets").catch(error=>({unavailable:true,error:error.message}))]);
+  const [overview,history,config,channelData,changeData,ticketsData,antiNukeData,presetsData]=await Promise.all([api("/api/guilds/"+id,{headers:{"Accept-Language":language}}),api("/api/guilds/"+id+"/history"),api("/api/guilds/"+id+"/settings"),api("/api/guilds/"+id+"/channels"),api("/api/guilds/"+id+"/changes"),api("/api/guilds/"+id+"/tickets",{headers:{"Accept-Language":language}}).catch(error=>({unavailable:true,error:error.message})),api("/api/guilds/"+id+"/antinuke").catch(error=>({unavailable:true,error:error.message})),api("/api/guilds/"+id+"/presets").catch(error=>({unavailable:true,error:error.message}))]);
   $("overview").replaceChildren();
   if(overview.latestAudit){
    renderScoreGauge($("overview"),overview.latestAudit.score,overview.latestAudit.created_at);

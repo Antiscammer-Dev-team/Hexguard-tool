@@ -1,5 +1,6 @@
 import { INVITE_LINKS } from '../invites.js';
 import type { Rule, Finding, AuditCategory } from '../types.js';
+import { isBroadHumanRole } from './util.js';
 import checkCatalog from '../data/check-catalog.json' with { type: 'json' };
 const ok = (rule: string, title: string, category: AuditCategory): Finding => ({
   rule,
@@ -47,15 +48,17 @@ export const configurationCoverage: Rule = {
           role.permissions.includes(permission) && !(isEveryone && permission === 'ManageWebhooks'),
       );
       if (!active.length) continue;
-      const broad = isEveryone || (humanCount > 0 && role.memberCount / humanCount >= 0.25);
+      // Bot/integration roles are judged by the bot checks, not as human roles.
+      const integration = !isEveryone && role.managed;
+      const broad = isEveryone || (!integration && isBroadHumanRole(role.memberCount, humanCount));
       const isEmpty = !isEveryone && role.memberCount === 0;
       const severe =
         isEveryone || active.includes('Administrator') || active.includes('ManageGuild');
-      const severity = isEmpty || !broad ? 'info' : severe ? 'critical' : 'warning';
+      const severity = integration || isEmpty || !broad ? 'info' : severe ? 'critical' : 'warning';
       const names = active.map((permission) => labels[permission] ?? permission);
       const weight = isEveryone
         ? 4
-        : isEmpty
+        : integration || isEmpty || !broad
           ? 0
           : Math.min(4, Math.max(1, Math.ceil(Math.log2(role.memberCount + 1))));
       out.push({
@@ -70,9 +73,11 @@ export const configurationCoverage: Rule = {
           '. Miembros asignados: ' +
           role.memberCount +
           '. ' +
-          (broad
-            ? 'Este rol tiene un alcance amplio o está gestionado automáticamente.'
-            : 'El alcance actual es reducido; se muestra como información, no como riesgo crítico.'),
+          (integration
+            ? 'Rol gestionado de una integración: se revisa en las comprobaciones de bots, no como rol humano.'
+            : broad
+              ? 'Este rol tiene un alcance amplio o está gestionado automáticamente.'
+              : 'El alcance actual es reducido; se muestra como información, no como riesgo crítico.'),
         fixHint: 'Comprueba que cada permiso sea necesario para el alcance real del rol.',
         roleId: role.id,
       });

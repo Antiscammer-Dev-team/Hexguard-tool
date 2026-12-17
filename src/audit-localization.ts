@@ -187,9 +187,13 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
       result.title =
         (locale === 'es' ? 'Verificación ' : 'Verification ') + (levels[level]?.[locale] ?? level);
       result.detail =
-        locale === 'es'
-          ? 'Las cuentas recién creadas podrían escribir nada más entrar, lo que facilita raids y spam.'
-          : 'Newly created accounts may be able to write immediately after joining, which can enable raids and spam.';
+        result.severity === 'ok'
+          ? locale === 'es'
+            ? 'Las cuentas nuevas deben cumplir el nivel de verificación antes de escribir.'
+            : 'New accounts must meet the verification level before they can write.'
+          : locale === 'es'
+            ? 'Las cuentas recién creadas podrían escribir nada más entrar, lo que facilita raids y spam.'
+            : 'Newly created accounts may be able to write immediately after joining, which can enable raids and spam.';
       if (result.fixHint)
         result.fixHint =
           locale === 'es'
@@ -216,13 +220,17 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
           (locale === 'es' ? '. Miembros asignados: ' : '. Assigned members: ') +
           match[2] +
           '. ' +
-          (match[3].startsWith('Este rol tiene un alcance amplio')
+          (match[3].startsWith('Rol gestionado de una integración')
             ? locale === 'es'
-              ? 'Este rol tiene un alcance amplio o está gestionado automáticamente.'
-              : 'This role has broad reach or is managed automatically.'
-            : locale === 'es'
-              ? 'Su alcance actual es reducido; por eso se muestra como información y no como riesgo crítico.'
-              : 'Its current reach is limited, so it is informational rather than a critical risk.');
+              ? 'Rol gestionado de una integración: se revisa en las comprobaciones de bots, no como rol humano.'
+              : 'Managed integration role: reviewed by the bot checks, not as a human role.'
+            : match[3].startsWith('Este rol tiene un alcance amplio')
+              ? locale === 'es'
+                ? 'Este rol tiene un alcance amplio o está gestionado automáticamente.'
+                : 'This role has broad reach or is managed automatically.'
+              : locale === 'es'
+                ? 'Su alcance actual es reducido; por eso se muestra como información y no como riesgo crítico.'
+                : 'Its current reach is limited, so it is informational rather than a critical risk.');
       }
       if (result.fixHint)
         result.fixHint =
