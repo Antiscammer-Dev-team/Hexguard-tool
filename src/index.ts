@@ -1160,7 +1160,7 @@ async function dmGeneratePlan(
   const session = dmSession(userId);
   if (!session?.adultConfirmed || !session.consentedToAi) {
     throw new Error(
-      'Confirm that you are 18 or older and agree to Cloudflare Workers AI processing first.',
+      'Confirm that you are 14 or older and agree to Cloudflare Workers AI processing first.',
     );
   }
   if (!(await hasDmAiConsent(userId))) {
@@ -1305,7 +1305,7 @@ async function handleDmMessage(message: import('discord.js').Message) {
   if (!session) {
     const accept = new ButtonBuilder()
       .setCustomId('dm:consent-accept')
-      .setLabel('I am 18+ and agree')
+      .setLabel('I am 14+ and agree')
       .setEmoji(buttonEmoji('ok'))
       .setStyle(ButtonStyle.Success);
     const decline = new ButtonBuilder()
@@ -1316,7 +1316,7 @@ async function handleDmMessage(message: import('discord.js').Message) {
     dmSessions.set(message.author.id, { stage: 'consent', createdAt: Date.now() });
     await channel.send({
       content:
-        'Before using the optional AI assistant, confirm that you are **18 or older** and agree that the messages you send for this feature, together with the available /fix action catalogue, will be transmitted to **Cloudflare Workers AI** to prepare a plan. Hexguard keeps the active session in memory for up to 30 minutes and does not save the DM conversation transcript. Cloudflare does not use this content to train models and does not keep it after the request (Cloudflare DPA). Do not submit sensitive or confidential information. You can decline or send **reset** at any time.',
+        'Before using the optional AI assistant, confirm that you are **14 or older** and agree that the messages you send for this feature, together with the available /fix action catalogue, will be transmitted to **Cloudflare Workers AI** to prepare a plan. Hexguard keeps the active session in memory for up to 30 minutes and does not save the DM conversation transcript. Cloudflare does not use this content to train models and does not keep it after the request (Cloudflare DPA). Do not submit sensitive or confidential information. You can decline or send **reset** at any time.',
       components: [new ActionRowBuilder<ButtonBuilder>().addComponents(accept, decline)],
     });
     return;
@@ -1404,7 +1404,7 @@ async function handleDmComponent(
       if (!session?.adultConfirmed || !session.consentedToAi || !(await hasDmAiConsent(userId))) {
         await i.reply({
           content:
-            'Confirm the adult-use and Cloudflare Workers AI processing notice before continuing.',
+            'Confirm the age (14+) and Cloudflare Workers AI processing notice before continuing.',
           flags: MessageFlags.Ephemeral,
         });
         return;
@@ -1553,7 +1553,7 @@ async function handleDmComponent(
     await i.deferUpdate();
     const guilds = await dmEligibleGuilds(userId);
     const confirmed =
-      'Thank you. You confirmed that you are 18 or older and agreed to Cloudflare Workers AI processing.';
+      'Thank you. You confirmed that you are 14 or older and agreed to Cloudflare Workers AI processing.';
     if (!guilds.length) {
       await i.editReply({
         content:

@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  DM_AI_POLICY_VERSION,
   DM_ASSISTANT_POLICY,
   isSpanishRequest,
   noFixesReply,
@@ -7,6 +9,36 @@ import {
 } from '../src/dm-assistant.js';
 
 describe('DM assistant safety policy', () => {
+  it('invalidates prior consent when the 14+ eligibility notice changes', () => {
+    expect(DM_AI_POLICY_VERSION).toBe('2.1-workers-ai-age-14');
+  });
+
+  it('uses the 14+ consent wording in the DM flow and bilingual legal notices', () => {
+    const source = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+    const terms = readFileSync(new URL('../docs/terms.html', import.meta.url), 'utf8');
+    const privacy = readFileSync(new URL('../docs/privacy.html', import.meta.url), 'utf8');
+
+    expect(source).toContain("I am 14+ and agree");
+    expect(source).toContain("confirm that you are **14 or older**");
+    expect(source).toContain('Confirm that you are 14 or older and agree to Cloudflare Workers AI processing first.');
+    expect(source).toContain('Confirm the age (14+) and Cloudflare Workers AI processing notice');
+    expect(source).toContain('You confirmed that you are 14 or older');
+    expect(source).not.toContain('18 or older');
+    expect(source).not.toContain('I am 18+ and agree');
+
+    expect(terms).toContain('users aged 14 or over');
+    expect(terms).toContain('usuarios de 14 años o más');
+    expect(terms).toContain('Article 7 LOPDGDD');
+    expect(terms).toContain('artículo 7 de la LOPDGDD');
+    expect(terms).toContain('menores que hayan cumplido 14 años');
+    expect(terms).not.toContain('18 or over');
+    expect(terms).not.toContain('18 años o más');
+
+    expect(privacy).toContain('users aged 14 or over');
+    expect(privacy).toContain('usuarios de 14 años o más');
+    expect(privacy).not.toContain('18 or over');
+    expect(privacy).not.toContain('18 años o más');
+  });
   it('uses DMs without the Message Content privileged intent', () => {
     expect(DM_ASSISTANT_POLICY.intents).toEqual(['DirectMessages']);
     expect(DM_ASSISTANT_POLICY.partials).toEqual(['Channel']);

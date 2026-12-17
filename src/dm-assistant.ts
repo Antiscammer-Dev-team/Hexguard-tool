@@ -1,5 +1,5 @@
-/** Bumped when the AI provider changes so earlier consents (Gemini) no longer count. */
-export const DM_AI_POLICY_VERSION = '2.0-workers-ai';
+/** Bump when the AI provider, eligibility threshold or consent notice changes. */
+export const DM_AI_POLICY_VERSION = '2.1-workers-ai-age-14';
 
 export const DM_ASSISTANT_POLICY = {
   intents: ['DirectMessages'],

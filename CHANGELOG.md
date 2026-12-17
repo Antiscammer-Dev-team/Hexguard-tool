@@ -4,6 +4,10 @@ All notable changes to Hexguard are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- Lower the optional DM AI assistant eligibility threshold to 14+ in Spain, cite Article 7 LOPDGDD in the bilingual terms/privacy notices, and bump the consent policy version so previous acceptances must be renewed.
+
 ## [1.0.0] - 2026-12-17
 
 ### Added
