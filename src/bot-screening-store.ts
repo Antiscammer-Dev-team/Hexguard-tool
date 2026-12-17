@@ -1,3 +1,4 @@
+import { BOT_SCREENING_TACTIC, type SecurityTactic } from './tactics.js';
 export type BotScreeningSettings = {
   enabled: boolean;
   autoQuarantine: boolean;
@@ -12,6 +13,7 @@ export type BotScreeningCase = {
   dangerousPermissions: string[];
   roleIds: string[];
   status: 'alerted' | 'pending' | 'quarantined' | 'approved' | 'failed';
+  tactic: typeof BOT_SCREENING_TACTIC;
 };
 const DEFAULT_SETTINGS: BotScreeningSettings = {
   enabled: false,
@@ -89,6 +91,7 @@ export async function createBotScreeningCase(input: Omit<BotScreeningCase, 'id'>
       dangerous_permissions: input.dangerousPermissions,
       role_ids: input.roleIds,
       status: input.status,
+      tactic: input.tactic,
     }),
   });
   const id = Array.isArray(rows) ? rows[0]?.id : null;
@@ -107,6 +110,7 @@ export async function getBotScreeningCase(id: string): Promise<BotScreeningCase 
     dangerousPermissions: Array.isArray(row.dangerous_permissions) ? row.dangerous_permissions : [],
     roleIds: Array.isArray(row.role_ids) ? row.role_ids : [],
     status: row.status,
+    tactic: BOT_SCREENING_TACTIC,
   };
 }
 export async function updateBotScreeningCase(id: string, status: BotScreeningCase['status']) {

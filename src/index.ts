@@ -92,6 +92,7 @@ import {
 } from './tickets-interactions.js';
 import { handleRaidCommand, registerRaidProtection } from './raid-runtime.js';
 import { findMatchingDeleteExecutor, GhostPingMonitor } from './ghost-pings.js';
+import { formatSecurityTactic, getAntiNukeTactic } from './tactics.js';
 import { isRaidCommandCooldownExempt } from './raid.js';
 import {
   handleBotScreeningButton,
@@ -303,6 +304,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       executorId,
       targetId: entry.targetId ?? null,
       eventKind: alert.kind,
+      tactic: getAntiNukeTactic(alert.kind),
       eventCount: alert.count,
       threshold: alert.threshold,
       windowSeconds: alert.windowSeconds,
@@ -363,6 +365,11 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
           inline: true,
         },
         { name: 'Severity', value: severity, inline: true },
+        {
+          name: locale === 'es' ? 'Táctica' : 'Tactic',
+          value: formatSecurityTactic(getAntiNukeTactic(alert.kind), locale),
+          inline: true,
+        },
         {
           name: 'Actor',
           value: '<@' + executorId + '> (' + executorId + ')',

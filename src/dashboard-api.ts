@@ -1,3 +1,4 @@
+import type { SecurityTactic } from './tactics.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -408,6 +409,7 @@ export type AntiNukeCaseInput = {
   executorId: string;
   targetId: string | null;
   eventKind: string;
+  tactic: SecurityTactic;
   eventCount: number;
   threshold: number;
   windowSeconds: number;
@@ -431,6 +433,7 @@ export async function createAntiNukeCase(
         executor_id: input.executorId,
         target_id: input.targetId,
         event_kind: input.eventKind,
+        tactic: input.tactic,
         event_count: input.eventCount,
         threshold: input.threshold,
         window_seconds: input.windowSeconds,
@@ -524,7 +527,7 @@ export async function getAntiNukeCase(caseId: string, guildId: string) {
         encodeURIComponent(caseId) +
         '&guild_id=eq.' +
         encodeURIComponent(guildId) +
-        '&select=id,case_number,guild_id,executor_id,action,action_status,undo_data,owner_response,reminded_at,severity',
+        '&select=id,case_number,guild_id,executor_id,action,action_status,undo_data,owner_response,reminded_at,severity,tactic',
     );
     return Array.isArray(rows) ? (rows[0] ?? null) : null;
   } catch (error) {
@@ -1928,7 +1931,7 @@ export function startDashboardServer(
           const cases = await db(
             'antinuke_cases?guild_id=eq.' +
               id +
-              '&select=case_number,severity,executor_id,event_kind,event_count,window_seconds,action,action_status,created_at&order=created_at.desc&limit=10',
+              '&select=case_number,severity,executor_id,event_kind,event_count,window_seconds,action,action_status,tactic,created_at&order=created_at.desc&limit=10',
           ).catch(() => []);
           const row = saved[0] ?? {};
           json(res, 200, {

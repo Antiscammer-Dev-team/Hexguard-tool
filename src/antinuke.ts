@@ -1,3 +1,4 @@
+import { formatSecurityTactic, getAntiNukeTactic } from './tactics.js';
 import type { AntiNukeResponseAction } from './antinuke-actions.js';
 import {
   AuditLogEvent,
@@ -249,6 +250,11 @@ export function buildAntiNukeEmbed(alert: AntiNukeAlert, locale: 'en' | 'es') {
         : 'Unusual administrative activity was detected. By default this feature only alerts and does not punish users or revert changes. Automated responses require explicit administrator opt-in and dry-run to be turned off.',
     )
     .addFields(
+      {
+        name: spanish ? 'Táctica' : 'Tactic',
+        value: formatSecurityTactic(getAntiNukeTactic(alert.kind), locale),
+        inline: true,
+      },
       {
         name: spanish ? 'Ejecutor (ID)' : 'Executor (ID)',
         value: '`' + alert.executorId + '`',

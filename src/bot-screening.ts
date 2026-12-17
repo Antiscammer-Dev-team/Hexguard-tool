@@ -1,3 +1,4 @@
+import { BOT_SCREENING_TACTIC, formatSecurityTactic } from './tactics.js';
 import {
   ActionRowBuilder,
   AuditLogEvent,
@@ -104,6 +105,11 @@ async function notifyOwner(
   const embed = new EmbedBuilder()
     .setColor(quarantined ? 0xe74c3c : 0xf1c40f)
     .setTitle(spanish ? 'Hexguard · Nuevo bot detectado' : 'Hexguard · New bot detected')
+    .addFields({
+      name: spanish ? 'Táctica' : 'Tactic',
+      value: formatSecurityTactic(BOT_SCREENING_TACTIC, spanish ? 'es' : 'en'),
+      inline: true,
+    })
     .setDescription(
       (spanish ? '¿Lo añadiste tú?\nBot: ' : 'Did you add this bot?\nBot: ') +
         member.user.tag +
@@ -192,6 +198,7 @@ export function registerBotScreening(client: Client) {
           dangerousPermissions: permissions,
           roleIds: shouldQuarantine ? roles.map((role) => role.id) : [],
           status: shouldQuarantine ? 'pending' : 'alerted',
+          tactic: BOT_SCREENING_TACTIC,
         });
       if (shouldQuarantine) {
         try {
@@ -242,12 +249,18 @@ export function registerBotScreening(client: Client) {
         ? await member.guild.channels.fetch(settings.logChannelId).catch(() => null)
         : null;
       if (channel?.isTextBased() && 'send' in channel) {
+        const spanishLog = member.guild.preferredLocale.toLowerCase().startsWith('es');
         await channel
           .send({
             embeds: [
               new EmbedBuilder()
                 .setColor(quarantined ? 0xe74c3c : 0xf1c40f)
                 .setTitle('Hexguard · Bot Screening')
+                .addFields({
+                  name: spanishLog ? 'Táctica' : 'Tactic',
+                  value: formatSecurityTactic(BOT_SCREENING_TACTIC, spanishLog ? 'es' : 'en'),
+                  inline: true,
+                })
                 .setDescription(
                   'Detected ' +
                     member.user.tag +

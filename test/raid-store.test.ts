@@ -34,6 +34,7 @@ describe('Raid event personal-data storage', () => {
       body: {
         guild_id: 'guild-1',
         event_type: 'raid.new_account',
+        tactic: 'new-account-risk',
         details: { accountAgeDays: 2, action: 'alert_only' },
         member_id: '123456789012345678',
         actor_id: '987654321098765432',

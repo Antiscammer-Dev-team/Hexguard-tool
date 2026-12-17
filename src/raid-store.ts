@@ -1,3 +1,4 @@
+import { getRaidTactic } from './tactics.js';
 import { DEFAULT_RAID_SETTINGS, type RaidSettings } from './raid.js';
 export type RaidOverwriteSnapshot = {
   channelId: string;
@@ -157,6 +158,7 @@ export async function recordRaidEvent(
     body: JSON.stringify({
       guild_id: guildId,
       event_type: eventType,
+      tactic: getRaidTactic(eventType),
       details: safeDetails,
       member_id: typeof memberId === 'string' ? memberId : null,
       actor_id: actorId,

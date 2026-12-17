@@ -1,3 +1,4 @@
+import { formatSecurityTactic, type SecurityTactic } from './tactics.js';
 import {
   ChannelType,
   EmbedBuilder,
@@ -54,6 +55,7 @@ async function sendLog(
   title: string,
   description: string,
   color = 0xe67e22,
+  tactic?: SecurityTactic,
 ) {
   const id = settings.logChannelId ?? guild.systemChannelId;
   const channel = id ? await guild.channels.fetch(id).catch(() => null) : null;
@@ -61,14 +63,23 @@ async function sendLog(
     console.warn('Raid log channel unavailable for guild ' + guild.id);
     return false;
   }
+  const embed = new EmbedBuilder()
+    .setColor(color)
+    .setTitle(title)
+    .setDescription(description.slice(0, 3900))
+    .setTimestamp();
+  if (tactic) {
+    embed.addFields({
+      name: guild.preferredLocale.toLowerCase().startsWith('es') ? 'Táctica' : 'Tactic',
+      value: formatSecurityTactic(
+        tactic,
+        guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en',
+      ),
+      inline: true,
+    });
+  }
   await channel.send({
-    embeds: [
-      new EmbedBuilder()
-        .setColor(color)
-        .setTitle(title)
-        .setDescription(description.slice(0, 3900))
-        .setTimestamp(),
-    ],
+    embeds: [embed],
     allowedMentions: { parse: [] },
   });
   return true;
@@ -520,6 +531,8 @@ export function registerRaidProtection(client: Client) {
             ' seconds (threshold ' +
             settings.joinThreshold +
             '). No punitive response is enabled by default.',
+          0xe67e22,
+          'join-flood',
         );
         await safeRecordRaidEvent(member.guild.id, 'raid.join_burst', {
           joins: count,
