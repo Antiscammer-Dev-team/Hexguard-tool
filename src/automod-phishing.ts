@@ -13,6 +13,7 @@ import {
   type ChatInputCommandInteraction,
   type Guild,
 } from 'discord.js';
+import { buttonEmoji } from './emojis.js';
 
 type ActionMode = 'block' | 'alert' | 'block_and_alert';
 type SavedRules = {
@@ -155,10 +156,12 @@ function confirmRow(id: string) {
     new ButtonBuilder()
       .setCustomId('automodphishing:confirm:' + id)
       .setLabel('Apply rules')
+      .setEmoji(buttonEmoji('firewall'))
       .setStyle(ButtonStyle.Danger),
     new ButtonBuilder()
       .setCustomId('automodphishing:cancel:' + id)
       .setLabel('Cancel')
+      .setEmoji(buttonEmoji('no'))
       .setStyle(ButtonStyle.Secondary),
   );
 }

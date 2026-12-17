@@ -23,6 +23,7 @@ import {
   restoreChannelLockdownSnapshots,
 } from './raid-runtime.js';
 import { formatSecurityTactic, type SecurityTactic } from './tactics.js';
+import { buttonEmoji } from './emojis.js';
 
 export type PlaybookKey = 'contain-nuke' | 'contain-raid' | 'suspicious-bot';
 
@@ -687,10 +688,12 @@ export async function handlePlaybookCommand(i: ChatInputCommandInteraction): Pro
           new ButtonBuilder()
             .setCustomId('playbook:apply:' + encodePlaybookState(i.id, pending.get(i.id)!))
             .setLabel(isSpanish ? 'Aplicar' : 'Apply')
+            .setEmoji(buttonEmoji('ok'))
             .setStyle(ButtonStyle.Danger),
           new ButtonBuilder()
             .setCustomId('playbook:cancel:' + encodePlaybookState(i.id, pending.get(i.id)!))
             .setLabel(isSpanish ? 'Cancelar' : 'Cancel')
+            .setEmoji(buttonEmoji('no'))
             .setStyle(ButtonStyle.Secondary),
         ),
       ],
@@ -774,10 +777,12 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
           new ButtonBuilder()
             .setCustomId('playbook:confirm:' + encodePlaybookState(id, entry))
             .setLabel(spanish ? 'Confirmar aplicación' : 'Confirm apply')
+            .setEmoji(buttonEmoji('ok'))
             .setStyle(ButtonStyle.Danger),
           new ButtonBuilder()
             .setCustomId('playbook:cancel:' + encodePlaybookState(id, entry))
             .setLabel(spanish ? 'Cancelar' : 'Cancel')
+            .setEmoji(buttonEmoji('no'))
             .setStyle(ButtonStyle.Secondary),
         ),
       ],

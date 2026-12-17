@@ -135,6 +135,7 @@ import {
   handleBotScreeningCommand,
   registerBotScreening,
 } from './bot-screening.js';
+import { buttonEmoji, emoji, syncAppEmojis } from './emojis.js';
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Falta DISCORD_TOKEN en .env');
@@ -174,6 +175,19 @@ client.on('error', (error) => console.error('Discord client error:', error));
 client.on('shardError', (error) => console.error('Discord shard error:', error));
 client.once(Events.ClientReady, async (c) => {
   console.log('Conectado como ' + c.user.tag);
+  void syncAppEmojis(c)
+    .then((r) =>
+      console.log(
+        'Application emojis: ' +
+          r.known +
+          ' ready, ' +
+          r.created.length +
+          ' uploaded' +
+          (r.failed.length ? ', ' + r.failed.length + ' failed' : '') +
+          (r.skipped ? ' (' + r.skipped + ')' : ''),
+      ),
+    )
+    .catch((error) => console.error('Application emoji sync failed:', error));
   const purgeExpiredAntiNukeCases = () => {
     void deleteExpiredAntiNukeCases().catch((error) => {
       console.error('Expired Anti-nuke case retention cleanup failed:', error);
@@ -524,10 +538,12 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
           new ButtonBuilder()
             .setCustomId('antinuke:confirm:' + caseRecord.id)
             .setLabel(locale === 'es' ? 'Sí, fui yo' : 'Yes, it was me')
+            .setEmoji(buttonEmoji('ok'))
             .setStyle(ButtonStyle.Success),
           new ButtonBuilder()
             .setCustomId('antinuke:deny:' + caseRecord.id)
             .setLabel(locale === 'es' ? 'No fui yo' : 'No, not me')
+            .setEmoji(buttonEmoji('siren'))
             .setStyle(ButtonStyle.Danger),
         );
         if (actionResult.status === 'applied' && actionResult.reversible) {
@@ -535,6 +551,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
             new ButtonBuilder()
               .setCustomId('antinuke:undo:' + caseRecord.id)
               .setLabel(locale === 'es' ? 'Deshacer' : 'Undo')
+              .setEmoji(buttonEmoji('undo'))
               .setStyle(ButtonStyle.Secondary),
           );
         }
@@ -716,10 +733,12 @@ async function handleFixButton(i: ButtonInteraction) {
       const first = new ButtonBuilder()
         .setCustomId('fix:admin-review:' + token + ':' + index)
         .setLabel(spanish ? 'Entiendo el riesgo' : 'I understand the risk')
+        .setEmoji(buttonEmoji('warning'))
         .setStyle(ButtonStyle.Danger);
       const cancel = new ButtonBuilder()
         .setCustomId('fix:cancel:' + token)
         .setLabel(spanish ? 'Cancelar' : 'Cancel')
+        .setEmoji(buttonEmoji('no'))
         .setStyle(ButtonStyle.Secondary);
       await i.update({
         content:
@@ -756,16 +775,19 @@ async function handleFixButton(i: ButtonInteraction) {
         : [];
     const unrestorableNote = unrestorable.length
       ? (spanish
-          ? '\n\n⚠️ No se retirará (Hexguard no podría restaurarlo): '
-          : "\n\n⚠️ Won't be removed (Hexguard couldn't restore it): ") + unrestorable.join(', ')
+          ? '\n\n' + emoji('warning') + ' No se retirará (Hexguard no podría restaurarlo): '
+          : '\n\n' + emoji('warning') + " Won't be removed (Hexguard couldn't restore it): ") +
+        unrestorable.join(', ')
       : '';
     const confirm = new ButtonBuilder()
       .setCustomId('fix:confirm:' + token + ':' + index)
       .setLabel(spanish ? 'Confirmar cambio' : 'Confirm change')
+      .setEmoji(buttonEmoji('ok'))
       .setStyle(ButtonStyle.Danger);
     const cancel = new ButtonBuilder()
       .setCustomId('fix:cancel:' + token)
       .setLabel(spanish ? 'Cancelar' : 'Cancel')
+      .setEmoji(buttonEmoji('no'))
       .setStyle(ButtonStyle.Secondary);
     await i.update({
       content:
@@ -901,6 +923,7 @@ async function handleFixButton(i: ButtonInteraction) {
       const undo = new ButtonBuilder()
         .setCustomId('fix:undo:' + undoToken + ':' + encodeAppliedFix(applied, i.user.id))
         .setLabel(i.locale.toLowerCase().startsWith('es') ? 'Deshacer cambio' : 'Undo change')
+        .setEmoji(buttonEmoji('undo'))
         .setStyle(ButtonStyle.Secondary);
       await i.editReply({
         content: i.locale.toLowerCase().startsWith('es')
@@ -1096,7 +1119,11 @@ function dmActionText(guild: Guild, a: Awaited<ReturnType<typeof dmBuildActions>
       desc = removable.length
         ? 'Remove only: ' + removable.join(', ') + '. Other role permissions remain unchanged.'
         : 'No permissions will be removed.';
-      note = "\n⚠️ Won't be removed (Hexguard couldn't restore it): " + kept.join(', ');
+      note =
+        '\n' +
+        emoji('warning') +
+        " Won't be removed (Hexguard couldn't restore it): " +
+        kept.join(', ');
     }
   }
   return { desc, note };
@@ -1208,10 +1235,12 @@ async function dmGeneratePlan(
   const confirm = new ButtonBuilder()
     .setCustomId('dm:review')
     .setLabel(requiresDouble ? 'Review high-impact change' : 'Confirm plan')
+    .setEmoji(buttonEmoji('ok'))
     .setStyle(ButtonStyle.Danger);
   const cancel = new ButtonBuilder()
     .setCustomId('dm:cancel')
     .setLabel('Cancel')
+    .setEmoji(buttonEmoji('no'))
     .setStyle(ButtonStyle.Secondary);
   await channel.send({
     content:
@@ -1254,10 +1283,12 @@ async function handleDmMessage(message: import('discord.js').Message) {
     const accept = new ButtonBuilder()
       .setCustomId('dm:consent-accept')
       .setLabel('I am 18+ and agree')
+      .setEmoji(buttonEmoji('ok'))
       .setStyle(ButtonStyle.Success);
     const decline = new ButtonBuilder()
       .setCustomId('dm:consent-decline')
       .setLabel('Decline')
+      .setEmoji(buttonEmoji('no'))
       .setStyle(ButtonStyle.Secondary);
     dmSessions.set(message.author.id, { stage: 'consent', createdAt: Date.now() });
     await channel.send({
@@ -1585,10 +1616,12 @@ async function handleDmComponent(
       const confirm = new ButtonBuilder()
         .setCustomId('dm:review')
         .setLabel('I understand — apply plan')
+        .setEmoji(buttonEmoji('warning'))
         .setStyle(ButtonStyle.Danger);
       const cancel = new ButtonBuilder()
         .setCustomId('dm:cancel')
         .setLabel('Cancel')
+        .setEmoji(buttonEmoji('no'))
         .setStyle(ButtonStyle.Secondary);
       await i.update({
         content:
@@ -1635,6 +1668,7 @@ async function handleDmComponent(
       const undo = new ButtonBuilder()
         .setCustomId('dm:undo:' + token)
         .setLabel('Undo plan')
+        .setEmoji(buttonEmoji('undo'))
         .setStyle(ButtonStyle.Secondary);
       await i.editReply({
         content:
@@ -1660,6 +1694,7 @@ async function handleDmComponent(
             new ButtonBuilder()
               .setCustomId('dm:undo:' + undoToken)
               .setLabel('Undo completed part')
+              .setEmoji(buttonEmoji('undo'))
               .setStyle(ButtonStyle.Secondary),
           ),
         ];
@@ -1801,6 +1836,7 @@ client.on(Events.InteractionCreate, async (i) => {
           new ButtonBuilder()
             .setCustomId('antinuke:trust:' + caseId)
             .setLabel('Add actor to trusted users for 24h')
+            .setEmoji(buttonEmoji('verified'))
             .setStyle(ButtonStyle.Secondary),
         );
         await i.update({
@@ -2567,7 +2603,7 @@ client.on(Events.InteractionCreate, async (i) => {
         const data = snap.roles.find((r) => r.id === role.id);
         const related = result.findings.filter((f) => f.roleId === role.id && f.severity !== 'ok');
         const summary = related.length
-          ? related.map((f) => '⚠️ ' + f.title + ' — ' + f.detail).join('\n')
+          ? related.map((f) => emoji('warning') + ' ' + f.title + ' — ' + f.detail).join('\n')
           : es
             ? 'Sin hallazgos vinculados a este rol.'
             : 'No findings linked to this role.';
@@ -2623,7 +2659,7 @@ client.on(Events.InteractionCreate, async (i) => {
         .join('\n\n');
       const risks = result.findings.filter((f) => f.channelId === data.id && f.severity !== 'ok');
       const riskText = risks.length
-        ? risks.map((f) => '🔴 ' + f.title + ' — ' + f.detail).join('\n')
+        ? risks.map((f) => emoji('critical') + ' ' + f.title + ' — ' + f.detail).join('\n')
         : es
           ? 'Sin riesgos detectados por las reglas actuales.'
           : 'No risks detected by current checks.';

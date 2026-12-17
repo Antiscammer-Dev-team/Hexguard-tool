@@ -22,6 +22,7 @@ import {
   updateBotScreeningCase,
   type BotScreeningSettings,
 } from './bot-screening-store.js';
+import { buttonEmoji } from './emojis.js';
 
 const DANGEROUS_PERMISSIONS = [
   ['Administrator', PermissionFlagsBits.Administrator],
@@ -143,10 +144,12 @@ async function notifyOwner(
     new ButtonBuilder()
       .setCustomId('botscreen:approve:' + caseId)
       .setLabel(spanish ? 'Aprobar' : 'Approve')
+      .setEmoji(buttonEmoji('ok'))
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId('botscreen:keep:' + caseId)
       .setLabel(spanish ? 'Mantener en cuarentena' : 'Keep quarantined')
+      .setEmoji(buttonEmoji('quarantine'))
       .setStyle(ButtonStyle.Danger)
       .setDisabled(!quarantined),
   );

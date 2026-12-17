@@ -13,6 +13,7 @@ import {
   type TextChannel,
 } from 'discord.js';
 import { recordDashboardChange } from './dashboard-api.js';
+import { buttonEmoji } from './emojis.js';
 
 type Settings = {
   guild_id: string;
@@ -133,6 +134,7 @@ function verificationRow(guildId: string) {
     new ButtonBuilder()
       .setCustomId('joingate:verify:' + guildId)
       .setLabel('Verify / Verificar')
+      .setEmoji(buttonEmoji('verified'))
       .setStyle(ButtonStyle.Success),
   );
 }

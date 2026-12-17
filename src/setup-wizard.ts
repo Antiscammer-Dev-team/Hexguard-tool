@@ -15,6 +15,7 @@ import {
   getSecurityPresetRequirementErrors,
   type SecurityPresetName,
 } from './security-presets.js';
+import { buttonEmoji } from './emojis.js';
 
 const WIZARD_TIMEOUT_MS = 120_000;
 
@@ -280,10 +281,12 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
     new ButtonBuilder()
       .setCustomId('setup:confirm')
       .setLabel(spanish ? 'Confirmar y aplicar' : 'Confirm and apply')
+      .setEmoji(buttonEmoji('ok'))
       .setStyle(ButtonStyle.Danger),
     new ButtonBuilder()
       .setCustomId('setup:cancel')
       .setLabel(spanish ? 'Cancelar' : 'Cancel')
+      .setEmoji(buttonEmoji('no'))
       .setStyle(ButtonStyle.Secondary),
   );
   message = await i.editReply({ content: summary, components: [confirmRow] });

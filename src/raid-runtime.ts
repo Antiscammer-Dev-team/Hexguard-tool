@@ -35,6 +35,7 @@ import {
   type RaidOverwriteSnapshot,
 } from './raid-store.js';
 import { recordDashboardChange } from './dashboard-api.js';
+import { emoji } from './emojis.js';
 const LOCKDOWN_MS = 30 * 60 * 1000,
   NEW_ACCOUNT_TIMEOUT_MS = 10 * 60 * 1000;
 const joinWindow = new RaidJoinWindow(),
@@ -619,25 +620,33 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
       const inviteNote =
         'invitePauseError' in record && record.invitePauseError
           ? es
-            ? '\n⚠️ No se pudieron pausar las invitaciones (' +
+            ? '\n' +
+              emoji('warning') +
+              ' No se pudieron pausar las invitaciones (' +
               record.invitePauseError +
               '); el bloqueo de canales sí está activo.'
-            : '\n⚠️ Invites could not be paused (' +
+            : '\n' +
+              emoji('warning') +
+              ' Invites could not be paused (' +
               record.invitePauseError +
               '); the channel lockdown is active.'
           : record.invitesWereDisabled
             ? es
-              ? '\n✅ Las invitaciones ya estaban pausadas.'
-              : '\n✅ Invites were already paused.'
+              ? '\n' + emoji('ok') + ' Las invitaciones ya estaban pausadas.'
+              : '\n' + emoji('ok') + ' Invites were already paused.'
             : es
-              ? '\n✅ Invitaciones pausadas hasta que termine el bloqueo.'
-              : '\n✅ Invites paused until the lockdown ends.';
+              ? '\n' + emoji('ok') + ' Invitaciones pausadas hasta que termine el bloqueo.'
+              : '\n' + emoji('ok') + ' Invites paused until the lockdown ends.';
       const skippedNote = skipped.length
         ? (es
-            ? '\n⚠️ Omitidos ' +
+            ? '\n' +
+              emoji('warning') +
+              ' Omitidos ' +
               skipped.length +
               ' canal(es) donde Hexguard no tiene acceso o permisos (Ver canal, Gestionar canales/roles, Enviar mensajes): '
-            : '\n⚠️ Skipped ' +
+            : '\n' +
+              emoji('warning') +
+              ' Skipped ' +
               skipped.length +
               ' channel(s) Hexguard cannot access or manage (View Channel, Manage Channels/Roles, Send Messages): ') +
           skipped

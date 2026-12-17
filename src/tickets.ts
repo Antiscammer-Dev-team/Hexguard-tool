@@ -6,6 +6,7 @@ import {
   StringSelectMenuBuilder,
   type ColorResolvable,
 } from 'discord.js';
+import { buttonEmoji, emoji } from './emojis.js';
 
 export function isSocQueuePrincipalAllowed(
   principalId: string,
@@ -259,11 +260,11 @@ export function buildTicketDepartmentStatusEmbed(
     .setDescription(
       paused
         ? spanish
-          ? '🔴 **PAUSADO** · No se aceptan nuevas solicitudes temporalmente.'
-          : '🔴 **PAUSED** · New requests are temporarily unavailable.'
+          ? emoji('lock') + ' **PAUSADO** · No se aceptan nuevas solicitudes temporalmente.'
+          : emoji('lock') + ' **PAUSED** · New requests are temporarily unavailable.'
         : spanish
-          ? '🟢 **ABIERTO** · Se aceptan nuevas solicitudes.'
-          : '🟢 **OPEN** · New requests are being accepted.',
+          ? emoji('unlock') + ' **ABIERTO** · Se aceptan nuevas solicitudes.'
+          : emoji('unlock') + ' **OPEN** · New requests are being accepted.',
     )
     .setTimestamp();
 }
@@ -443,6 +444,7 @@ export function buildTicketPanel(department: (typeof ticketDepartments)[number],
   const button = new ButtonBuilder()
     .setCustomId('tickets:open:' + department.key)
     .setLabel(spanish ? 'Abrir solicitud' : 'Open a ticket')
+    .setEmoji(buttonEmoji('key'))
     .setStyle(ButtonStyle.Primary);
 
   return {
@@ -497,18 +499,22 @@ export function buildTicketStaffControls(ticketId: number, spanish: boolean) {
     new ButtonBuilder()
       .setCustomId('tickets:claim:' + ticketId)
       .setLabel(spanish ? 'Reclamar' : 'Claim')
+      .setEmoji(buttonEmoji('salute'))
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId('tickets:close:' + ticketId)
       .setLabel(spanish ? 'Cerrar' : 'Close')
+      .setEmoji(buttonEmoji('lock'))
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId('tickets:approve:' + ticketId)
       .setLabel(spanish ? 'Aprobar' : 'Approve')
+      .setEmoji(buttonEmoji('ok'))
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId('tickets:deny:' + ticketId)
       .setLabel(spanish ? 'Denegar' : 'Deny')
+      .setEmoji(buttonEmoji('no'))
       .setStyle(ButtonStyle.Danger),
   ];
 

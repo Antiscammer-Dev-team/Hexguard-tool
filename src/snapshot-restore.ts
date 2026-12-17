@@ -17,6 +17,7 @@ import { getGuildSnapshot, listGuildSnapshots } from './dashboard-api.js';
 import { grantablePermissions } from './fix-executor.js';
 import { postRaidLog } from './raid-runtime.js';
 import { discordTime, type GuildStructureSnapshot } from './snapshots.js';
+import { buttonEmoji, emoji } from './emojis.js';
 
 /**
  * Guided restore from a structure snapshot. Non-destructive by design: it only re-creates
@@ -369,8 +370,12 @@ export async function handleSnapshotRestoreCommand(i: ChatInputCommandInteractio
           '. Nothing to restore.') +
         (skipped.length
           ? (es
-              ? '\n⚠️ Diferencias que Hexguard no puede restaurar (no tiene estos permisos): '
-              : "\n⚠️ Differences Hexguard can't restore (it lacks these permissions): ") +
+              ? '\n' +
+                emoji('warning') +
+                ' Diferencias que Hexguard no puede restaurar (no tiene estos permisos): '
+              : '\n' +
+                emoji('warning') +
+                " Differences Hexguard can't restore (it lacks these permissions): ") +
             skipped.slice(0, 10).join('; ')
           : ''),
     );
@@ -393,8 +398,8 @@ export async function handleSnapshotRestoreCommand(i: ChatInputCommandInteractio
   if (skipped.length)
     embed.addFields({
       name: es
-        ? '⚠️ No se restaurará (Hexguard no tiene estos permisos)'
-        : "⚠️ Won't be restored (Hexguard doesn't have these permissions)",
+        ? emoji('warning') + ' No se restaurará (Hexguard no tiene estos permisos)'
+        : emoji('warning') + " Won't be restored (Hexguard doesn't have these permissions)",
       value: skipped.slice(0, 10).join('\n').slice(0, 1024),
     });
   await i.editReply({
@@ -406,10 +411,12 @@ export async function handleSnapshotRestoreCommand(i: ChatInputCommandInteractio
             'snaprestore:confirm:' + meta.id + ':' + i.user.id + ':' + Date.now().toString(36),
           )
           .setLabel(es ? 'Restaurar' : 'Restore')
+          .setEmoji(buttonEmoji('restore'))
           .setStyle(ButtonStyle.Danger),
         new ButtonBuilder()
           .setCustomId('snaprestore:cancel:' + meta.id + ':' + i.user.id)
           .setLabel(es ? 'Cancelar' : 'Cancel')
+          .setEmoji(buttonEmoji('no'))
           .setStyle(ButtonStyle.Secondary),
       ),
     ],
@@ -467,7 +474,7 @@ export async function handleSnapshotRestoreButton(i: ButtonInteraction) {
       return;
     }
     await i.editReply({
-      content: es ? '⏳ Restaurando…' : '⏳ Restoring…',
+      content: emoji('restore') + (es ? ' Restaurando…' : ' Restoring…'),
       embeds: [],
       components: [],
     });

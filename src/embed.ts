@@ -1,6 +1,7 @@
 import { EmbedBuilder } from 'discord.js';
 import type { AuditResult } from './audit.js';
 import type { AuditCategory, Finding } from './types.js';
+import { emoji } from './emojis.js';
 const CATEGORY_ORDER: AuditCategory[] = ['roles', 'channels', 'settings', 'bots', 'webhooks'];
 const categoryName = (category: AuditCategory, es: boolean) =>
   ({
@@ -17,6 +18,20 @@ const severityName = (severity: Finding['severity'], es: boolean) =>
     info: es ? 'INFORMACIÓN' : 'INFO',
     ok: es ? 'CORRECTO' : 'OK',
   })[severity];
+const severityEmoji = (severity: Finding['severity']) =>
+  emoji(
+    severity === 'critical'
+      ? 'critical'
+      : severity === 'warning'
+        ? 'warning'
+        : severity === 'info'
+          ? 'info'
+          : 'ok',
+  );
+const scoreEmoji = (score: number) =>
+  emoji(
+    score >= 100 ? 'score100' : score >= 80 ? 'shieldOk' : score >= 50 ? 'warning' : 'shieldBroken',
+  );
 const detail = (finding: Finding) =>
   [finding.detail, finding.fixHint ? '↳ ' + finding.fixHint : ''].filter(Boolean).join('\n') || '—';
 function makeEmbed(title: string, description: string, color: number) {
@@ -36,18 +51,31 @@ export function buildAuditPages(
   const counts = { critical: 0, warning: 0, info: 0, ok: 0 };
   for (const finding of result.findings) counts[finding.severity]++;
   const summary = makeEmbed(
-    spanish ? '🔍 Auditoría: ' + name : '🔍 Audit: ' + name,
-    (spanish ? '**Nota: ' : '**Score: ') +
+    emoji('audit') + (spanish ? ' Auditoría: ' : ' Audit: ') + name,
+    scoreEmoji(result.score) +
+      (spanish ? ' **Nota: ' : ' **Score: ') +
       result.score +
       '/100**\n' +
       (spanish ? 'Solo lectura: no se ha cambiado nada.' : 'Read-only: no changes have been made.'),
     result.score >= 80 ? 0x2ecc71 : result.score >= 50 ? 0xf1c40f : 0xe74c3c,
   );
   summary.addFields(
-    { name: spanish ? 'Críticos' : 'Critical', value: String(counts.critical), inline: true },
-    { name: spanish ? 'Avisos' : 'Warnings', value: String(counts.warning), inline: true },
-    { name: spanish ? 'Información' : 'Info', value: String(counts.info), inline: true },
-    { name: spanish ? 'Correctos' : 'OK', value: String(counts.ok), inline: true },
+    {
+      name: spanish ? 'Críticos' : 'Critical',
+      value: emoji('critical') + ' ' + counts.critical,
+      inline: true,
+    },
+    {
+      name: spanish ? 'Avisos' : 'Warnings',
+      value: emoji('warning') + ' ' + counts.warning,
+      inline: true,
+    },
+    {
+      name: spanish ? 'Información' : 'Info',
+      value: emoji('info') + ' ' + counts.info,
+      inline: true,
+    },
+    { name: spanish ? 'Correctos' : 'OK', value: emoji('ok') + ' ' + counts.ok, inline: true },
   );
   for (const category of CATEGORY_ORDER) {
     const count = result.findings.filter((f) => f.category === category).length;
@@ -88,7 +116,8 @@ export function buildAuditPages(
       const chunks = value.match(/[\s\S]{1,1000}/g) ?? ['—'];
       for (let index = 0; index < chunks.length; index++) {
         const label =
-          '[' +
+          severityEmoji(finding.severity) +
+          ' [' +
           severityName(finding.severity, spanish) +
           '] ' +
           finding.title +

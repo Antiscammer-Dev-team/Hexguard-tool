@@ -27,6 +27,7 @@ import {
   SOC_QUEUE_RETENTION_DAYS,
   type TicketCase,
 } from './tickets.js';
+import { buttonEmoji } from './emojis.js';
 
 type QueuePreview = {
   guildId: string;
@@ -42,10 +43,12 @@ function controls(ticketId: number) {
     new ButtonBuilder()
       .setCustomId('tickets:claim:' + ticketId)
       .setLabel('Claim')
+      .setEmoji(buttonEmoji('salute'))
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId('tickets:close:' + ticketId)
       .setLabel('Close')
+      .setEmoji(buttonEmoji('lock'))
       .setStyle(ButtonStyle.Secondary),
   );
 }
@@ -175,10 +178,12 @@ export async function handleSocQueueCommand(i: ChatInputCommandInteraction): Pro
         new ButtonBuilder()
           .setCustomId('socqueue:confirm:' + i.id)
           .setLabel('Make channel private and enable queue')
+          .setEmoji(buttonEmoji('lock'))
           .setStyle(ButtonStyle.Danger),
         new ButtonBuilder()
           .setCustomId('socqueue:cancel:' + i.id)
           .setLabel('Cancel')
+          .setEmoji(buttonEmoji('no'))
           .setStyle(ButtonStyle.Secondary),
       );
       await i.editReply({
