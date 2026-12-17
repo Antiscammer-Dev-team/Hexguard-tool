@@ -628,3 +628,34 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 .data-table td code{overflow-wrap:anywhere;color:#d5e7ee}
 @media(max-width:640px){.data-table-wrap{overflow:visible;border-radius:5px}.data-table{display:block;min-width:0;width:100%}.data-table thead{display:none}.data-table tbody,.data-table tr,.data-table td{display:block;width:100%;box-sizing:border-box}.data-table tr{padding:10px 14px;border-bottom:1px solid var(--line);background:#0c151d}.data-table tbody tr:nth-child(even){background:#101b25}.data-table tr:last-child{border-bottom:0}.data-table td{padding:7px 0;border:0;font-size:11px;overflow-wrap:anywhere}.data-table td::before{display:block;margin-bottom:3px;color:#718996;font:8px var(--mono);letter-spacing:.1em;text-transform:uppercase;content:attr(data-label)}.data-table td:first-child{color:var(--white);font-weight:700}}
 @media(prefers-reduced-motion:reduce){.data-table tbody tr{transition:none}}
+
+/* Opt-in Hall of Fame ranking */
+.hof-intro{border-color:#29404e;background:linear-gradient(130deg,#101c27,#0b141d)}
+.hof-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:24px}
+.hof-section-heading h2{margin:0 0 12px}
+.hof-ranking-note{max-width:780px;margin:0;color:#8fa6b4;font-size:13px;line-height:1.75}
+.hof-live-label{flex:none;padding:7px 10px;border:1px solid #315b5d;border-radius:4px;color:#7fe2d4;background:#102a2d;font:9px/1.2 var(--mono);letter-spacing:.12em}
+.hof-ranking{display:grid;gap:12px}
+.hof-entry{position:relative;display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:20px;min-height:92px;padding:18px 22px;border:1px solid #233a49;border-radius:12px;background:linear-gradient(115deg,#101d29,#0b141d);overflow:hidden}
+.hof-entry:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(105deg,transparent 15%,#ffffff0a 48%,transparent 80%);transform:translateX(-100%)}
+.hof-entry.hof-top-three:before{opacity:1;animation:hof-shimmer 7s ease-in-out infinite}
+.hof-entry.hof-rank-1{border-color:#8b7438;background:linear-gradient(115deg,#292314,#101820 72%)}
+.hof-entry.hof-rank-2{border-color:#64717d;background:linear-gradient(115deg,#1d252d,#0e1720 72%)}
+.hof-entry.hof-rank-3{border-color:#76543c;background:linear-gradient(115deg,#2a1e17,#0e1720 72%)}
+.hof-rank{position:relative;z-index:1;display:grid;place-items:center;color:#a6b8c4;font:700 17px/1 var(--mono);letter-spacing:-.04em}
+.hof-crown{width:34px;height:30px;overflow:visible;filter:drop-shadow(0 0 10px #e9bd5266)}
+.hof-entry-copy{position:relative;z-index:1;min-width:0}
+.hof-entry-name{display:block;margin:0;color:#edf6fa;font-size:19px;font-weight:700;letter-spacing:-.025em;overflow-wrap:anywhere}
+.hof-entry-description{margin:5px 0 0;color:#91a6b4;font-size:12px;line-height:1.65}
+.hof-rank-1 .hof-entry-name{color:#f4d47b;font-size:clamp(23px,3vw,30px)}
+.hof-rank-2 .hof-entry-name{color:#d5dce3;font-size:22px}
+.hof-rank-3 .hof-entry-name{color:#c99570;font-size:21px}
+.hof-entry-score{position:relative;z-index:1;text-align:right}
+.hof-entry-score strong{display:block;color:#edf6fa;font:700 23px/1 var(--mono)}
+.hof-entry-score span{display:block;margin-top:7px;color:#8299a8;font:9px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.hof-empty{display:grid;justify-items:center;gap:10px;padding:48px 24px;border:1px dashed #2b4352;border-radius:12px;background:radial-gradient(ellipse at 50% 0%,#142a35 0,transparent 72%),#0b141d;text-align:center}
+.hof-empty-mark{display:grid;place-items:center;width:48px;height:48px;border:1px solid #31515d;border-radius:50%;color:#77d9d1;font-size:20px;box-shadow:0 0 30px #45c8c522}
+.hof-empty p{max-width:500px;margin:0;color:#9db1bd;font-size:13px;line-height:1.8}
+@keyframes hof-shimmer{0%,70%,100%{transform:translateX(-100%)}85%{transform:translateX(100%)}}
+@media(max-width:640px){.hof-section-heading{display:grid;gap:14px}.hof-live-label{justify-self:start}.hof-entry{grid-template-columns:42px minmax(0,1fr);gap:12px;padding:16px;min-height:86px}.hof-rank{grid-row:1;grid-column:1}.hof-entry-copy{grid-row:1;grid-column:2}.hof-entry-score{grid-row:2;grid-column:2;display:flex;align-items:baseline;gap:8px;text-align:left}.hof-entry-score strong{font-size:17px}.hof-entry-score span{margin:0}.hof-rank-1 .hof-entry-name{font-size:24px}.hof-rank-2 .hof-entry-name{font-size:21px}.hof-rank-3 .hof-entry-name{font-size:20px}}
+@media(prefers-reduced-motion:reduce){.hof-entry.hof-top-three:before{animation:none;transform:none;opacity:0}}
