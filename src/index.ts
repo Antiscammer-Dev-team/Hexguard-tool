@@ -1164,7 +1164,28 @@ async function dmGeneratePlan(
   session.summary +=
     '\n\n' +
     unique
-      .map((id, n) => n + 1 + '. ' + allowed.get(id)!.title + ' — ' + allowed.get(id)!.description)
+      .map((id, n) => {
+        const a = allowed.get(id)!;
+        const me = guild.members.me;
+        let note = '';
+        if (a.kind === 'role-permissions' && me) {
+          // Same rule as /fix: never promise removing what Hexguard couldn't give back.
+          const grantable = grantablePermissions(
+            [...me.roles.cache.values()].map((r) => ({
+              id: r.id,
+              permissions: r.permissions.bitfield,
+            })),
+            guild.id,
+          );
+          const kept = a.permissions.filter(
+            (name) =>
+              (grantable & PermissionFlagsBits[name as keyof typeof PermissionFlagsBits]) === 0n,
+          );
+          if (kept.length)
+            note = "\n   ⚠️ Won't be removed (Hexguard couldn't restore it): " + kept.join(', ');
+        }
+        return n + 1 + '. ' + a.title + ' — ' + a.description + note;
+      })
       .join('\n') +
     '\n\nLog channel: #' +
     (logChannel && 'name' in logChannel ? logChannel.name : 'configured');
@@ -1459,10 +1480,27 @@ async function handleDmComponent(
       consentedToAi: true,
       createdAt: Date.now(),
     });
-    await i.update({
-      content:
-        'Thank you. You confirmed that you are 18 or older and agreed to Cloudflare Workers AI processing. Send a new DM to choose a server.',
-      components: [],
+    // Show the server picker right away instead of asking for another DM.
+    await i.deferUpdate();
+    const guilds = await dmEligibleGuilds(userId);
+    const confirmed =
+      'Thank you. You confirmed that you are 18 or older and agreed to Cloudflare Workers AI processing.';
+    if (!guilds.length) {
+      await i.editReply({
+        content:
+          confirmed +
+          '\n\nI can only help users with **Manage Server** in a server where Hexguard is installed.',
+        components: [],
+      });
+      return;
+    }
+    const select = new StringSelectMenuBuilder()
+      .setCustomId('dm:server')
+      .setPlaceholder('Choose a server')
+      .addOptions(guilds.slice(0, 25).map((g) => ({ label: g.name.slice(0, 100), value: g.id })));
+    await i.editReply({
+      content: confirmed + '\n\nChoose the server you want help with:',
+      components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
     });
     return;
   }
