@@ -577,6 +577,9 @@ const GUILD_DATA_TABLES = [
   'antinuke_trusted_users',
   'antinuke_cases',
   'antinuke_settings',
+  'join_gate_settings',
+  'join_gate_pending',
+  'automod_phishing_settings',
   'tickets_cases',
   'tickets_departments',
   'tickets_settings',
@@ -706,6 +709,11 @@ export async function deleteUserData(userId: string) {
       path: 'ghost_ping_settings?updated_by=eq.' + id,
       method: 'PATCH',
       body: { updated_by: 'deleted-user' },
+    },
+    {
+      label: 'join_gate_pending user reference',
+      path: 'join_gate_pending?user_id=eq.' + id,
+      method: 'DELETE',
     },
     {
       label: 'antinuke_trusted_users',

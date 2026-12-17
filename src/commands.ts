@@ -691,7 +691,100 @@ export const playbookCommand = new SlashCommandBuilder()
       ),
   );
 
+export const joinGateCommand = new SlashCommandBuilder()
+  .setName('joingate')
+  .setNameLocalizations(names('controlacceso'))
+  .setDescription('Configure opt-in member verification')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Configure opt-in member verification',
+      'Configura la verificación opcional de miembros',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('on')
+      .setNameLocalizations(names('activar'))
+      .setDescription('Enable member verification (opt-in)')
+      .setDescriptionLocalizations(
+        descriptions('Enable member verification (opt-in)', 'Activa la verificación de miembros'),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('channel')
+          .setNameLocalizations(names('canal'))
+          .setDescription('Verification channel')
+          .setDescriptionLocalizations(
+            descriptions('Verification channel', 'Canal de verificación'),
+          )
+          .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+          .setRequired(true),
+      )
+      .addRoleOption((o) =>
+        o
+          .setName('pending_role')
+          .setNameLocalizations(names('rol_pendiente'))
+          .setDescription('Existing Pending role (created automatically if omitted)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Existing Pending role (created automatically if omitted)',
+              'Rol Pending existente (se crea automáticamente si se omite)',
+            ),
+          ),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('timeout_minutes')
+          .setNameLocalizations(names('minutos_limite'))
+          .setDescription('Timeout before alert (1–1440; default 30)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Timeout before alert (1–1440; default 30)',
+              'Tiempo antes del aviso (1–1440; por defecto 30)',
+            ),
+          )
+          .setMinValue(1)
+          .setMaxValue(1440),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('kick_on_timeout')
+          .setNameLocalizations(names('expulsar_tras_limite'))
+          .setDescription('Opt in to kicking members after timeout (default false)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Opt in to kicking members after timeout (default false)',
+              'Permite expulsar tras el límite (desactivado por defecto)',
+            ),
+          ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('off')
+      .setNameLocalizations(names('desactivar'))
+      .setDescription('Disable Join Gate and remove Pending from members')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Disable Join Gate and remove Pending from members',
+          'Desactiva Join Gate y retira Pending de los miembros',
+        ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('status')
+      .setNameLocalizations(names('estado'))
+      .setDescription('Show Join Gate configuration')
+      .setDescriptionLocalizations(
+        descriptions('Show Join Gate configuration', 'Muestra la configuración de Join Gate'),
+      ),
+  );
+
 export const commands = [
+  joinGateCommand,
   botScreeningCommand,
   playbookCommand,
   ghostPingsCommand,

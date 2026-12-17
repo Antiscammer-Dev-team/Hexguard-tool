@@ -38,6 +38,9 @@ describe('self-service privacy deletion', () => {
     const ghostPingSettings = requests.find((request) =>
       request.url.includes('/ghost_ping_settings?updated_by='),
     );
+    const joinGatePending = requests.find((request) =>
+      request.url.includes('/join_gate_pending?user_id='),
+    );
 
     const playbookActor = requests.find((request) =>
       request.url.includes('/security_playbooks?actor_id='),
@@ -63,6 +66,7 @@ describe('self-service privacy deletion', () => {
       method: 'PATCH',
       body: { updated_by: 'deleted-user' },
     });
+    expect(joinGatePending).toMatchObject({ method: 'DELETE' });
     expect(
       requests.some(
         (request) =>
@@ -108,5 +112,38 @@ describe('Anti-nuke case retention', () => {
     expect(requests[1]?.method).toBe('DELETE');
     expect(requests[1]?.url).toContain('raid_events?created_at=lt.');
     expect(decodeURIComponent(requests[1]?.url ?? '')).toContain(cutoff);
+  });
+});
+
+
+describe('server self-service privacy deletion', () => {
+  it('removes Join Gate and AutoMod settings for the selected server', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+    const requests: Array<{ url: string; method: string }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        requests.push({ url: String(input), method: init?.method ?? 'GET' });
+        return new Response(null, { status: 204 });
+      }),
+    );
+
+    const { deleteGuildData } = await import('../src/dashboard-api.js');
+    await deleteGuildData('guild-123');
+
+    for (const table of [
+      'join_gate_settings',
+      'join_gate_pending',
+      'automod_phishing_settings',
+    ]) {
+      expect(
+        requests.some(
+          (request) =>
+            request.method === 'DELETE' &&
+            request.url.includes('/' + table + '?guild_id=eq.guild-123'),
+        ),
+      ).toBe(true);
+    }
   });
 });
