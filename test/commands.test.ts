@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as commandExports from '../src/commands.js';
-import { commands, auditCommand, ticketsCommand, setupCommand } from '../src/commands.js';
+import { commands, antiNukeCommand, auditCommand, ticketsCommand, setupCommand } from '../src/commands.js';
 import { buildHelpEmbed } from '../src/commandHelp.js';
 import { InteractionContextType, SlashCommandBuilder } from 'discord.js';
 
@@ -21,6 +21,14 @@ describe('slash command registry', () => {
     expect(json.name_localizations?.['es-ES']).toBe('configurar');
     expect(json.options).toEqual([]);
     expect(commands).toContain(setupCommand);
+  });
+
+  it('registers the owner-only Anti-nuke test-mode command', () => {
+    const json = antiNukeCommand.toJSON();
+    expect(json.name).toBe('antinuke');
+    expect(json.options?.map((option) => option.name)).toEqual(['test-mode']);
+    expect(json.options?.[0].name_localizations?.['es-ES']).toBe('modo_prueba');
+    expect(commands).toContain(antiNukeCommand);
   });
 
   it('removes the redundant audit category subcommand', () => {

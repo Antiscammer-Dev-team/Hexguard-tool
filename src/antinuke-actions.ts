@@ -15,6 +15,7 @@ export type AntiNukeActionSettings = {
   quarantineRoleId: string | null;
   timeoutMinutes: number;
   trustedRoleIds: string[];
+  forceDryRun?: boolean;
 };
 
 export const DEFAULT_ANTINUKE_ACTION_SETTINGS: AntiNukeActionSettings = {
@@ -50,11 +51,10 @@ export function isAntiNukeMemberTrusted(
   member: GuildMember,
   ownerId: string,
   trustedRoleIds: string[],
+  ownerExempt = true,
 ): boolean {
-  return (
-    member.id === ownerId ||
-    Array.from(member.roles.cache.values()).some((role) => trustedRoleIds.includes(role.id))
-  );
+  if (member.id === ownerId) return ownerExempt;
+  return Array.from(member.roles.cache.values()).some((role) => trustedRoleIds.includes(role.id));
 }
 
 export function planAntiNukeAction(
@@ -63,6 +63,9 @@ export function planAntiNukeAction(
   guild: Guild,
 ): AntiNukeActionResult {
   const action = settings.responseAction;
+  if (settings.forceDryRun) {
+    return result('dry-run', action, 'Test mode forces dry-run; no Discord changes can be made.');
+  }
   if (!settings.actionsEnabled || action === 'none') {
     return result('disabled', action, 'Automatic actions are disabled.');
   }

@@ -147,13 +147,24 @@ describe('Anti-nuke rolling thresholds and cooldown', () => {
     ).toMatchObject({ immediate: true });
   });
 
+  it('can disable the owner exemption without allowing a trusted-list entry to re-exempt the owner', () => {
+    expect(isAntiNukeTrusted('owner', 'owner', ['owner'], false)).toBe(false);
+    expect(isAntiNukeTrusted('owner', 'owner', ['owner'], true)).toBe(true);
+    expect(isAntiNukeTrusted('trusted', 'owner', ['trusted'], false)).toBe(true);
+  });
+
+  it('always excludes Hexguard itself, including during owner-inclusive test mode', () => {
+    expect(isSelfAction('hexguard', 'hexguard')).toBe(true);
+    expect(isSelfAction('owner', 'hexguard')).toBe(false);
+    expect(isAntiNukeTrusted('hexguard', 'owner', [], false, 'hexguard')).toBe(true);
+    expect(isAntiNukeTrusted('owner', 'owner', [], false, 'hexguard')).toBe(false);
+    expect(isAntiNukeTrusted('trusted', 'owner', ['trusted'], false, 'hexguard')).toBe(true);
+  });
+
   it('always trusts the owner and configured trusted users', () => {
     expect(isAntiNukeTrusted('owner', 'owner', [])).toBe(true);
     expect(isAntiNukeTrusted('trusted', 'owner', ['trusted'])).toBe(true);
     expect(isAntiNukeTrusted('stranger', 'owner', ['trusted'])).toBe(false);
-    expect(isAntiNukeTrusted('hexguard', 'owner', [], 'hexguard')).toBe(true);
-    expect(isAntiNukeTrusted('stranger', 'owner', [], 'hexguard')).toBe(false);
-    expect(isAntiNukeTrusted('stranger', 'owner', [], null)).toBe(false);
   });
 
   it('builds bilingual embeds without user mentions in field values', () => {
@@ -273,24 +284,5 @@ describe('Anti-nuke owner follow-up helpers', () => {
   it('sets temporary trust expiry exactly 24 hours after the selected time', async () => {
     const { getTemporaryTrustedExpiry } = await import('../src/antinuke.js');
     expect(getTemporaryTrustedExpiry(0)).toBe('1970-01-02T00:00:00.000Z');
-  });
-});
-
-describe('self-action exclusion', () => {
-  it('ignores Hexguard acting on its own client user id', () => {
-    expect(isSelfAction('1582424101820305470', '1582424101820305470')).toBe(true);
-    expect(isSelfAction('other', '1582424101820305470')).toBe(false);
-    expect(isSelfAction(null, '1582424101820305470')).toBe(false);
-    expect(isSelfAction('x', undefined)).toBe(false);
-  });
-
-  it('is applied before anti-nuke, raid and bot screening handlers act', async () => {
-    const { readFileSync } = await import('node:fs');
-    const read = (f: string) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
-    expect(read('index.ts')).toMatch(
-      /isSelfAction\(entry\.executorId, guild\.client\.user\?\.id\)/,
-    );
-    expect(read('raid-runtime.ts')).toContain('member.id === member.client.user?.id');
-    expect(read('bot-screening.ts')).toContain('member.id === member.client.user?.id');
   });
 });

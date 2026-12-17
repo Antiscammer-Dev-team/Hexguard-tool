@@ -118,6 +118,7 @@ describe('v0.2 configuration audit', () => {
       'settings',
       'help',
       'tickets',
+      'antinuke',
       'raid',
       'lockdown',
     ]);

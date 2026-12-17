@@ -55,6 +55,11 @@ import {
   type AntiNukeResponseAction,
 } from './antinuke-actions.js';
 import {
+  AntiNukeTestModeManager,
+  buildAntiNukeTestModeLogCopy,
+  isAntiNukeTestModeOwner,
+} from './antinuke-test-mode.js';
+import {
   AntiNukeWindow,
   getAntiNukeSeverity,
   shouldSendAntiNukeReminder,
@@ -261,6 +266,7 @@ client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
 });
 
 const antiNukeWindow = new AntiNukeWindow();
+const antiNukeTestMode = new AntiNukeTestModeManager();
 const configuredReminderMinutes = Number(process.env.ANTINUKE_OWNER_REMINDER_MINUTES ?? 30);
 const OWNER_REMINDER_MS =
   Number.isSafeInteger(configuredReminderMinutes) &&
@@ -322,14 +328,24 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
     });
     const settings = await getAntiNukeSettings(guild.id);
     if (!settings.enabled) return;
+    const testMode = antiNukeTestMode.isActive(guild.id);
     const executorId = entry.executorId;
     if (
       !executorId ||
-      isAntiNukeTrusted(executorId, guild.ownerId, settings.trustedUserIds, guild.client.user?.id)
+      isAntiNukeTrusted(
+        executorId,
+        guild.ownerId,
+        settings.trustedUserIds,
+        !testMode,
+        guild.client.user?.id,
+      )
     )
       return;
     const executor = await guild.members.fetch(executorId).catch(() => null);
-    if (executor && isAntiNukeMemberTrusted(executor, guild.ownerId, settings.trustedRoleIds))
+    if (
+      executor &&
+      isAntiNukeMemberTrusted(executor, guild.ownerId, settings.trustedRoleIds, !testMode)
+    )
       return;
     const alert = antiNukeWindow.record(
       guild.id,
@@ -344,7 +360,8 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
 
     const actionSettings = {
       actionsEnabled: settings.actionsEnabled,
-      dryRun: settings.dryRun,
+      dryRun: testMode || settings.dryRun,
+      forceDryRun: testMode,
       responseAction: settings.responseAction,
       quarantineRoleId: settings.quarantineRoleId,
       timeoutMinutes: settings.timeoutMinutes,
@@ -365,11 +382,11 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       action: plan.action,
       actionStatus: plan.status === 'applied' ? 'pending' : plan.status,
       actionReason: plan.reason,
-      dryRun: settings.dryRun,
+      dryRun: actionSettings.dryRun,
       undoData: null,
     });
     let actionResult = plan;
-    if (plan.status === 'applied') {
+    if (plan.status === 'applied' && !testMode) {
       if (!caseRecord) {
         actionResult = {
           status: 'blocked',
@@ -407,9 +424,10 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
               : 0x7289da,
       )
       .setTitle(
-        locale === 'es'
-          ? 'Hexguard · informe de caso Anti-nuke'
-          : 'Hexguard · Anti-nuke case report',
+        (testMode ? '[TEST] ' : '') +
+          (locale === 'es'
+            ? 'Hexguard · informe de caso Anti-nuke'
+            : 'Hexguard · Anti-nuke case report'),
       )
       .addFields(
         {
@@ -1969,6 +1987,100 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handlePlaybookCommand(i)) return;
     if (await handleSocQueueCommand(i)) return;
     const commandName = normalizeCommand(i.commandName);
+    if (commandName === 'antinuke' && i.options.getSubcommand() === 'test-mode') {
+      const guild = i.guild;
+      if (!guild || !isAntiNukeTestModeOwner(i.user.id, guild.ownerId)) {
+        await i.editReply(
+          i.locale.toLowerCase().startsWith('es')
+            ? 'Solo el propietario del servidor puede iniciar o detener el modo de prueba Anti-nuke.'
+            : 'Only the server owner can start or stop Anti-nuke test mode.',
+        );
+        return;
+      }
+      const locale = i.locale.toLowerCase().startsWith('es') ? 'es' : 'en';
+      const settings = await getAntiNukeSettings(guild.id);
+      if (antiNukeTestMode.isActive(guild.id)) {
+        const stopped = antiNukeTestMode.stop(guild.id);
+        if (stopped && settings.logChannelId) {
+          try {
+            const log = await getFixLogChannel(guild, settings.logChannelId);
+            const copy = buildAntiNukeTestModeLogCopy('stopped', locale);
+            await log.send({
+              embeds: [
+                new EmbedBuilder()
+                  .setTitle(copy.title)
+                  .setDescription(copy.description)
+                  .setColor(0x7289da)
+                  .setTimestamp(),
+              ],
+            });
+          } catch (error) {
+            console.warn('Anti-nuke test-mode stop could not be logged:', error);
+          }
+        }
+        await i.editReply(
+          locale === 'es'
+            ? 'Modo de prueba Anti-nuke detenido. No se han aplicado acciones de moderación.'
+            : 'Anti-nuke test mode stopped. No moderation actions were applied.',
+        );
+        return;
+      }
+      if (!settings.enabled) {
+        await i.editReply(
+          locale === 'es'
+            ? 'Activa Anti-nuke primero desde el panel. El modo de prueba no cambia la configuración.'
+            : 'Enable Anti-nuke in the dashboard first. Test mode does not change saved settings.',
+        );
+        return;
+      }
+      if (!settings.logChannelId) {
+        await i.editReply(
+          locale === 'es'
+            ? 'Configura primero un canal de alertas Anti-nuke.'
+            : 'Configure an Anti-nuke alert channel first.',
+        );
+        return;
+      }
+      const log = await getFixLogChannel(guild, settings.logChannelId);
+      const copy = buildAntiNukeTestModeLogCopy('started', locale);
+      await log.send({
+        embeds: [
+          new EmbedBuilder()
+            .setTitle(copy.title)
+            .setDescription(copy.description)
+            .setColor(0xf1c40f)
+            .setTimestamp(),
+        ],
+      });
+      const session = antiNukeTestMode.start(guild.id, i.user.id, (expired) => {
+        const expiredCopy = buildAntiNukeTestModeLogCopy('expired', locale);
+        void log
+          .send({
+            embeds: [
+              new EmbedBuilder()
+                .setTitle(expiredCopy.title)
+                .setDescription(expiredCopy.description)
+                .addFields({
+                  name: locale === 'es' ? 'Duración' : 'Duration',
+                  value: '15 minutes',
+                })
+                .setColor(0x7289da)
+                .setTimestamp(new Date(expired.expiresAt)),
+            ],
+          })
+          .catch((error) => console.warn('Anti-nuke test-mode expiry could not be logged:', error));
+      });
+      await i.editReply(
+        locale === 'es'
+          ? 'Modo de prueba activado durante 15 minutos. El propietario queda incluido en la vigilancia y dry-run está forzado. Caduca <t:' +
+              Math.floor(session.expiresAt / 1000) +
+              ':R>. Ejecuta /antinuke test-mode de nuevo para detenerlo antes.'
+          : 'Test mode enabled for 15 minutes. The owner is included in monitoring and dry-run is forced. Expires <t:' +
+              Math.floor(session.expiresAt / 1000) +
+              ':R>. Run /antinuke test-mode again to stop it early.',
+      );
+      return;
+    }
     if (commandName === 'setup') {
       await handleSetupWizard(i);
       return;

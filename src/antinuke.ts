@@ -154,11 +154,10 @@ export function classifyAntiNukeEntry(
   }
 }
 
-/** Hexguard's own actions (e.g. creating the Join Gate Pending role) must never trigger protections. */
 export function isSelfAction(
   actorId: string | null | undefined,
   selfId: string | null | undefined,
-) {
+): boolean {
   return Boolean(actorId && selfId && actorId === selfId);
 }
 
@@ -166,12 +165,12 @@ export function isAntiNukeTrusted(
   executorId: string,
   ownerId: string,
   trustedUserIds: string[],
+  ownerExempt = true,
   selfId?: string | null,
 ): boolean {
   return (
     isSelfAction(executorId, selfId) ||
-    executorId === ownerId ||
-    trustedUserIds.includes(executorId)
+    (executorId === ownerId ? ownerExempt : trustedUserIds.includes(executorId))
   );
 }
 

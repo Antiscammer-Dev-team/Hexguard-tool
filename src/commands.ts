@@ -375,6 +375,31 @@ export const ticketsCommand = new SlashCommandBuilder()
       ),
   );
 
+export const antiNukeCommand = new SlashCommandBuilder()
+  .setName('antinuke')
+  .setNameLocalizations(names('antinuke'))
+  .setDescription('Run a safe 15-minute Anti-nuke test mode')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Run a safe 15-minute Anti-nuke test mode',
+      'Ejecuta un modo de prueba Anti-nuke seguro durante 15 minutos',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((subcommand) =>
+    subcommand
+      .setName('test-mode')
+      .setNameLocalizations(names('modo_prueba'))
+      .setDescription('Toggle owner-inclusive, forced dry-run testing for 15 minutes')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Toggle owner-inclusive, forced dry-run testing for 15 minutes',
+          'Activa o detiene una prueba de 15 minutos que incluye al propietario y fuerza dry-run',
+        ),
+      ),
+  );
+
 export const raidCommand = new SlashCommandBuilder()
   .setName('raid')
   .setNameLocalizations(names('raid'))
@@ -933,6 +958,7 @@ export const commands = [
   settingsCommand,
   helpCommand,
   ticketsCommand,
+  antiNukeCommand,
   raidCommand,
   lockdownCommand,
 ];

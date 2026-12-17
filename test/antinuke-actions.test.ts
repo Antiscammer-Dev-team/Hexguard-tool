@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_ANTINUKE_ACTION_SETTINGS,
   executeAntiNukeAction,
+  isAntiNukeMemberTrusted,
   planAntiNukeAction,
 } from '../src/antinuke-actions.js';
 
@@ -70,6 +71,33 @@ describe('Anti-nuke action safety', () => {
     expect(planAntiNukeAction({ ...settings, trustedRoleIds: ['444444444444444444'] }, trusted, guild).status).toBe('skipped');
     const owner = { ...member, id: '111111111111111111' } as never;
     expect(planAntiNukeAction(settings, owner, guild).status).toBe('skipped');
+  });
+
+  it('forces dry-run even when automatic actions are disabled or no action is selected', async () => {
+    const { member, guild, rawMember, settings } = fixture();
+    const result = await executeAntiNukeAction(
+      { ...settings, actionsEnabled: false, dryRun: false, responseAction: 'ban', forceDryRun: true },
+      member,
+      guild,
+      'test-mode',
+    );
+    expect(result.status).toBe('dry-run');
+    expect(rawMember.ban).not.toHaveBeenCalled();
+    expect(rawMember.timeout).not.toHaveBeenCalled();
+  });
+
+  it('does not exempt the owner or their trusted roles when test mode disables owner exemption', () => {
+    const { member, guild } = fixture();
+    const owner = {
+      ...member,
+      id: guild.ownerId,
+      roles: {
+        ...member.roles,
+        cache: new Map([['444444444444444444', { id: '444444444444444444' }]]),
+      },
+    } as never;
+    expect(isAntiNukeMemberTrusted(owner, guild.ownerId, ['444444444444444444'], false)).toBe(false);
+    expect(isAntiNukeMemberTrusted(owner, guild.ownerId, ['444444444444444444'], true)).toBe(true);
   });
 
   it('blocks actions when bot hierarchy is insufficient', () => {
