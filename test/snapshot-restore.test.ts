@@ -225,3 +225,18 @@ describe('retest D/E: idempotent matching and grantable reporting', () => {
     expect(src).toContain('(cur & want) | (want & ~cur & canAdd)');
   });
 });
+
+describe('retest F: ungrantable-only differences count as matching', () => {
+  it('drops role changes whose only difference cannot be granted', async () => {
+    const { actionablePlan } = await import('../src/snapshot-restore.js');
+    const plan = planRestore(
+      snap,
+      G,
+      snap.roles.map((r) => ({ id: r.id, permissions: r.id === 'mod' ? '0' : r.permissions })),
+      snap.channels.map((c) => ({ id: c.id, overwrites: c.overwrites })),
+    );
+    expect(plan.rolePermissionChanges.length).toBe(1);
+    expect(planIsEmpty(actionablePlan(plan, G, { any: 1024n, everyone: 0n }))).toBe(true);
+    expect(planIsEmpty(actionablePlan(plan, G, { any: 8192n, everyone: 0n }))).toBe(false);
+  });
+});

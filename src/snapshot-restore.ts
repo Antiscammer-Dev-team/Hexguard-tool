@@ -188,6 +188,30 @@ export function planRestore(
   };
 }
 
+/** Target bits for a role: removals always apply, additions only for bits Hexguard may grant. */
+export function roleTarget(want: bigint, cur: bigint, canAdd: bigint) {
+  return (cur & want) | (want & ~cur & canAdd);
+}
+
+/** Drop role permission changes that would change nothing because the only diffs can't be granted. */
+export function actionablePlan(
+  plan: RestorePlan,
+  guildId: string,
+  perms: { any: bigint; everyone: bigint },
+): RestorePlan {
+  return {
+    ...plan,
+    rolePermissionChanges: plan.rolePermissionChanges.filter(
+      (c) =>
+        roleTarget(
+          BigInt(c.role.permissions),
+          BigInt(c.current),
+          c.role.id === guildId ? perms.everyone : perms.any,
+        ) !== BigInt(c.current),
+    ),
+  };
+}
+
 export function planIsEmpty(plan: RestorePlan) {
   return (
     !plan.missingRoles.length &&
@@ -331,15 +355,24 @@ export async function handleSnapshotRestoreCommand(i: ChatInputCommandInteractio
   if (!record) throw new Error('Snapshot not found.');
   await Promise.all([i.guild.roles.fetch(), i.guild.channels.fetch()]);
   const { roles, channels } = currentStructure(i.guild);
-  const plan = planRestore(record.snapshot, i.guild.id, roles, channels);
+  const perms = botPermissions(i.guild);
+  const fullPlan = planRestore(record.snapshot, i.guild.id, roles, channels);
+  const skipped = skippedGrants(fullPlan, record.snapshot, i.guild.id, perms);
+  const plan = actionablePlan(fullPlan, i.guild.id, perms);
   const when = discordTime(meta.created_at);
   if (planIsEmpty(plan)) {
     await i.editReply(
-      es
+      (es
         ? 'La estructura actual ya coincide con el snapshot del ' + when + '. Nada que restaurar.'
         : 'The current structure already matches the snapshot from ' +
-            when +
-            '. Nothing to restore.',
+          when +
+          '. Nothing to restore.') +
+        (skipped.length
+          ? (es
+              ? '\n⚠️ Diferencias que Hexguard no puede restaurar (no tiene estos permisos): '
+              : "\n⚠️ Differences Hexguard can't restore (it lacks these permissions): ") +
+            skipped.slice(0, 10).join('; ')
+          : ''),
     );
     return;
   }
@@ -357,7 +390,6 @@ export async function handleSnapshotRestoreCommand(i: ChatInputCommandInteractio
       ).slice(0, 4000),
     )
     .addFields(summarize(plan, es));
-  const skipped = skippedGrants(plan, record.snapshot, i.guild.id, botPermissions(i.guild));
   if (skipped.length)
     embed.addFields({
       name: es
@@ -503,8 +535,8 @@ export async function applyRestore(
   const reason = 'Hexguard guided restore by ' + actorId;
   await Promise.all([guild.roles.fetch(), guild.channels.fetch()]);
   const { roles, channels } = currentStructure(guild);
-  const plan = planRestore(snapshot, guild.id, roles, channels);
   const perms = botPermissions(guild);
+  const plan = planRestore(snapshot, guild.id, roles, channels);
   const grantable = perms.any;
   const failures: string[] = skippedGrants(plan, snapshot, guild.id, perms).map(
     (s) => 'not granted (Hexguard lacks it) ' + s,
@@ -548,7 +580,7 @@ export async function applyRestore(
     const canAdd = role.id === guild.id ? perms.everyone : perms.any;
     const want = BigInt(role.permissions);
     const cur = BigInt(current);
-    const target = (cur & want) | (want & ~cur & canAdd);
+    const target = roleTarget(want, cur, canAdd);
     if (target === BigInt(current)) continue;
     try {
       await live.setPermissions(target, reason);
