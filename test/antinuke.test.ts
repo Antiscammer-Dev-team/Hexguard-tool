@@ -16,6 +16,7 @@ describe('Anti-nuke alert classification', () => {
     const guild = { roles: { cache: new Map() } } as never;
     const actions = [
       [AuditLogEvent.ChannelDelete, 'channel-delete'],
+      [AuditLogEvent.ChannelCreate, 'channel-create'],
       [AuditLogEvent.RoleDelete, 'role-delete'],
       [AuditLogEvent.MemberBanAdd, 'ban-kick'],
       [AuditLogEvent.MemberKick, 'ban-kick'],
@@ -238,5 +239,39 @@ describe('Anti-nuke dashboard validation', () => {
         guild,
       ),
     ).toHaveProperty('error');
+  });
+});
+
+
+describe('Anti-nuke severity', () => {
+  it('classifies mass bans/kicks as S1', async () => {
+    const { getAntiNukeSeverity } = await import('../src/antinuke.js');
+    expect(getAntiNukeSeverity({ kind: 'ban-kick', count: 5, threshold: 5 })).toBe('S1');
+  });
+  it('classifies deletion above twice the threshold as S1 and threshold deletions as S2', async () => {
+    const { getAntiNukeSeverity } = await import('../src/antinuke.js');
+    expect(getAntiNukeSeverity({ kind: 'channel-delete', count: 7, threshold: 3 })).toBe('S1');
+    expect(getAntiNukeSeverity({ kind: 'role-delete', count: 3, threshold: 3 })).toBe('S2');
+  });
+  it('classifies mass creations as S3 and other detections as S4', async () => {
+    const { getAntiNukeSeverity } = await import('../src/antinuke.js');
+    expect(getAntiNukeSeverity({ kind: 'channel-create', count: 5, threshold: 5 })).toBe('S3');
+    expect(getAntiNukeSeverity({ kind: 'webhook-create', count: 1, threshold: 1 })).toBe('S4');
+  });
+});
+
+
+describe('Anti-nuke owner follow-up helpers', () => {
+  it('sends a reminder only while a case is pending and not already reminded', async () => {
+    const { shouldSendAntiNukeReminder } = await import('../src/antinuke.js');
+    expect(shouldSendAntiNukeReminder('pending', null)).toBe(true);
+    expect(shouldSendAntiNukeReminder('confirmed', null)).toBe(false);
+    expect(shouldSendAntiNukeReminder('not-recognized', null)).toBe(false);
+    expect(shouldSendAntiNukeReminder('pending', '2026-12-17T00:00:00.000Z')).toBe(false);
+  });
+
+  it('sets temporary trust expiry exactly 24 hours after the selected time', async () => {
+    const { getTemporaryTrustedExpiry } = await import('../src/antinuke.js');
+    expect(getTemporaryTrustedExpiry(0)).toBe('1970-01-02T00:00:00.000Z');
   });
 });

@@ -1,3 +1,4 @@
+import type { AntiNukeResponseAction } from './antinuke-actions.js';
 import {
   AuditLogEvent,
   ChannelType,
@@ -12,17 +13,27 @@ export const DEFAULT_ANTINUKE_SETTINGS = {
   enabled: false,
   logChannelId: null as string | null,
   channelDeleteThreshold: 3,
+  channelCreateThreshold: 5,
   roleDeleteThreshold: 3,
+  roleCreateThreshold: 5,
   banKickThreshold: 5,
   windowSeconds: 60,
   cooldownSeconds: 60,
   trustedUserIds: [] as string[],
+  trustedRoleIds: [] as string[],
+  actionsEnabled: false,
+  dryRun: true,
+  responseAction: 'none' as AntiNukeResponseAction,
+  quarantineRoleId: null as string | null,
+  timeoutMinutes: 60,
 };
 
 export type AntiNukeSettings = typeof DEFAULT_ANTINUKE_SETTINGS;
 export type AntiNukeEventKind =
   | 'channel-delete'
+  | 'channel-create'
   | 'role-delete'
+  | 'role-create'
   | 'ban-kick'
   | 'bot-add'
   | 'webhook-create'
@@ -103,12 +114,14 @@ export function classifyAntiNukeEntry(
   switch (entry.action) {
     case AuditLogEvent.ChannelDelete:
       return { kind: 'channel-delete', immediate: false };
+    case AuditLogEvent.ChannelCreate:
+      return { kind: 'channel-create', immediate: false };
     case AuditLogEvent.RoleDelete:
       return { kind: 'role-delete', immediate: false };
     case AuditLogEvent.RoleCreate: {
       const change = entry.changes.find((item) => item.key === 'permissions');
       const kind = change ? permissionGrant(asBigInt(change.new)) : null;
-      return kind ? { kind, immediate: true } : null;
+      return kind ? { kind, immediate: true } : { kind: 'role-create', immediate: false };
     }
     case AuditLogEvent.ChannelOverwriteCreate:
     case AuditLogEvent.ChannelOverwriteUpdate: {
@@ -169,11 +182,15 @@ export class AntiNukeWindow {
     const threshold =
       kind === 'channel-delete'
         ? settings.channelDeleteThreshold
-        : kind === 'role-delete'
-          ? settings.roleDeleteThreshold
-          : kind === 'ban-kick'
-            ? settings.banKickThreshold
-            : 1;
+        : kind === 'channel-create'
+          ? settings.channelCreateThreshold
+          : kind === 'role-delete'
+            ? settings.roleDeleteThreshold
+            : kind === 'role-create'
+              ? settings.roleCreateThreshold
+              : kind === 'ban-kick'
+                ? settings.banKickThreshold
+                : 1;
     if (!immediate && timestamps.length < threshold) return null;
     const cooldownKey = immediate ? key : guildId + ':' + executorId + ':activity';
     const lastAlert = this.lastAlerts.get(cooldownKey);
@@ -204,7 +221,9 @@ export class AntiNukeWindow {
 
 const alertCopy: Record<AntiNukeEventKind, { en: string; es: string }> = {
   'channel-delete': { en: 'Channel deletions', es: 'Eliminaciones de canales' },
+  'channel-create': { en: 'Channel creations', es: 'Creaciones de canales' },
   'role-delete': { en: 'Role deletions', es: 'Eliminaciones de roles' },
+  'role-create': { en: 'Role creations', es: 'Creaciones de roles' },
   'ban-kick': { en: 'Bans or kicks', es: 'Baneos o expulsiones' },
   'bot-add': { en: 'Bot added', es: 'Bot añadido' },
   'webhook-create': { en: 'Webhook created', es: 'Webhook creado' },
@@ -226,8 +245,8 @@ export function buildAntiNukeEmbed(alert: AntiNukeAlert, locale: 'en' | 'es') {
     .setTitle(spanish ? 'Hexguard · alerta Anti-nuke' : 'Hexguard · Anti-nuke alert')
     .setDescription(
       spanish
-        ? 'Se ha detectado una actividad administrativa inusual. Esta función solo avisa: no aplica castigos ni revierte cambios.'
-        : 'Unusual administrative activity was detected. This feature only alerts: it does not punish users or revert changes.',
+        ? 'Se ha detectado actividad administrativa inusual. Por defecto, esta función solo avisa y no aplica castigos ni revierte cambios. Las acciones requieren activación explícita y desactivar el modo de prueba.'
+        : 'Unusual administrative activity was detected. By default this feature only alerts and does not punish users or revert changes. Automated responses require explicit administrator opt-in and dry-run to be turned off.',
     )
     .addFields(
       {
@@ -279,7 +298,9 @@ export function validateAntiNukeSettings(
   const logChannelId = input.logChannelId;
   const numericFields = [
     ['channelDeleteThreshold', 1, 100],
+    ['channelCreateThreshold', 1, 100],
     ['roleDeleteThreshold', 1, 100],
+    ['roleCreateThreshold', 1, 100],
     ['banKickThreshold', 1, 100],
     ['windowSeconds', 10, 3600],
     ['cooldownSeconds', 10, 3600],
@@ -324,14 +345,18 @@ export function validateAntiNukeSettings(
   }
   const fieldLabels: Record<string, [string, string]> = {
     channelDeleteThreshold: ['Channel deletion threshold', 'Umbral de eliminación de canales'],
+    channelCreateThreshold: ['Channel creation threshold', 'Umbral de creación de canales'],
     roleDeleteThreshold: ['Role deletion threshold', 'Umbral de eliminación de roles'],
+    roleCreateThreshold: ['Role creation threshold', 'Umbral de creación de roles'],
     banKickThreshold: ['Ban/kick threshold', 'Umbral de baneos/expulsiones'],
     windowSeconds: ['Sliding window', 'Ventana deslizante'],
     cooldownSeconds: ['Alert cooldown', 'Enfriamiento de alertas'],
   };
   const values: Record<string, number> = {};
   for (const [key, min, max] of numericFields) {
-    const value = input[key];
+    const value =
+      input[key] ??
+      (key === 'channelCreateThreshold' || key === 'roleCreateThreshold' ? 5 : undefined);
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
       const label = fieldLabels[key] ?? [key, key];
       return {
@@ -357,16 +382,143 @@ export function validateAntiNukeSettings(
       ),
     };
   }
+  const actionsEnabled = input.actionsEnabled === true;
+  const dryRun = input.dryRun !== false;
+  const allowedActions: AntiNukeResponseAction[] = [
+    'none',
+    'remove-roles',
+    'quarantine',
+    'timeout',
+    'kick',
+    'ban',
+  ];
+  const responseAction = input.responseAction ?? 'none';
+  if (
+    typeof responseAction !== 'string' ||
+    !allowedActions.includes(responseAction as AntiNukeResponseAction)
+  ) {
+    return {
+      error: error(
+        'Select a supported response action.',
+        'Selecciona una acción de respuesta válida.',
+      ),
+    };
+  }
+  if (actionsEnabled && !enabled) {
+    return {
+      error: error(
+        'Enable Anti-nuke alert monitoring before enabling automated responses.',
+        'Activa la supervisión Anti-nuke antes de habilitar respuestas automáticas.',
+      ),
+    };
+  }
+  const quarantineRoleId = input.quarantineRoleId ?? null;
+  if (
+    quarantineRoleId !== null &&
+    (typeof quarantineRoleId !== 'string' || !guild.roles.cache.has(quarantineRoleId))
+  ) {
+    return {
+      error: error(
+        'Select an existing quarantine role.',
+        'Selecciona un rol de cuarentena existente.',
+      ),
+    };
+  }
+  if (quarantineRoleId) {
+    const role = guild.roles.cache.get(quarantineRoleId);
+    if (!role || role.managed || role.id === guild.id) {
+      return {
+        error: error(
+          'The quarantine role must be a regular server role.',
+          'El rol de cuarentena debe ser un rol normal del servidor.',
+        ),
+      };
+    }
+  }
+  if (actionsEnabled && responseAction === 'quarantine' && !quarantineRoleId) {
+    return {
+      error: error(
+        'Configure a quarantine role before enabling this response.',
+        'Configura un rol de cuarentena antes de activar esta respuesta.',
+      ),
+    };
+  }
+  const timeoutMinutes = input.timeoutMinutes ?? 60;
+  if (
+    typeof timeoutMinutes !== 'number' ||
+    !Number.isSafeInteger(timeoutMinutes) ||
+    timeoutMinutes < 1 ||
+    timeoutMinutes > 40320
+  ) {
+    return {
+      error: error(
+        'Timeout must be between 1 minute and 28 days.',
+        'El timeout debe estar entre 1 minuto y 28 días.',
+      ),
+    };
+  }
+  const trustedRoles = input.trustedRoleIds ?? [];
+  if (
+    !Array.isArray(trustedRoles) ||
+    trustedRoles.length > 100 ||
+    trustedRoles.some(
+      (id) => typeof id !== 'string' || !/^\d{17,20}$/.test(id) || !guild.roles.cache.has(id),
+    ) ||
+    new Set(trustedRoles).size !== trustedRoles.length
+  ) {
+    return {
+      error: error(
+        'Trusted roles must be up to 100 unique role IDs from this server.',
+        'Los roles de confianza deben ser hasta 100 IDs únicos de este servidor.',
+      ),
+    };
+  }
   return {
     value: {
       enabled,
       logChannelId: logChannelId as string | null,
       channelDeleteThreshold: values.channelDeleteThreshold!,
+      channelCreateThreshold: values.channelCreateThreshold!,
       roleDeleteThreshold: values.roleDeleteThreshold!,
+      roleCreateThreshold: values.roleCreateThreshold!,
       banKickThreshold: values.banKickThreshold!,
       windowSeconds: values.windowSeconds!,
       cooldownSeconds: values.cooldownSeconds!,
       trustedUserIds: (trusted as string[]).filter((id) => id !== guild.ownerId),
+      trustedRoleIds: (trustedRoles as string[]).filter((id) => id !== guild.id),
+      actionsEnabled,
+      dryRun,
+      responseAction: responseAction as AntiNukeResponseAction,
+      quarantineRoleId: quarantineRoleId as string | null,
+      timeoutMinutes,
     },
   };
+}
+
+export type AntiNukeSeverity = 'S1' | 'S2' | 'S3' | 'S4';
+
+export function getAntiNukeSeverity(
+  alert: Pick<AntiNukeAlert, 'kind' | 'count' | 'threshold'>,
+): AntiNukeSeverity {
+  if (alert.kind === 'ban-kick') {
+    return 'S1';
+  }
+  if (alert.kind === 'channel-delete' || alert.kind === 'role-delete') {
+    if (alert.count > alert.threshold * 2) {
+      return 'S1';
+    }
+    return 'S2';
+  }
+  if (alert.kind === 'channel-create' || alert.kind === 'role-create') {
+    return 'S3';
+  }
+  return 'S4';
+}
+
+export function shouldSendAntiNukeReminder(ownerResponse: unknown, remindedAt: unknown): boolean {
+  return ownerResponse === 'pending' && !remindedAt;
+}
+
+export function getTemporaryTrustedExpiry(now = Date.now()): string {
+  return new Date(now + 24 * 60 * 60 * 1000).toISOString();
 }

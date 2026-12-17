@@ -252,34 +252,222 @@ export async function getAntiNukeSettings(guildId: string): Promise<AntiNukeSett
     return fallback;
   }
   try {
-    const [settingsRows, trustedRows] = await Promise.all([
+    const [settingsRows, trustedRows, trustedRoleRows] = await Promise.all([
       db(
         'antinuke_settings?guild_id=eq.' +
           guildId +
-          '&select=enabled,log_channel_id,channel_delete_threshold,role_delete_threshold,ban_kick_threshold,window_seconds,cooldown_seconds',
+          '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes',
       ),
-      db('antinuke_trusted_users?guild_id=eq.' + guildId + '&select=user_id'),
+      db('antinuke_trusted_users?guild_id=eq.' + guildId + '&select=user_id,expires_at'),
+      db('antinuke_trusted_roles?guild_id=eq.' + guildId + '&select=role_id'),
     ]);
     const saved = settingsRows[0] ?? {};
     const settings: AntiNukeSettings = {
       enabled: saved.enabled === true,
       logChannelId: typeof saved.log_channel_id === 'string' ? saved.log_channel_id : null,
       channelDeleteThreshold: Number(saved.channel_delete_threshold ?? 3),
+      channelCreateThreshold: Number(saved.channel_create_threshold ?? 5),
       roleDeleteThreshold: Number(saved.role_delete_threshold ?? 3),
+      roleCreateThreshold: Number(saved.role_create_threshold ?? 5),
       banKickThreshold: Number(saved.ban_kick_threshold ?? 5),
       windowSeconds: Number(saved.window_seconds ?? 60),
       cooldownSeconds: Number(saved.cooldown_seconds ?? 60),
-      trustedUserIds: trustedRows.map((row: { user_id: string }) => row.user_id),
+      trustedUserIds: trustedRows
+        .filter(
+          (row: { user_id: string; expires_at?: string | null }) =>
+            !row.expires_at || Date.parse(row.expires_at) > Date.now(),
+        )
+        .map((row: { user_id: string }) => row.user_id),
+      trustedRoleIds: trustedRoleRows.map((row: { role_id: string }) => row.role_id),
+      actionsEnabled: saved.actions_enabled === true,
+      dryRun: saved.dry_run !== false,
+      responseAction: saved.response_action ?? 'none',
+      quarantineRoleId:
+        typeof saved.quarantine_role_id === 'string' ? saved.quarantine_role_id : null,
+      timeoutMinutes: Number(saved.timeout_minutes ?? 60),
     };
     antiNukeCache.set(guildId, { settings, expiresAt: Date.now() + 15_000 });
     return settings;
   } catch (error) {
-    console.warn('Anti-nuke settings could not be loaded; alerts remain disabled:', error);
-    antiNukeCache.set(guildId, {
-      settings: fallback,
-      expiresAt: Date.now() + 15_000,
+    // Keep the v0.3 alert-only path working until Quest applies the v0.4 migration.
+    try {
+      const [legacyRows, trustedRows] = await Promise.all([
+        db(
+          'antinuke_settings?guild_id=eq.' +
+            guildId +
+            '&select=enabled,log_channel_id,channel_delete_threshold,role_delete_threshold,ban_kick_threshold,window_seconds,cooldown_seconds',
+        ),
+        db('antinuke_trusted_users?guild_id=eq.' + guildId + '&select=user_id'),
+      ]);
+      const saved = legacyRows[0] ?? {};
+      const legacy: AntiNukeSettings = {
+        ...fallback,
+        enabled: saved.enabled === true,
+        logChannelId: typeof saved.log_channel_id === 'string' ? saved.log_channel_id : null,
+        channelDeleteThreshold: Number(saved.channel_delete_threshold ?? 3),
+        roleDeleteThreshold: Number(saved.role_delete_threshold ?? 3),
+        banKickThreshold: Number(saved.ban_kick_threshold ?? 5),
+        windowSeconds: Number(saved.window_seconds ?? 60),
+        cooldownSeconds: Number(saved.cooldown_seconds ?? 60),
+        trustedUserIds: trustedRows.map((row: { user_id: string }) => row.user_id),
+      };
+      antiNukeCache.set(guildId, { settings: legacy, expiresAt: Date.now() + 15_000 });
+      console.warn(
+        'Anti-nuke v0.4 settings are not installed; legacy alert-only mode remains active.',
+      );
+      return legacy;
+    } catch (legacyError) {
+      console.warn(
+        'Anti-nuke settings could not be loaded; alerts remain disabled:',
+        error,
+        legacyError,
+      );
+      antiNukeCache.set(guildId, { settings: fallback, expiresAt: Date.now() + 15_000 });
+      return fallback;
+    }
+  }
+}
+
+export type AntiNukeCaseInput = {
+  guildId: string;
+  executorId: string;
+  targetId: string | null;
+  eventKind: string;
+  eventCount: number;
+  threshold: number;
+  windowSeconds: number;
+  severity: string;
+  action: string;
+  actionStatus: string;
+  actionReason: string;
+  dryRun: boolean;
+  undoData: Record<string, unknown> | null;
+};
+export async function createAntiNukeCase(
+  input: AntiNukeCaseInput,
+): Promise<{ id: string; caseNumber: number } | null> {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  try {
+    const rows = await db('antinuke_cases', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({
+        guild_id: input.guildId,
+        executor_id: input.executorId,
+        target_id: input.targetId,
+        event_kind: input.eventKind,
+        event_count: input.eventCount,
+        threshold: input.threshold,
+        window_seconds: input.windowSeconds,
+        severity: input.severity,
+        action: input.action,
+        action_status: input.actionStatus,
+        action_reason: input.actionReason,
+        dry_run: input.dryRun,
+        undo_data: input.undoData,
+      }),
     });
-    return fallback;
+    const row = Array.isArray(rows) ? rows[0] : null;
+    return row && typeof row.id === 'string'
+      ? { id: row.id, caseNumber: Number(row.case_number ?? 0) }
+      : null;
+  } catch (error) {
+    console.warn('Anti-nuke case could not be persisted; automated action is blocked:', error);
+    return null;
+  }
+}
+export async function updateAntiNukeCase(
+  caseId: string,
+  values: Record<string, unknown>,
+): Promise<boolean> {
+  try {
+    await db('antinuke_cases?id=eq.' + encodeURIComponent(caseId), {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ ...values, updated_at: new Date().toISOString() }),
+    });
+    return true;
+  } catch (error) {
+    console.warn('Anti-nuke case update failed:', error);
+    return false;
+  }
+}
+
+export type AddAntiNukeTrustedUserResult = 'added' | 'permanent' | 'error';
+
+export async function addAntiNukeTrustedUser(
+  guildId: string,
+  userId: string,
+  expiresAt: string,
+): Promise<AddAntiNukeTrustedUserResult> {
+  const query =
+    'antinuke_trusted_users?guild_id=eq.' +
+    encodeURIComponent(guildId) +
+    '&user_id=eq.' +
+    encodeURIComponent(userId) +
+    '&select=expires_at';
+  try {
+    const existing = await db(query);
+    const row = Array.isArray(existing) ? existing[0] : null;
+    if (row && row.expires_at === null) return 'permanent';
+
+    if (row) {
+      await db(query.replace('&select=expires_at', '&expires_at=not.is.null'), {
+        method: 'PATCH',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ expires_at: expiresAt }),
+      });
+    } else {
+      await db('antinuke_trusted_users?on_conflict=guild_id,user_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+        body: JSON.stringify({ guild_id: guildId, user_id: userId, expires_at: expiresAt }),
+      });
+      const afterInsert = await db(query);
+      const inserted = Array.isArray(afterInsert) ? afterInsert[0] : null;
+      if (inserted && inserted.expires_at === null) return 'permanent';
+      if (inserted && inserted.expires_at !== expiresAt) {
+        await db(query.replace('&select=expires_at', '&expires_at=not.is.null'), {
+          method: 'PATCH',
+          headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ expires_at: expiresAt }),
+        });
+      }
+    }
+    antiNukeCache.delete(guildId);
+    return 'added';
+  } catch (error) {
+    console.warn('Temporary Anti-nuke trusted user could not be added:', error);
+    return 'error';
+  }
+}
+
+export async function getAntiNukeCase(caseId: string, guildId: string) {
+  try {
+    const rows = await db(
+      'antinuke_cases?id=eq.' +
+        encodeURIComponent(caseId) +
+        '&guild_id=eq.' +
+        encodeURIComponent(guildId) +
+        '&select=id,case_number,guild_id,executor_id,action,action_status,undo_data,owner_response,reminded_at,severity',
+    );
+    return Array.isArray(rows) ? (rows[0] ?? null) : null;
+  } catch (error) {
+    console.warn('Anti-nuke case could not be loaded:', error);
+    return null;
+  }
+}
+export async function getAntiNukeCaseById(caseId: string) {
+  try {
+    const rows = await db(
+      'antinuke_cases?id=eq.' +
+        encodeURIComponent(caseId) +
+        '&select=id,case_number,guild_id,executor_id,action,action_status,undo_data,owner_response,reminded_at,severity',
+    );
+    return Array.isArray(rows) ? (rows[0] ?? null) : null;
+  } catch (error) {
+    console.warn('Anti-nuke case could not be loaded:', error);
+    return null;
   }
 }
 
@@ -297,7 +485,9 @@ export function isMissingGuildDataTableError(error: unknown) {
 }
 
 const GUILD_DATA_TABLES = [
+  'antinuke_trusted_roles',
   'antinuke_trusted_users',
+  'antinuke_cases',
   'antinuke_settings',
   'tickets_cases',
   'tickets_departments',
@@ -1140,25 +1330,51 @@ export function startDashboardServer(
           return;
         }
         if (req.method === 'GET' && section === 'antinuke') {
-          const [saved, trustedRows] = await Promise.all([
+          const [saved, trustedRows, trustedRoleRows] = await Promise.all([
             db(
               'antinuke_settings?guild_id=eq.' +
                 id +
-                '&select=enabled,log_channel_id,channel_delete_threshold,role_delete_threshold,ban_kick_threshold,window_seconds,cooldown_seconds',
+                '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes',
             ),
-            db('antinuke_trusted_users?guild_id=eq.' + id + '&select=user_id'),
+            db('antinuke_trusted_users?guild_id=eq.' + id + '&select=user_id,expires_at'),
+            db('antinuke_trusted_roles?guild_id=eq.' + id + '&select=role_id'),
           ]);
+          const cases = await db(
+            'antinuke_cases?guild_id=eq.' +
+              id +
+              '&select=case_number,severity,executor_id,event_kind,event_count,window_seconds,action,action_status,created_at&order=created_at.desc&limit=10',
+          ).catch(() => []);
           const row = saved[0] ?? {};
           json(res, 200, {
+            cases: Array.isArray(cases) ? cases : [],
             settings: {
               enabled: row.enabled === true,
               logChannelId: row.log_channel_id ?? null,
               channelDeleteThreshold: Number(row.channel_delete_threshold ?? 3),
+              channelCreateThreshold: Number(row.channel_create_threshold ?? 5),
               roleDeleteThreshold: Number(row.role_delete_threshold ?? 3),
+              roleCreateThreshold: Number(row.role_create_threshold ?? 5),
               banKickThreshold: Number(row.ban_kick_threshold ?? 5),
               windowSeconds: Number(row.window_seconds ?? 60),
               cooldownSeconds: Number(row.cooldown_seconds ?? 60),
-              trustedUserIds: trustedRows.map((item: { user_id: string }) => item.user_id),
+              trustedUserIds: trustedRows
+                .filter((item: { user_id: string; expires_at?: string | null }) => !item.expires_at)
+                .map((item: { user_id: string }) => item.user_id),
+              temporaryTrustedUsers: trustedRows
+                .filter(
+                  (item: { user_id: string; expires_at?: string | null }) =>
+                    Boolean(item.expires_at) && Date.parse(item.expires_at!) > Date.now(),
+                )
+                .map((item: { user_id: string; expires_at: string }) => ({
+                  userId: item.user_id,
+                  expiresAt: item.expires_at,
+                })),
+              trustedRoleIds: trustedRoleRows.map((item: { role_id: string }) => item.role_id),
+              actionsEnabled: row.actions_enabled === true,
+              dryRun: row.dry_run !== false,
+              responseAction: row.response_action ?? 'none',
+              quarantineRoleId: row.quarantine_role_id ?? null,
+              timeoutMinutes: Number(row.timeout_minutes ?? 60),
             },
             ownerId: serverGuild.ownerId,
             channels: serverGuild.channels.cache
@@ -1167,10 +1383,11 @@ export function startDashboardServer(
                   channel.type === ChannelType.GuildText ||
                   channel.type === ChannelType.GuildAnnouncement,
               )
-              .map((channel) => ({
-                id: channel.id,
-                name: channel.name ?? channel.id,
-              })),
+              .map((channel) => ({ id: channel.id, name: channel.name ?? channel.id })),
+            roles: serverGuild.roles.cache
+              .filter((role) => role.id !== id && !role.managed)
+              .map((role) => ({ id: role.id, name: role.name, position: role.position })),
+            botRolePosition: serverGuild.members.me?.roles.highest.position ?? null,
           });
           return;
         }
@@ -1306,15 +1523,22 @@ export function startDashboardServer(
               enabled: value.enabled,
               log_channel_id: value.logChannelId,
               channel_delete_threshold: value.channelDeleteThreshold,
+              channel_create_threshold: value.channelCreateThreshold,
               role_delete_threshold: value.roleDeleteThreshold,
+              role_create_threshold: value.roleCreateThreshold,
               ban_kick_threshold: value.banKickThreshold,
               window_seconds: value.windowSeconds,
               cooldown_seconds: value.cooldownSeconds,
+              actions_enabled: value.actionsEnabled,
+              dry_run: value.dryRun,
+              response_action: value.responseAction,
+              quarantine_role_id: value.quarantineRoleId,
+              timeout_minutes: value.timeoutMinutes,
               updated_by: current.value.user.id,
               updated_at: new Date().toISOString(),
             }),
           });
-          await db('antinuke_trusted_users?guild_id=eq.' + id, {
+          await db('antinuke_trusted_users?guild_id=eq.' + id + '&expires_at=is.null', {
             method: 'DELETE',
             headers: { Prefer: 'return=minimal' },
           });
@@ -1324,6 +1548,19 @@ export function startDashboardServer(
               headers: { Prefer: 'return=minimal' },
               body: JSON.stringify(
                 value.trustedUserIds.map((userId) => ({ guild_id: id, user_id: userId })),
+              ),
+            });
+          }
+          await db('antinuke_trusted_roles?guild_id=eq.' + id, {
+            method: 'DELETE',
+            headers: { Prefer: 'return=minimal' },
+          });
+          if (value.trustedRoleIds.length) {
+            await db('antinuke_trusted_roles', {
+              method: 'POST',
+              headers: { Prefer: 'return=minimal' },
+              body: JSON.stringify(
+                value.trustedRoleIds.map((roleId) => ({ guild_id: id, role_id: roleId })),
               ),
             });
           }
@@ -1339,7 +1576,11 @@ export function startDashboardServer(
               trustedUserCount: value.trustedUserIds.length,
             },
           );
-          json(res, 200, { settings: value, ownerId: serverGuild.ownerId });
+          json(res, 200, {
+            settings: value,
+            ownerId: serverGuild.ownerId,
+            botRolePosition: serverGuild.members.me?.roles.highest.position ?? null,
+          });
           return;
         }
         if (req.method === 'PATCH' && section === 'tickets') {

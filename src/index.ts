@@ -12,6 +12,11 @@ import {
   consumeDmAiQuota,
   getGuildModules,
   getAntiNukeSettings,
+  createAntiNukeCase,
+  updateAntiNukeCase,
+  getAntiNukeCase,
+  getAntiNukeCaseById,
+  addAntiNukeTrustedUser,
 } from './dashboard-api.js';
 import {
   ActionRowBuilder,
@@ -34,8 +39,17 @@ import {
 } from 'discord.js';
 import { collect } from './collect.js';
 import {
+  planAntiNukeAction,
+  executeAntiNukeAction,
+  undoAntiNukeAction,
+  isAntiNukeMemberTrusted,
+  type AntiNukeResponseAction,
+} from './antinuke-actions.js';
+import {
   AntiNukeWindow,
-  buildAntiNukeEmbed,
+  getAntiNukeSeverity,
+  shouldSendAntiNukeReminder,
+  getTemporaryTrustedExpiry,
   classifyAntiNukeEntry,
   isAntiNukeTrusted,
 } from './antinuke.js';
@@ -155,16 +169,69 @@ client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
 });
 
 const antiNukeWindow = new AntiNukeWindow();
+const configuredReminderMinutes = Number(process.env.ANTINUKE_OWNER_REMINDER_MINUTES ?? 30);
+const OWNER_REMINDER_MS =
+  Number.isSafeInteger(configuredReminderMinutes) &&
+  configuredReminderMinutes >= 1 &&
+  configuredReminderMinutes <= 1440
+    ? configuredReminderMinutes * 60_000
+    : 30 * 60_000;
+const ownerReminderTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleAntiNukeOwnerReminder(
+  caseId: string,
+  guildId: string,
+  ownerId: string,
+  caseNumber: number,
+  payload: object,
+  locale: 'en' | 'es',
+) {
+  if (ownerReminderTimers.has(caseId)) {
+    return;
+  }
+  const timer = setTimeout(async () => {
+    ownerReminderTimers.delete(caseId);
+    const latest = await getAntiNukeCase(caseId, guildId);
+    if (!latest || !shouldSendAntiNukeReminder(latest.owner_response, latest.reminded_at)) return;
+    if (!(await updateAntiNukeCase(caseId, { reminded_at: new Date().toISOString() }))) {
+      return;
+    }
+    const owner = await client.users.fetch(ownerId).catch(() => null);
+    if (!owner) {
+      return;
+    }
+    try {
+      await owner.send({
+        ...payload,
+        content:
+          locale === 'es'
+            ? 'Recordatorio único: el caso #' +
+              caseNumber +
+              ' sigue pendiente de tu respuesta. No se enviarán más recordatorios.'
+            : 'One-time reminder: case #' +
+              caseNumber +
+              ' is still awaiting your response. No further reminders will be sent.',
+      });
+    } catch (error) {
+      console.warn('Anti-nuke owner reminder could not be delivered for case ' + caseId, error);
+    }
+  }, OWNER_REMINDER_MS);
+  timer.unref();
+  ownerReminderTimers.set(caseId, timer);
+}
+
 client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   try {
     const settings = await getAntiNukeSettings(guild.id);
     if (!settings.enabled) return;
     const executorId = entry.executorId;
-    if (!executorId || isAntiNukeTrusted(executorId, guild.ownerId, settings.trustedUserIds)) {
+    if (!executorId || isAntiNukeTrusted(executorId, guild.ownerId, settings.trustedUserIds))
       return;
-    }
     const classification = classifyAntiNukeEntry(entry, guild);
     if (!classification) return;
+    const executor = await guild.members.fetch(executorId).catch(() => null);
+    if (executor && isAntiNukeMemberTrusted(executor, guild.ownerId, settings.trustedRoleIds))
+      return;
     const alert = antiNukeWindow.record(
       guild.id,
       executorId,
@@ -175,12 +242,115 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       classification.immediate,
     );
     if (!alert) return;
-    const locale = guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
-    const embed = buildAntiNukeEmbed(alert, locale);
-    const payload = {
-      embeds: [embed],
-      allowedMentions: { parse: [] as never[] },
+
+    const actionSettings = {
+      actionsEnabled: settings.actionsEnabled,
+      dryRun: settings.dryRun,
+      responseAction: settings.responseAction,
+      quarantineRoleId: settings.quarantineRoleId,
+      timeoutMinutes: settings.timeoutMinutes,
+      trustedRoleIds: settings.trustedRoleIds,
     };
+    const plan = planAntiNukeAction(actionSettings, executor, guild);
+    const severity = getAntiNukeSeverity(alert);
+    const caseRecord = await createAntiNukeCase({
+      guildId: guild.id,
+      executorId,
+      targetId: entry.targetId ?? null,
+      eventKind: alert.kind,
+      eventCount: alert.count,
+      threshold: alert.threshold,
+      windowSeconds: alert.windowSeconds,
+      severity,
+      action: plan.action,
+      actionStatus: plan.status === 'applied' ? 'pending' : plan.status,
+      actionReason: plan.reason,
+      dryRun: settings.dryRun,
+      undoData: null,
+    });
+    let actionResult = plan;
+    if (plan.status === 'applied') {
+      if (!caseRecord) {
+        actionResult = {
+          status: 'blocked',
+          action: plan.action,
+          reason:
+            'Case storage is unavailable; automated action was blocked to preserve an audit trail.',
+          reversible: false,
+          undoData: null,
+        };
+      } else {
+        actionResult = await executeAntiNukeAction(
+          actionSettings,
+          executor,
+          guild,
+          'Hexguard Anti-nuke case #' + caseRecord.caseNumber,
+        );
+        await updateAntiNukeCase(caseRecord.id, {
+          action_status: actionResult.status,
+          action_reason: actionResult.reason,
+          undo_data: actionResult.undoData,
+        });
+      }
+    }
+
+    const locale = guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
+    const timestamp = new Date();
+    const embed = new EmbedBuilder()
+      .setColor(
+        severity === 'S1'
+          ? 0xe74c3c
+          : severity === 'S2'
+            ? 0xe67e22
+            : severity === 'S3'
+              ? 0xf1c40f
+              : 0x7289da,
+      )
+      .setTitle(
+        locale === 'es'
+          ? 'Hexguard · informe de caso Anti-nuke'
+          : 'Hexguard · Anti-nuke case report',
+      )
+      .addFields(
+        {
+          name: 'Case #',
+          value: caseRecord ? '#' + caseRecord.caseNumber : 'Not persisted',
+          inline: true,
+        },
+        { name: 'Severity', value: severity, inline: true },
+        {
+          name: 'Actor',
+          value: '<@' + executorId + '> (' + executorId + ')',
+          inline: false,
+        },
+        {
+          name: 'Detected activity',
+          value: alert.kind + ' · ' + alert.count + ' events in ' + alert.windowSeconds + 's',
+          inline: false,
+        },
+        {
+          name: 'Action taken',
+          value:
+            actionResult.status +
+            ' · ' +
+            actionResult.action +
+            ': ' +
+            actionResult.reason.slice(0, 700),
+          inline: false,
+        },
+        {
+          name: 'Reversible',
+          value: actionResult.reversible ? 'Yes' : 'No',
+          inline: true,
+        },
+        {
+          name: 'Time',
+          value: '<t:' + Math.floor(timestamp.getTime() / 1000) + ':F>',
+          inline: true,
+        },
+      )
+      .setTimestamp(timestamp);
+    const payload = { embeds: [embed], allowedMentions: { parse: [] as never[] } };
     const logChannel = settings.logChannelId
       ? guild.channels.cache.get(settings.logChannelId)
       : null;
@@ -195,7 +365,39 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
     }
     try {
       const owner = await guild.fetchOwner();
-      await owner.send(payload);
+      const components = [];
+      if (caseRecord) {
+        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId('antinuke:confirm:' + caseRecord.id)
+            .setLabel(locale === 'es' ? 'Sí, fui yo' : 'Yes, it was me')
+            .setStyle(ButtonStyle.Success),
+          new ButtonBuilder()
+            .setCustomId('antinuke:deny:' + caseRecord.id)
+            .setLabel(locale === 'es' ? 'No fui yo' : 'No, not me')
+            .setStyle(ButtonStyle.Danger),
+        );
+        if (actionResult.status === 'applied' && actionResult.reversible) {
+          row.addComponents(
+            new ButtonBuilder()
+              .setCustomId('antinuke:undo:' + caseRecord.id)
+              .setLabel(locale === 'es' ? 'Deshacer' : 'Undo')
+              .setStyle(ButtonStyle.Secondary),
+          );
+        }
+        components.push(row);
+      }
+      await owner.send({ ...payload, components });
+      if (caseRecord) {
+        scheduleAntiNukeOwnerReminder(
+          caseRecord.id,
+          guild.id,
+          owner.id,
+          caseRecord.caseNumber,
+          { ...payload, components },
+          locale,
+        );
+      }
     } catch (error) {
       console.warn('Anti-nuke owner DM could not be delivered for guild ' + guild.id, error);
     }
@@ -1138,6 +1340,166 @@ async function handleDmComponent(
 }
 
 client.on(Events.InteractionCreate, async (i) => {
+  if (i.isButton() && i.customId.startsWith('antinuke:')) {
+    const [, mode, caseId] = i.customId.split(':');
+    const inGuild = i.inGuild() && Boolean(i.guild);
+    let record = caseId && inGuild ? await getAntiNukeCase(caseId, i.guild!.id) : null;
+    if (caseId && !inGuild) record = await getAntiNukeCaseById(caseId);
+    const caseGuild = inGuild ? i.guild : record ? client.guilds.cache.get(record.guild_id) : null;
+    if (!record || !caseGuild) {
+      await i.reply({
+        content:
+          'This Anti-nuke case is unavailable or the bot is no longer in the originating server.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    if (mode === 'confirm' || mode === 'deny') {
+      if (i.user.id !== caseGuild.ownerId) {
+        await i.reply({
+          content: 'Only the server owner can answer this security check.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      await updateAntiNukeCase(caseId!, {
+        owner_response: mode === 'confirm' ? 'confirmed' : 'not-recognized',
+        owner_responded_by: i.user.id,
+        owner_responded_at: new Date().toISOString(),
+      });
+      if (mode === 'confirm') {
+        const trustRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId('antinuke:trust:' + caseId)
+            .setLabel('Add actor to trusted users for 24h')
+            .setStyle(ButtonStyle.Secondary),
+        );
+        await i.update({
+          content:
+            'Owner confirmed this activity. Case #' +
+            record.case_number +
+            ' is recognized. The actor has not been trusted automatically.',
+          embeds: i.message.embeds,
+          components: [trustRow],
+        });
+      } else {
+        await i.update({
+          content:
+            'Owner did not recognize this activity. Case #' +
+            record.case_number +
+            ' has been escalated for review.',
+          embeds: i.message.embeds,
+          components: [],
+        });
+      }
+      return;
+    }
+    if (mode === 'trust') {
+      if (i.user.id !== caseGuild.ownerId || record.owner_response !== 'confirmed') {
+        await i.reply({
+          content:
+            'Only the server owner can add the confirmed actor to the temporary trusted list.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      const expiresAt = getTemporaryTrustedExpiry();
+      const added = await addAntiNukeTrustedUser(record.guild_id, record.executor_id, expiresAt);
+      if (added === 'permanent') {
+        await i.update({
+          content: 'This actor is already permanently trusted. No change was made.',
+          embeds: i.message.embeds,
+          components: [],
+        });
+        return;
+      }
+      if (added === 'error') {
+        await i.reply({
+          content: 'The temporary trusted entry could not be saved. No change was made.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      await i.update({
+        content:
+          'Actor added to the trusted-user list for 24 hours. ' +
+          'This was a separate, explicit owner action.',
+        embeds: i.message.embeds,
+        components: [],
+      });
+      return;
+    }
+    if (mode === 'undo') {
+      if (
+        i.user.id !== caseGuild.ownerId &&
+        (!inGuild || !i.memberPermissions?.has(PermissionFlagsBits.ManageGuild))
+      ) {
+        await i.reply({
+          content: 'Manage Server or server-owner access is required to undo this case.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      if (
+        record.action_status !== 'applied' ||
+        !record.undo_data ||
+        typeof record.undo_data !== 'object'
+      ) {
+        await i.reply({
+          content: 'This case has no reversible action to undo.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      if (!inGuild && i.user.id !== caseGuild.ownerId) {
+        await i.reply({
+          content: 'Only the server owner can undo a case from direct messages.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      const isBan = record.action === 'ban';
+      const target = isBan
+        ? null
+        : await caseGuild.members.fetch(record.executor_id).catch(() => null);
+      if (!target && !isBan) {
+        await i.reply({
+          content:
+            'The affected member is no longer in this server; automatic reversal is unavailable.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      await i.deferUpdate();
+      const undone = await undoAntiNukeAction(
+        record.action as AntiNukeResponseAction,
+        target,
+        record.undo_data as Record<string, unknown>,
+        i.user.id,
+        caseGuild,
+      );
+      if (!undone.ok) {
+        await i.followUp({ content: undone.reason, flags: MessageFlags.Ephemeral });
+        return;
+      }
+      await updateAntiNukeCase(caseId!, {
+        action_status: 'reverted',
+        reverted_by: i.user.id,
+        reverted_at: new Date().toISOString(),
+      });
+      await i.message.edit({ components: [] });
+      await i.followUp({
+        content: 'Anti-nuke case #' + record.case_number + ' was reverted and logged.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    await i.reply({
+      content: 'Unknown Anti-nuke case action.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
   if (i.isModalSubmit() && i.customId.startsWith('tickets:')) {
     await runTicketHandlerSafely(
       i as unknown as TicketErrorInteraction,
