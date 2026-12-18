@@ -163,3 +163,10 @@
 .hg-odo-col {
   transition-duration: 1.6s;
 }
+.new-pill .hg-odo-col {
+  transition-duration: 0.8s;
+  transition-delay: 0s !important;
+}
+.founding-count {
+  white-space: nowrap;
+}
