@@ -48,6 +48,7 @@ import { verifyTurnstileToken } from './turnstile.js';
 import { securityFingerprint, securityPresetConflict } from './security-preset-fingerprint.js';
 import { signDashboardPresetToken, verifyDashboardPresetToken } from './security-preset-token.js';
 import { getHealthStatus } from './health.js';
+import { getFoundingStatus } from './founding.js';
 import { DEFAULT_RAID_SETTINGS, type RaidSettings } from './raid.js';
 import { getRaidSettings, invalidateRaidSettingsCache, saveRaidSettings } from './raid-store.js';
 import {
@@ -1424,6 +1425,16 @@ export function startDashboardServer(
           'X-Hexguard-Commit': BUILD_INFO.commit,
         });
         res.end(health.body);
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/founding.json') {
+        const status = await getFoundingStatus();
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=60',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(JSON.stringify(status));
         return;
       }
       if (req.method === 'GET' && url.pathname === '/version') {
