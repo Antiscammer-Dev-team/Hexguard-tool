@@ -387,8 +387,12 @@ async function handleInvitesAudit(i: ChatInputCommandInteraction, guild: Guild) 
     .setTitle(emoji('invite') + ' ' + (spanish ? 'Auditoría de invitaciones' : 'Invite audit'))
     .setDescription(
       spanish
-        ? invites.length + ' invitaciones activas. Nada se borra sin tu confirmación.'
-        : invites.length + ' active invites. Nothing is revoked without your confirmation.',
+        ? invites.length +
+            (invites.length === 1 ? ' invitación activa' : ' invitaciones activas') +
+            '. Nada se borra sin tu confirmación.'
+        : invites.length +
+            (invites.length === 1 ? ' active invite' : ' active invites') +
+            '. Nothing is revoked without your confirmation.',
     )
     .addFields(
       {
@@ -645,6 +649,53 @@ async function rest(path: string): Promise<any[]> {
   return Array.isArray(rows) ? rows : [];
 }
 
+const RAID_EVENT_LABELS: Record<string, { en: string; es: string }> = {
+  'lockdown.applied': { en: 'Channels locked', es: 'Canales bloqueados' },
+  'lockdown.unlocked': { en: 'Channels unlocked', es: 'Canales desbloqueados' },
+  'lockdown.auto_unlocked': {
+    en: 'Channels unlocked automatically',
+    es: 'Canales desbloqueados automáticamente',
+  },
+  'raid.enabled': { en: 'Anti-raid turned on', es: 'Anti-raid activado' },
+  'raid.disabled': { en: 'Anti-raid turned off', es: 'Anti-raid desactivado' },
+  'raid.join_burst': { en: 'Join burst detected', es: 'Ráfaga de entradas detectada' },
+  'raid.join_cluster': {
+    en: 'Similar accounts joined together',
+    es: 'Entraron cuentas parecidas a la vez',
+  },
+  'raid.new_account': { en: 'Very new account joined', es: 'Entró una cuenta muy nueva' },
+  'raid.lockdown.enabled': { en: 'Raid lockdown on', es: 'Bloqueo por raid activado' },
+  'raid.lockdown.disabled': { en: 'Raid lockdown off', es: 'Bloqueo por raid desactivado' },
+  'raid.automod.applied': { en: 'Raid AutoMod rule added', es: 'Regla AutoMod de raid añadida' },
+  'raid.automod.removed': { en: 'Raid AutoMod rule removed', es: 'Regla AutoMod de raid quitada' },
+  'raid.message_protection.updated': {
+    en: 'Message protection changed',
+    es: 'Protección de mensajes cambiada',
+  },
+};
+const KIND_LABELS: Record<string, { en: string; es: string }> = {
+  'channel-delete': { en: 'channels deleted', es: 'canales borrados' },
+  'channel-create': { en: 'channels created', es: 'canales creados' },
+  'role-delete': { en: 'roles deleted', es: 'roles borrados' },
+  'role-create': { en: 'roles created', es: 'roles creados' },
+  'ban-kick': { en: 'bans/kicks', es: 'baneos/expulsiones' },
+  'bot-add': { en: 'bot added', es: 'bot añadido' },
+  'guild-setting': { en: 'server settings changed', es: 'ajustes del servidor cambiados' },
+  'role-permissions': { en: 'role permissions changed', es: 'permisos de rol cambiados' },
+  'webhook-create': { en: 'webhooks created', es: 'webhooks creados' },
+};
+const STATUS_LABELS: Record<string, { en: string; es: string }> = {
+  'dry-run': { en: 'test mode, no action taken', es: 'modo prueba, sin acción' },
+  disabled: { en: 'no action (off)', es: 'sin acción (desactivado)' },
+  skipped: { en: 'no action needed', es: 'sin acción necesaria' },
+  blocked: { en: 'action blocked', es: 'acción bloqueada' },
+  pending: { en: 'pending', es: 'pendiente' },
+  applied: { en: 'action applied', es: 'acción aplicada' },
+  reverted: { en: 'undone', es: 'deshecho' },
+};
+const pick = (map: Record<string, { en: string; es: string }>, key: string, spanish: boolean) =>
+  map[key] ? (spanish ? map[key].es : map[key].en) : key.replace(/[._-]+/g, ' ');
+
 export function historyLines(
   data: { cases: any[]; raid: any[]; screening: any[]; banEvasion: any[] },
   userId: string,
@@ -657,27 +708,24 @@ export function historyLines(
       text:
         emoji('nuke') +
         ' ' +
-        (spanish ? 'Anti-nuke caso #' : 'Anti-nuke case #') +
+        (spanish ? 'Anti-nuke #' : 'Anti-nuke #') +
         c.case_number +
-        ' · ' +
-        c.event_kind +
+        ': ' +
+        pick(KIND_LABELS, String(c.event_kind).replace(/_/g, '-'), spanish) +
         (c.executor_id === userId
           ? spanish
-            ? ' · autor'
-            : ' · actor'
+            ? ' (lo hizo)'
+            : ' (did it)'
           : spanish
-            ? ' · objetivo'
-            : ' · target') +
+            ? ' (afectado)'
+            : ' (affected)') +
         ' · ' +
-        c.action +
-        ' (' +
-        c.action_status +
-        ')',
+        pick(STATUS_LABELS, c.action_status, spanish),
     });
   for (const e of data.raid)
     items.push({
       at: e.created_at,
-      text: emoji('raid') + ' ' + (spanish ? 'Evento de raid: ' : 'Raid event: ') + e.event_type,
+      text: emoji('raid') + ' ' + pick(RAID_EVENT_LABELS, e.event_type, spanish),
     });
   for (const s of data.screening)
     items.push({
@@ -690,10 +738,18 @@ export function historyLines(
       text:
         emoji('ban') +
         ' ' +
-        (b.kind === 'ban' ? (spanish ? 'Baneado' : 'Banned') : spanish ? 'Expulsado' : 'Kicked') +
-        (spanish ? ' (registro de evasión de ban)' : ' (ban-evasion record)'),
+        (b.kind === 'ban' ? (spanish ? 'Baneado' : 'Banned') : spanish ? 'Expulsado' : 'Kicked'),
     });
-  return items.sort((a, b) => b.at.localeCompare(a.at));
+  items.sort((a, b) => b.at.localeCompare(a.at));
+  // Merge same-text entries on the same day into one line with a count.
+  const merged: (HistoryItem & { count: number })[] = [];
+  for (const item of items) {
+    const last = merged[merged.length - 1];
+    if (last && last.text === item.text && last.at.slice(0, 10) === item.at.slice(0, 10))
+      last.count++;
+    else merged.push({ ...item, count: 1 });
+  }
+  return merged.map((m) => ({ at: m.at, text: m.text + (m.count > 1 ? ' ×' + m.count : '') }));
 }
 
 async function handleHistory(i: ChatInputCommandInteraction, guild: Guild) {

@@ -133,6 +133,26 @@ describe('/history', () => {
       '2026-12-05T00:00:00Z',
       '2026-12-01T00:00:00Z',
     ]);
-    expect(lines[2].text).toContain('actor');
+    expect(lines[2].text).toContain('(did it)');
+    expect(lines[2].text).toContain('channels deleted');
+    expect(lines[0].text).not.toContain('join_burst');
+  });
+  it('merges duplicate same-day entries with a count', () => {
+    const lines = historyLines(
+      {
+        cases: [],
+        raid: [
+          { created_at: '2026-12-17T10:00:03Z', event_type: 'lockdown.applied' },
+          { created_at: '2026-12-17T10:00:02Z', event_type: 'lockdown.applied' },
+          { created_at: '2026-12-17T10:00:01Z', event_type: 'lockdown.applied' },
+        ],
+        screening: [],
+        banEvasion: [],
+      },
+      'u',
+      true,
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toContain('Canales bloqueados ×3');
   });
 });

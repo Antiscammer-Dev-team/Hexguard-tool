@@ -1,5 +1,5 @@
 import { ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder } from 'discord.js';
-import { emoji, type EmojiKey } from './emojis.js';
+import { buttonEmoji, emoji, type EmojiKey } from './emojis.js';
 
 type CommandLike = { toJSON: () => any };
 
@@ -163,6 +163,7 @@ export function buildHelpMenu(
     ...CATEGORY_ORDER.map((c) => ({
       label: spanish ? CATEGORY_INFO[c].es : CATEGORY_INFO[c].en,
       value: c,
+      emoji: buttonEmoji(CATEGORY_INFO[c].emoji),
       default: selected === c,
     })),
   ];
