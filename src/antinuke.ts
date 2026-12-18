@@ -193,8 +193,18 @@ export type AntiNukeDetection = {
   event: AntiNukeAlert | null;
 };
 
+/** Slow "silent" nukes: per-hour cap = per-window threshold × this factor. */
+export const HOURLY_THRESHOLD_FACTOR = 3;
+const HOUR_MS = 60 * 60 * 1000;
+const MAX_HOURLY_SAMPLES = 200;
+
+export function hourlyThreshold(windowThreshold: number) {
+  return windowThreshold <= 1 ? Infinity : windowThreshold * HOURLY_THRESHOLD_FACTOR;
+}
+
 export class AntiNukeWindow {
   private readonly events = new Map<string, number[]>();
+  private readonly hourly = new Map<string, number[]>();
   private readonly lastAlerts = new Map<string, number>();
   private readonly lastActions = new Map<string, number>();
 
@@ -224,7 +234,12 @@ export class AntiNukeWindow {
               : kind === 'ban-kick'
                 ? settings.banKickThreshold
                 : 1;
-    if (!immediate && timestamps.length < threshold) {
+    const hour = (this.hourly.get(key) ?? []).filter((time) => now - time < HOUR_MS);
+    hour.push(now);
+    this.hourly.set(key, hour.slice(-MAX_HOURLY_SAMPLES));
+    const perHour = hourlyThreshold(threshold);
+    const hourlyHit = !immediate && timestamps.length < threshold && hour.length >= perHour;
+    if (!immediate && timestamps.length < threshold && !hourlyHit) {
       return { alert: null, qualified: false, event: null };
     }
 
@@ -233,9 +248,9 @@ export class AntiNukeWindow {
       executorId,
       targetId,
       kind,
-      count: timestamps.length,
-      threshold,
-      windowSeconds: settings.windowSeconds,
+      count: hourlyHit ? hour.length : timestamps.length,
+      threshold: hourlyHit ? perHour : threshold,
+      windowSeconds: hourlyHit ? HOUR_MS / 1000 : settings.windowSeconds,
       immediate,
     };
     const lastAlert = this.lastAlerts.get(key);
@@ -269,6 +284,9 @@ export class AntiNukeWindow {
   clearGuild(guildId: string) {
     for (const key of this.events.keys()) {
       if (key.startsWith(guildId + ':')) this.events.delete(key);
+    }
+    for (const key of this.hourly.keys()) {
+      if (key.startsWith(guildId + ':')) this.hourly.delete(key);
     }
     for (const key of this.lastAlerts.keys()) {
       if (key.startsWith(guildId + ':')) this.lastAlerts.delete(key);
