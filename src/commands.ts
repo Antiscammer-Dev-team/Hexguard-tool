@@ -870,6 +870,35 @@ export const lockdownCommand = new SlashCommandBuilder()
           'Block writing and pause invites for 30 minutes',
           'Bloquea escritura y pausa invitaciones durante 30 minutos',
         ),
+      )
+      .addStringOption((o) =>
+        o
+          .setName('level')
+          .setNameLocalizations(names('nivel'))
+          .setDescription('Panic level: sets auto-revert (S1 60 min, S2 30 min, S3 15 min)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Panic level: sets auto-revert (S1 60 min, S2 30 min, S3 15 min)',
+              'Nivel de pánico: fija la reversión automática (S1 60 min, S2 30 min, S3 15 min)',
+            ),
+          )
+          .addChoices(
+            {
+              name: 'S1 · critical (60 min)',
+              value: 'S1',
+              name_localizations: { 'es-ES': 'S1 · crítico (60 min)' },
+            },
+            {
+              name: 'S2 · nuke (30 min)',
+              value: 'S2',
+              name_localizations: { 'es-ES': 'S2 · nuke (30 min)' },
+            },
+            {
+              name: 'S3 · contained (15 min)',
+              value: 'S3',
+              name_localizations: { 'es-ES': 'S3 · contenido (15 min)' },
+            },
+          ),
       ),
   )
   .addSubcommand((s) =>

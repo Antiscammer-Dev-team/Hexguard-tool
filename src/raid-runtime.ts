@@ -7,6 +7,7 @@ import {
   parseDurationMinutes,
   setAnnounceMode,
 } from './join-clusters.js';
+import { isPanicLevel, panicPolicy, type PanicPolicy } from './panic-tiers.js';
 import { isInvitePaused, pauseInvites, resumeInvites } from './invite-pause.js';
 import { formatSecurityTactic, type SecurityTactic } from './tactics.js';
 import {
@@ -310,7 +311,7 @@ function scheduleUnlock(client: Client, record: RaidLockdownRecord) {
             guild,
             settings,
             'Hexguard · Raid lockdown lifted',
-            'The 30-minute lockdown expired. Previous @everyone overwrites and invite state were restored.',
+            'The lockdown expired. The exact previous @everyone overwrites and invite state were restored.',
             0x2ecc71,
           );
           await safeRecordRaidEvent(guild.id, 'lockdown.auto_unlocked', {
@@ -326,18 +327,15 @@ function scheduleUnlock(client: Client, record: RaidLockdownRecord) {
   timer.unref();
   unlockTimers.set(record.guildId, timer);
 }
-async function applyLockdown(guild: Guild, actorId: string) {
+async function applyLockdown(guild: Guild, actorId: string, durationMs = LOCKDOWN_MS) {
   const existing = await getActiveRaidLockdown(guild.id);
   if (existing && !isLockdownExpired(existing.expiresAt)) return existing;
   if (existing) await restoreLockdown(guild, 'expired-before-relock');
   const bot = guild.members.me ?? (await guild.members.fetchMe());
-  if (
-    !bot.permissions.has(PermissionFlagsBits.ManageChannels) ||
-    !bot.permissions.has(PermissionFlagsBits.ManageGuild)
-  )
-    throw new Error(
-      'Hexguard needs Manage Channels and Manage Server to apply a reversible lockdown.',
-    );
+  // Manage Server is optional: without it the channel lockdown still applies and the
+  // invite pause is reported as skipped. Hexguard never requires Administrator.
+  if (!bot.permissions.has(PermissionFlagsBits.ManageChannels))
+    throw new Error('Hexguard needs Manage Channels to apply a reversible lockdown.');
   const channels = await guild.channels.fetch();
   // Keep the log channel writable for Hexguard: denying Send to @everyone there
   // would also block the bot's own lockdown log (Discord 50013).
@@ -367,7 +365,7 @@ async function applyLockdown(guild: Guild, actorId: string) {
   let invitePauseError: string | null = null;
   const record: RaidLockdownRecord = {
     guildId: guild.id,
-    expiresAt: new Date(Date.now() + LOCKDOWN_MS).toISOString(),
+    expiresAt: new Date(Date.now() + durationMs).toISOString(),
     overwrites: snapshots,
     invitesWereDisabled,
     active: true,
@@ -381,11 +379,11 @@ async function applyLockdown(guild: Guild, actorId: string) {
           await applyChannelLockdownSnapshots(
             guild,
             snapshots,
-            'Hexguard Raid Mode: temporary 30-minute lockdown',
+            'Hexguard: temporary ' + Math.round(durationMs / 60000) + '-minute lockdown',
           );
           if (!invitesWereDisabled) {
             try {
-              await pauseInvites(guild, new Date(Date.now() + LOCKDOWN_MS));
+              await pauseInvites(guild, new Date(Date.now() + durationMs));
             } catch (error) {
               // Pausing invites is best-effort: channel lockdown still applies.
               invitePauseError = describeDiscordError(error);
@@ -444,6 +442,26 @@ function bounded(value: number | null, fallback: number, min: number, max: numbe
   return value === null ? fallback : Math.min(max, Math.max(min, Math.trunc(value)));
 }
 
+/**
+ * Tiered panic lockdown: applies the reversible lockdown with the level's auto-revert time.
+ * Previous @everyone overwrites are snapshotted and restored exactly on expiry or /lockdown off.
+ */
+export async function applyPanicLockdown(
+  client: Client,
+  guild: Guild,
+  policy: PanicPolicy,
+  actorId: string,
+) {
+  if (policy.lockdown === 'none' || policy.revertMinutes <= 0) return null;
+  const record = await applyLockdown(guild, actorId, policy.revertMinutes * 60_000);
+  scheduleUnlock(client, record);
+  await safeRecordRaidEvent(guild.id, 'panic.lockdown', {
+    level: policy.level,
+    revertMinutes: policy.revertMinutes,
+    channels: record.overwrites.length,
+  });
+  return record;
+}
 export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise<boolean> {
   if (i.commandName !== 'raid' && i.commandName !== 'lockdown') return false;
   const guild = i.guild;
@@ -707,7 +725,10 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
       return true;
     }
     if (i.options.getSubcommand() === 'on') {
-      const record = await applyLockdown(guild, i.user.id);
+      const levelOption = i.options.getString('level');
+      const level = isPanicLevel(levelOption) ? levelOption : null;
+      const minutes = level ? panicPolicy(level, 'other').revertMinutes : LOCKDOWN_MS / 60000;
+      const record = await applyLockdown(guild, i.user.id, Math.max(15, minutes) * 60_000);
       scheduleUnlock(i.client, record);
       await recordDashboardChange(
         guild.id,
