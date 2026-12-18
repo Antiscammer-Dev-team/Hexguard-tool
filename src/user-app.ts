@@ -413,6 +413,25 @@ export function analyzeMessage(text: string): {
     });
     verdict = 'dangerous';
   }
+  const scamCopy: Partial<Record<string, { en: string; es: string }>> = {
+    'crypto-casino': {
+      en: 'Crypto-casino promo-code scam (fake celebrity giveaway): the "bonus" never pays out.',
+      es: 'Estafa de casino cripto con código promocional (falso sorteo de famosos): el "bono" nunca se cobra.',
+    },
+    'fake-report': {
+      en: '"I accidentally reported you" scam: Discord and Steam staff never contact you like this.',
+      es: 'Estafa de "te he reportado sin querer": el staff de Discord o Steam nunca te contacta así.',
+    },
+    'test-my-game': {
+      en: '"Test my game" scam: the download is usually a program that steals your accounts.',
+      es: 'Estafa de "prueba mi juego": la descarga suele ser un programa que roba tus cuentas.',
+    },
+  };
+  const extra = scam ? scamCopy[scam] : undefined;
+  if (extra) {
+    findings.push({ level: 'dangerous', ...extra });
+    verdict = 'dangerous';
+  }
   const lower = text.toLowerCase();
   const phrase = PHISHING_PHRASES.find((p) => lower.includes(p));
   if (phrase) {
