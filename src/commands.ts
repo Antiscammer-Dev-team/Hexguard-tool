@@ -1821,6 +1821,27 @@ export const staff2faCommand = new SlashCommandBuilder()
   .setDefaultMemberPermissions(manage)
   .setContexts(InteractionContextType.Guild);
 
+export const scamTipsCommand = new SlashCommandBuilder()
+  .setName('scam-tips')
+  .setNameLocalizations(names('consejos-estafas'))
+  .setDescription('Post a short guide that teaches members to spot Discord scams')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Post a short guide that teaches members to spot Discord scams',
+      'Publica una guía corta para que los miembros detecten estafas en Discord',
+    ),
+  )
+  .addStringOption((o) =>
+    o
+      .setName('language')
+      .setNameLocalizations(names('idioma'))
+      .setDescription('Language of the guide')
+      .setDescriptionLocalizations(descriptions('Language of the guide', 'Idioma de la guía'))
+      .addChoices({ name: 'English', value: 'en' }, { name: 'Español', value: 'es' }),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild);
+
 export const threatNetCommand = new SlashCommandBuilder()
   .setName('threatnet')
   .setNameLocalizations(names('red-amenazas'))
@@ -2066,6 +2087,7 @@ export const commands = [
   webhooksCommand,
   automodPackCommand,
   staff2faCommand,
+  scamTipsCommand,
   threatNetCommand,
   appealCommand,
   securityCommand,
