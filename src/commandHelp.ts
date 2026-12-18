@@ -61,6 +61,7 @@ const CATEGORY_INFO: Record<
       'history',
       'webhooks',
       'staff-2fa',
+      'scam-tips',
     ],
   },
   tickets: {

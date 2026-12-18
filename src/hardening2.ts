@@ -483,7 +483,119 @@ export async function handleHardening2Button(i: ButtonInteraction): Promise<bool
 
 // #8 /staff-2fa ---------------------------------------------------------------------------
 
+export const SCAM_TIPS = {
+  en: {
+    title: 'How to spot Discord scams',
+    intro:
+      'Most stolen accounts start with one message. If you see any of these, stop and tell the staff.',
+    tips: [
+      [
+        'Staff never DM you first',
+        'Discord, Steam and our staff will never ask for your password, token, 2FA code or a payment by DM.',
+      ],
+      [
+        '"I accidentally reported you"',
+        'Always a scam. Nobody needs to "fix" a report through a support agent on Discord.',
+      ],
+      [
+        'QR codes',
+        'Never scan a QR code to "verify", "claim" or "unlock" anything. It logs the scammer into your account.',
+      ],
+      [
+        '"Test my game" / free mods',
+        'Downloads from DMs (zip, exe, "beta") usually steal your accounts, even from friends.',
+      ],
+      [
+        'Free Nitro, giveaways, crypto bonuses',
+        'Free Nitro links, celebrity giveaways and casino promo codes are bait.',
+      ],
+      [
+        'Look-alike links',
+        'Check the real domain: dlscord, discord-gift, steamcornmunity are fakes.',
+      ],
+      [
+        'Turn on 2FA',
+        'Use an authenticator app. If your account sends weird messages, change your password and log out of all devices.',
+      ],
+    ],
+    footer: 'Protected by Hexguard · Report suspicious messages to the staff',
+  },
+  es: {
+    title: 'Cómo detectar estafas en Discord',
+    intro:
+      'Casi todas las cuentas robadas empiezan con un mensaje. Si ves algo de esto, para y avisa al staff.',
+    tips: [
+      [
+        'El staff nunca te escribe primero',
+        'Ni Discord, ni Steam, ni nuestro staff te pedirán tu contraseña, token, código 2FA o un pago por MD.',
+      ],
+      [
+        '"Te he reportado sin querer"',
+        'Siempre es estafa. Nadie tiene que "arreglar" un reporte con un agente de soporte en Discord.',
+      ],
+      [
+        'Códigos QR',
+        'Nunca escanees un QR para "verificar", "reclamar" o "desbloquear" nada. Mete al estafador en tu cuenta.',
+      ],
+      [
+        '"Prueba mi juego" / mods gratis',
+        'Las descargas por MD (zip, exe, "beta") suelen robar tus cuentas, aunque vengan de amigos.',
+      ],
+      [
+        'Nitro gratis, sorteos, bonos cripto',
+        'Los enlaces de Nitro gratis, sorteos de famosos y códigos de casino son un cebo.',
+      ],
+      [
+        'Enlaces que se parecen',
+        'Mira el dominio real: dlscord, discord-gift o steamcornmunity son falsos.',
+      ],
+      [
+        'Activa el 2FA',
+        'Usa una app de autenticación. Si tu cuenta envía mensajes raros, cambia la contraseña y cierra sesión en todos los dispositivos.',
+      ],
+    ],
+    footer: 'Protegido por Hexguard · Reporta los mensajes sospechosos al staff',
+  },
+} as const;
+
+export function scamTipsEmbed(lang: 'en' | 'es') {
+  const copy = SCAM_TIPS[lang];
+  return new EmbedBuilder()
+    .setColor(0x00d1c1)
+    .setTitle(emoji('shieldOk') + ' ' + copy.title)
+    .setDescription(copy.intro)
+    .addFields(copy.tips.map(([name, value]) => ({ name, value })))
+    .setFooter({ text: copy.footer });
+}
+
 export async function handleHardening2Command(i: ChatInputCommandInteraction): Promise<boolean> {
+  if (i.commandName === 'scam-tips') {
+    const chosen = i.options.getString('language');
+    const lang: 'en' | 'es' =
+      chosen === 'es' || chosen === 'en' ? chosen : isSpanishLocale(i.locale) ? 'es' : 'en';
+    const channel = i.channel;
+    const sent =
+      channel && 'send' in channel
+        ? await channel.send({ embeds: [scamTipsEmbed(lang)] }).then(
+            () => true,
+            () => false,
+          )
+        : false;
+    const es = isSpanishLocale(i.locale);
+    await i.reply({
+      content: sent
+        ? emoji('ok') +
+          (es
+            ? ' Guía publicada. Puedes fijarla en el canal.'
+            : ' Guide posted. You can pin it in this channel.')
+        : emoji('no') +
+          (es
+            ? ' No pude publicar aquí. Revisa mis permisos (Enviar mensajes, Insertar enlaces).'
+            : " I couldn't post here. Check my permissions (Send Messages, Embed Links)."),
+      ephemeral: true,
+    });
+    return true;
+  }
   if (i.commandName !== 'staff-2fa') return false;
   const guild = i.guild!;
   const es = isSpanishLocale(i.locale);
