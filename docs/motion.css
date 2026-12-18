@@ -155,3 +155,11 @@
     animation: none;
   }
 }
+.hg-odo {
+  white-space: pre;
+  color: #e8f1f5;
+  -webkit-text-fill-color: #e8f1f5;
+}
+.hg-odo-col {
+  transition-duration: 1.6s;
+}
