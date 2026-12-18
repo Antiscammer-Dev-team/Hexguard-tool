@@ -136,7 +136,12 @@ export function planRestore(
     }
   }
 
-  const missingRoles = snapshot.roles.filter((r) => r.id !== guildId && !roleMatch.has(r.id));
+  // Never recreate bot/integration roles: they are created by Discord when the bot joins. Older
+  // snapshots lack the flag, so also skip names that match a current managed role.
+  const managedNames = new Set(roles.filter((r) => r.managed && r.name).map((r) => r.name!));
+  const missingRoles = snapshot.roles.filter(
+    (r) => r.id !== guildId && !roleMatch.has(r.id) && !r.managed && !managedNames.has(r.name),
+  );
   const rolePermissionChanges = snapshot.roles
     .filter((r) => roleMatch.has(r.id) && !roleById.get(roleMatch.get(r.id)!)!.managed)
     .filter((r) => roleById.get(roleMatch.get(r.id)!)!.permissions !== r.permissions)

@@ -24,6 +24,8 @@ type SnapshotRole = {
   position: number;
   hoist: boolean;
   mentionable: boolean;
+  /** Integration/bot roles are owned by Discord and must never be recreated as plain roles. */
+  managed?: boolean;
 };
 type SnapshotOverwrite = { id: string; type: number; allow: string; deny: string };
 type SnapshotChannel = {
@@ -91,6 +93,7 @@ export async function captureGuildStructure(guild: Guild): Promise<GuildStructur
       position: role.position,
       hoist: role.hoist,
       mentionable: role.mentionable,
+      managed: role.managed,
     }))
     .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
 

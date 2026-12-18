@@ -181,7 +181,13 @@ describe('retest D/E: idempotent matching and grantable reporting', () => {
         { id: 'gone2', permissions: '0', name: 'Gone' },
       ],
       [
-        { id: 'cat', name: 'staff', type: ChannelType.GuildCategory, parent_id: null, overwrites: [] },
+        {
+          id: 'cat',
+          name: 'staff',
+          type: ChannelType.GuildCategory,
+          parent_id: null,
+          overwrites: [],
+        },
         {
           id: 'txt',
           name: 'general',
@@ -189,8 +195,20 @@ describe('retest D/E: idempotent matching and grantable reporting', () => {
           parent_id: 'cat',
           overwrites: snap.channels[1]!.overwrites,
         },
-        { id: 'old2', name: 'old', type: ChannelType.GuildCategory, parent_id: null, overwrites: [] },
-        { id: 'logs2', name: 'logs', type: ChannelType.GuildText, parent_id: 'old2', overwrites: [] },
+        {
+          id: 'old2',
+          name: 'old',
+          type: ChannelType.GuildCategory,
+          parent_id: null,
+          overwrites: [],
+        },
+        {
+          id: 'logs2',
+          name: 'logs',
+          type: ChannelType.GuildText,
+          parent_id: 'old2',
+          overwrites: [],
+        },
       ],
     );
     expect(plan.roleMatch.get('gone')).toBe('gone2');
@@ -205,9 +223,27 @@ describe('retest D/E: idempotent matching and grantable reporting', () => {
       G,
       snap.roles.map((r) => ({ id: r.id, permissions: r.permissions, name: r.name })),
       [
-        { id: 'cat', name: 'staff', type: ChannelType.GuildCategory, parent_id: null, overwrites: [] },
-        { id: 'txt', name: 'general', type: ChannelType.GuildText, parent_id: 'cat', overwrites: snap.channels[1]!.overwrites },
-        { id: 'logsX', name: 'logs', type: ChannelType.GuildText, parent_id: 'cat', overwrites: [] },
+        {
+          id: 'cat',
+          name: 'staff',
+          type: ChannelType.GuildCategory,
+          parent_id: null,
+          overwrites: [],
+        },
+        {
+          id: 'txt',
+          name: 'general',
+          type: ChannelType.GuildText,
+          parent_id: 'cat',
+          overwrites: snap.channels[1]!.overwrites,
+        },
+        {
+          id: 'logsX',
+          name: 'logs',
+          type: ChannelType.GuildText,
+          parent_id: 'cat',
+          overwrites: [],
+        },
       ],
     );
     expect(plan.missingChannels.map((c) => c.id)).toEqual(['gonecat', 'lost']);
@@ -215,7 +251,15 @@ describe('retest D/E: idempotent matching and grantable reporting', () => {
 
   it('reports permissions Hexguard cannot grant instead of silently dropping them', async () => {
     const { skippedGrants } = await import('../src/snapshot-restore.js');
-    const plan = planRestore(snap, G, [{ id: G, permissions: '1024' }, { id: 'mod', permissions: '0' }], []);
+    const plan = planRestore(
+      snap,
+      G,
+      [
+        { id: G, permissions: '1024' },
+        { id: 'mod', permissions: '0' },
+      ],
+      [],
+    );
     const skipped = skippedGrants(plan, snap, G, { any: 1024n, everyone: 0n });
     expect(skipped.some((s) => s.startsWith('Mod: ') && s.includes('ManageMessages'))).toBe(true);
   });
@@ -238,5 +282,34 @@ describe('retest F: ungrantable-only differences count as matching', () => {
     expect(plan.rolePermissionChanges.length).toBe(1);
     expect(planIsEmpty(actionablePlan(plan, G, { any: 1024n, everyone: 0n }))).toBe(true);
     expect(planIsEmpty(actionablePlan(plan, G, { any: 8192n, everyone: 0n }))).toBe(false);
+  });
+});
+
+describe('managed roles are never recreated', () => {
+  const role = (id: string, name: string, managed?: boolean) => ({
+    id,
+    name,
+    color: 0,
+    permissions: '8',
+    position: 1,
+    hoist: false,
+    mentionable: false,
+    ...(managed === undefined ? {} : { managed }),
+  });
+  const base = { ...snap, channels: [] } as GuildStructureSnapshot;
+
+  it('skips roles flagged managed in the snapshot', () => {
+    const plan = planRestore({ ...base, roles: [role('old-bot', 'Attack Sim', true)] }, G, [], []);
+    expect(plan.missingRoles).toEqual([]);
+  });
+
+  it('skips legacy snapshot roles whose name matches a current managed role', () => {
+    const plan = planRestore(
+      { ...base, roles: [role('old-bot', 'Hexguard Attack Sim'), role('gone', 'restore-role-1')] },
+      G,
+      [{ id: 'new-bot', permissions: '8', managed: true, name: 'Hexguard Attack Sim' }],
+      [],
+    );
+    expect(plan.missingRoles.map((r) => r.name)).toEqual(['restore-role-1']);
   });
 });
