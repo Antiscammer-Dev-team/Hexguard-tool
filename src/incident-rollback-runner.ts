@@ -15,6 +15,28 @@ import {
 } from './incident-rollback.js';
 import { captureGuildStructure, MAX_SNAPSHOT_BYTES, snapshotByteSize } from './snapshots.js';
 
+/**
+ * Restore point = newest non-incident snapshot taken before the actor's FIRST destructive action
+ * (not before the join-extended window start, which could skip a snapshot taken after joining).
+ */
+export function selectRestorePoint<
+  T extends { id: string; created_at: string; origin?: string | null },
+>(
+  snapshots: T[],
+  plan: { restore: Array<{ createdTimestamp: number }> },
+  incidentEndAt: number,
+): T | null {
+  const firstDamage = plan.restore.reduce(
+    (min, entry) => Math.min(min, entry.createdTimestamp),
+    incidentEndAt,
+  );
+  return (
+    [...snapshots]
+      .filter((item) => item.origin !== 'incident' && Date.parse(item.created_at) < firstDamage)
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null
+  );
+}
+
 /** Shared journal fed by GuildAuditLogEntryCreate; used by every enforcement path. */
 export const incidentAuditJournal = new IncidentAuditJournal();
 
@@ -63,13 +85,9 @@ export async function runIncidentRollback(
   let preIncidentSnapshotId: string | null = null;
   let automaticSnapshotId: string | null = null;
   const failures: string[] = [];
+  let availableSnapshots: Awaited<ReturnType<typeof listGuildSnapshots>> = [];
   try {
-    const available = await listGuildSnapshots(guild.id);
-    const prior = available.find((item) => Date.parse(item.created_at) <= incidentStartAt);
-    if (prior) {
-      preIncidentSnapshotId = prior.id;
-      preIncidentSnapshot = await getGuildSnapshot(guild.id, prior.id);
-    }
+    availableSnapshots = await listGuildSnapshots(guild.id);
   } catch (error) {
     failures.push(
       'Could not load a pre-incident snapshot: ' +
@@ -83,7 +101,11 @@ export async function runIncidentRollback(
     if (bytes <= 256 * 1024) {
       if (bytes <= MAX_SNAPSHOT_BYTES) {
         try {
-          const saved = await createGuildSnapshot(guild.id, postIncidentSnapshot, bytes);
+          const saved = await createGuildSnapshot(
+            guild.id,
+            { ...postIncidentSnapshot, origin: 'incident' },
+            bytes,
+          );
           automaticSnapshotId = saved.id;
         } catch (error) {
           automaticSnapshotId = 'case-inline';
@@ -145,6 +167,18 @@ export async function runIncidentRollback(
       .touchesSince(guild.id, executorId, incidentStartAt)
       .filter((touch) => touch.executorId !== guild.client.user?.id),
   });
+  const restorePoint = selectRestorePoint(availableSnapshots, rollbackPlan, incidentEndAt);
+  if (restorePoint) {
+    try {
+      preIncidentSnapshotId = restorePoint.id;
+      preIncidentSnapshot = await getGuildSnapshot(guild.id, restorePoint.id);
+    } catch (error) {
+      failures.push(
+        'Could not load a pre-incident snapshot: ' +
+          (error instanceof Error ? error.message : 'snapshot storage unavailable'),
+      );
+    }
+  }
   const rollbackStartedAt = Date.now();
   const auditJournal = [...uniqueEntries.values()].slice(-100).map((item) => ({
     ...item,

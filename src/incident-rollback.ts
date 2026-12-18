@@ -409,13 +409,75 @@ export type IncidentRestoreReport = RestoreReport & {
   channelIdMap: Record<string, string>;
 };
 
+/**
+ * Deleted channels/roles that are missing from the restore point (created after it) are rebuilt
+ * from the actor's own delete audit entries, whose "old" values carry the full object.
+ */
+export function withAuditDeletionFallback(
+  snapshot: GuildStructureSnapshot,
+  plan: IncidentRollbackPlan,
+): GuildStructureSnapshot {
+  const old = (entry: IncidentAuditRecord, key: string) =>
+    entry.changes.find((change) => change.key === key)?.old;
+  const channels = [...snapshot.channels];
+  const roles = [...snapshot.roles];
+  for (const entry of plan.restore) {
+    if (!entry.targetId) continue;
+    if (
+      entry.action === RestoreAuditLogEvent.ChannelDelete &&
+      !channels.some((channel) => channel.id === entry.targetId)
+    ) {
+      const name = old(entry, 'name');
+      if (typeof name !== 'string') continue;
+      const type = old(entry, 'type');
+      const position = old(entry, 'position');
+      const parent = old(entry, 'parent_id');
+      const topic = old(entry, 'topic');
+      const slowmode = old(entry, 'rate_limit_per_user');
+      const nsfw = old(entry, 'nsfw');
+      channels.push({
+        id: entry.targetId,
+        name,
+        type: typeof type === 'number' ? type : 0,
+        position: typeof position === 'number' ? position : 0,
+        parent_id: typeof parent === 'string' ? parent : null,
+        topic: typeof topic === 'string' ? topic : null,
+        slowmode: typeof slowmode === 'number' ? slowmode : 0,
+        nsfw: typeof nsfw === 'boolean' ? nsfw : false,
+        overwrites: [],
+      });
+    }
+    if (
+      entry.action === RestoreAuditLogEvent.RoleDelete &&
+      !roles.some((role) => role.id === entry.targetId)
+    ) {
+      const name = old(entry, 'name');
+      if (typeof name !== 'string') continue;
+      const color = old(entry, 'color');
+      const permissions = old(entry, 'permissions');
+      const hoist = old(entry, 'hoist');
+      const mentionable = old(entry, 'mentionable');
+      roles.push({
+        id: entry.targetId,
+        name,
+        color: typeof color === 'number' ? color : 0,
+        permissions: typeof permissions === 'string' ? permissions : '0',
+        position: 1,
+        hoist: typeof hoist === 'boolean' ? hoist : false,
+        mentionable: typeof mentionable === 'boolean' ? mentionable : false,
+      });
+    }
+  }
+  return { ...snapshot, roles, channels };
+}
+
 const restorePause = (ms = 350) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Restores only objects referenced by this actor's delete/update audit entries. */
 export async function restoreIncidentStructure(
   guild: DiscordGuild,
   plan: IncidentRollbackPlan,
-  snapshot: GuildStructureSnapshot | null,
+  storedSnapshot: GuildStructureSnapshot | null,
 ): Promise<IncidentRestoreReport> {
   const report: IncidentRestoreReport = {
     rolesCreated: 0,
@@ -429,6 +491,21 @@ export async function restoreIncidentStructure(
     channelIdMap: {},
   };
   const bot = guild.members.me;
+  let snapshot = storedSnapshot;
+  const hasDeletions = plan.restore.some(
+    (entry) =>
+      entry.action === RestoreAuditLogEvent.ChannelDelete ||
+      entry.action === RestoreAuditLogEvent.RoleDelete,
+  );
+  if (!snapshot && hasDeletions) {
+    try {
+      const shell = await captureGuildStructure(guild);
+      snapshot = { ...shell, roles: [], channels: [] };
+    } catch {
+      snapshot = null;
+    }
+  }
+  if (snapshot) snapshot = withAuditDeletionFallback(snapshot, plan);
   if (!snapshot) {
     report.failures.push(
       'No pre-incident structure snapshot is available; structure restoration was skipped.',

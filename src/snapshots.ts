@@ -243,7 +243,8 @@ export async function handleSnapshotCommand(i: ChatInputCommandInteraction) {
             discordTime(snapshot.created_at) +
             ' · ' +
             Math.ceil(snapshot.byte_size / 1024) +
-            ' KiB',
+            ' KiB' +
+            (snapshot.origin === 'incident' ? ' · auto (incident, after damage)' : ''),
         )
         .join('\n'),
     );

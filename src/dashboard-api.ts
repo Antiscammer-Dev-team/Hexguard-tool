@@ -650,6 +650,8 @@ export type GuildSnapshotRecord = {
   id: string;
   created_at: string;
   byte_size: number;
+  /** 'incident' for automatic pre-rollback snapshots (post-damage state); otherwise manual/daily. */
+  origin?: string | null;
 };
 
 export async function getGuildSnapshotSettings(guildId: string) {
@@ -688,7 +690,7 @@ export async function listGuildSnapshots(guildId: string): Promise<GuildSnapshot
   const rows = (await db(
     'guild_snapshots?guild_id=eq.' +
       encodeURIComponent(guildId) +
-      '&select=id,created_at,byte_size&order=created_at.desc&limit=100',
+      '&select=id,created_at,byte_size,origin:snapshot->>origin&order=created_at.desc&limit=100',
   )) as GuildSnapshotRecord[];
   if (rows.length > 7) {
     const keep = rows.slice(0, 7);

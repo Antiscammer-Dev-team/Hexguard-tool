@@ -341,9 +341,15 @@ function summarize(plan: RestorePlan, es: boolean) {
 export async function handleSnapshotRestoreCommand(i: ChatInputCommandInteraction) {
   if (!i.guild) return;
   const es = i.locale.toLowerCase().startsWith('es');
-  const index = i.options.getInteger('number') ?? 1;
+  const requested = i.options.getInteger('number');
   const snapshots = await listGuildSnapshots(i.guild.id);
-  const meta = snapshots[index - 1];
+  const index = requested ?? 1;
+  // Without an explicit number, never default to an automatic incident snapshot: it captures the
+  // damaged state and would hide the useful restore point.
+  const meta =
+    requested === null
+      ? (snapshots.find((item) => item.origin !== 'incident') ?? snapshots[0])
+      : snapshots[index - 1];
   if (!meta) {
     await i.editReply(
       es
