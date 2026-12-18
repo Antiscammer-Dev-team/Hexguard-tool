@@ -27,6 +27,7 @@ const CATEGORY_INFO: Record<
       'joingate',
       'automod-phishing',
       'ghost-pings',
+      'automod-pack',
     ],
   },
   recovery: {
@@ -45,7 +46,17 @@ const CATEGORY_INFO: Record<
     en: 'Audit',
     es: 'Auditoría',
     emoji: 'audit',
-    commands: ['audit', 'check', 'score', 'report', 'whocan', 'botcheck', 'invites', 'history'],
+    commands: [
+      'audit',
+      'check',
+      'score',
+      'report',
+      'whocan',
+      'botcheck',
+      'invites',
+      'history',
+      'webhooks',
+    ],
   },
   tickets: {
     en: 'Tickets',

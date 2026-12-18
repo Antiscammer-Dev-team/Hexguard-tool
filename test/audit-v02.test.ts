@@ -128,6 +128,8 @@ describe('v0.2 configuration audit', () => {
       'botcheck',
       'invites',
       'history',
+      'webhooks',
+      'automod-pack',
     ]);
   });
 });

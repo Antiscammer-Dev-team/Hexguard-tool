@@ -1511,5 +1511,90 @@
         "type": 6
       }
     ]
+  },
+  {
+    "name": "webhooks",
+    "nameEs": "webhooks",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Review webhooks: who made them, where, and how old",
+      "es": "Revisa los webhooks: quién los creó, dónde y su antigüedad"
+    },
+    "permission": "Discord permission: 536870912",
+    "permissionEs": "Permiso de Discord: 536870912",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "audit",
+        "nameEs": "auditar",
+        "description": {
+          "en": "List every webhook in this server",
+          "es": "Lista todos los webhooks del servidor"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "automod-pack",
+    "nameEs": "paquete-automod",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Native AutoMod rule that blocks disguised links",
+      "es": "Regla nativa de AutoMod que bloquea enlaces disfrazados"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "install",
+        "nameEs": "instalar",
+        "description": {
+          "en": "Install or update the obfuscated-link rule",
+          "es": "Instala o actualiza la regla de enlaces ocultos"
+        },
+        "options": [
+          {
+            "name": "alert_channel",
+            "nameEs": "canal_alertas",
+            "description": {
+              "en": "Optional channel for AutoMod alerts",
+              "es": "Canal opcional para alertas de AutoMod"
+            },
+            "required": false,
+            "type": 7
+          }
+        ]
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show whether the rule is installed",
+          "es": "Muestra si la regla está instalada"
+        },
+        "options": []
+      },
+      {
+        "name": "remove",
+        "nameEs": "quitar",
+        "description": {
+          "en": "Remove the rule",
+          "es": "Quita la regla"
+        },
+        "options": []
+      }
+    ],
+    "options": []
   }
 ]

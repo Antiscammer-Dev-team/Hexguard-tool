@@ -65,6 +65,7 @@ export const auditCommand = new SlashCommandBuilder()
     s
       .setName('webhooks')
       .setNameLocalizations(names('webhooks'))
+      .setNameLocalizations(names('webhooks'))
       .setDescription('Audit server webhooks')
       .setDescriptionLocalizations(
         descriptions('Audit server webhooks', 'Audita los webhooks del servidor'),
@@ -1663,6 +1664,82 @@ export const historyCommand = new SlashCommandBuilder()
       .setRequired(true),
   );
 
+export const webhooksCommand = new SlashCommandBuilder()
+  .setName('webhooks')
+  .setNameLocalizations(names('webhooks'))
+  .setDescription('Review webhooks: who made them, where, and how old')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Review webhooks: who made them, where, and how old',
+      'Revisa los webhooks: quién los creó, dónde y su antigüedad',
+    ),
+  )
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageWebhooks)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('audit')
+      .setNameLocalizations(names('auditar'))
+      .setDescription('List every webhook in this server')
+      .setDescriptionLocalizations(
+        descriptions('List every webhook in this server', 'Lista todos los webhooks del servidor'),
+      ),
+  );
+
+export const automodPackCommand = new SlashCommandBuilder()
+  .setName('automod-pack')
+  .setNameLocalizations(names('paquete-automod'))
+  .setDescription('Native AutoMod rule that blocks disguised links')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Native AutoMod rule that blocks disguised links',
+      'Regla nativa de AutoMod que bloquea enlaces disfrazados',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('install')
+      .setNameLocalizations(names('instalar'))
+      .setDescription('Install or update the obfuscated-link rule')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Install or update the obfuscated-link rule',
+          'Instala o actualiza la regla de enlaces ocultos',
+        ),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('alert_channel')
+          .setNameLocalizations(names('canal_alertas'))
+          .setDescription('Optional channel for AutoMod alerts')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Optional channel for AutoMod alerts',
+              'Canal opcional para alertas de AutoMod',
+            ),
+          )
+          .addChannelTypes(ChannelType.GuildText),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('status')
+      .setNameLocalizations(names('estado'))
+      .setDescription('Show whether the rule is installed')
+      .setDescriptionLocalizations(
+        descriptions('Show whether the rule is installed', 'Muestra si la regla está instalada'),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('remove')
+      .setNameLocalizations(names('quitar'))
+      .setDescription('Remove the rule')
+      .setDescriptionLocalizations(descriptions('Remove the rule', 'Quita la regla')),
+  );
+
 export const commands = [
   joinGateCommand,
   autoModPhishingCommand,
@@ -1689,4 +1766,6 @@ export const commands = [
   botCheckCommand,
   invitesCommand,
   historyCommand,
+  webhooksCommand,
+  automodPackCommand,
 ];
