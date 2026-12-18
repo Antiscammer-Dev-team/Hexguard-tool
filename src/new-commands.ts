@@ -170,7 +170,12 @@ export function accountAgeDays(id: string, now = Date.now()): number {
   return Math.floor((now - Number(SnowflakeUtil.timestampFrom(id))) / 86_400_000);
 }
 
-async function handleBotCheck(i: ChatInputCommandInteraction, guild: Guild) {
+/** /botcheck. `guild` is null when run from a DM or a server without Hexguard (user install). */
+export async function handleBotCheck(
+  i: ChatInputCommandInteraction,
+  guild: Guild | null,
+  extraLine?: string,
+) {
   const spanish = isSpanishLocale(i.locale);
   const inviteUrl = i.options.getString('invite_url');
   const invite = inviteUrl ? parseBotInvite(inviteUrl) : null;
@@ -224,7 +229,10 @@ async function handleBotCheck(i: ChatInputCommandInteraction, guild: Guild) {
       (spanish ? 'Cuenta creada hace ' + age + ' días.' : 'Account created ' + age + ' days ago.') +
       (age < 30 ? (spanish ? ' Muy nueva: más cuidado.' : ' Very new: take extra care.') : ''),
   );
-  if (guild.members.cache.has(user.id) || (await guild.members.fetch(user.id).catch(() => null)))
+  if (
+    guild &&
+    (guild.members.cache.has(user.id) || (await guild.members.fetch(user.id).catch(() => null)))
+  )
     notes.push(
       emoji('info') + (spanish ? ' Ya está en este servidor.' : ' Already in this server.'),
     );
@@ -269,7 +277,7 @@ async function handleBotCheck(i: ChatInputCommandInteraction, guild: Guild) {
     .setColor(COLOR)
     .setTitle(emoji('bot') + ' ' + (spanish ? 'Revisión de bot: ' : 'Bot check: ') + user.username)
     .setThumbnail(user.displayAvatarURL())
-    .setDescription(notes.join('\n'))
+    .setDescription((extraLine ? [...notes, '', extraLine] : notes).join('\n'))
     .setFooter({ text: 'ID ' + user.id });
   await i.editReply({ embeds: [embed] });
 }

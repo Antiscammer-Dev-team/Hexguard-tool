@@ -16,6 +16,7 @@ const COMMAND_FIELDS = [
   'description_localizations',
   'default_member_permissions',
   'contexts',
+  'integration_types',
   'dm_permission',
   'type',
 ] as const;
@@ -46,7 +47,11 @@ export function normalizeCommands(value: unknown): CommandPayload[] {
     if (!command || typeof command !== 'object')
       throw new Error('Discord returned an invalid command');
     const source = command as Record<string, unknown>;
-    return Object.fromEntries(COMMAND_FIELDS.map((field) => [field, source[field] ?? null]));
+    // Discord reports integration_types [0] (guild install) for commands that never set it.
+    const defaults: Record<string, unknown> = { integration_types: [0] };
+    return Object.fromEntries(
+      COMMAND_FIELDS.map((field) => [field, source[field] ?? defaults[field] ?? null]),
+    );
   });
 }
 

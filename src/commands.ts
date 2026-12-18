@@ -1,4 +1,5 @@
 import {
+  ApplicationIntegrationType,
   ChannelType,
   InteractionContextType,
   PermissionFlagsBits,
@@ -1581,6 +1582,71 @@ export const whoCanCommand = new SlashCommandBuilder()
       ),
   );
 
+/** User-installable commands: work in servers (guild or user install), DMs and group DMs. */
+export const USER_APP_INTEGRATIONS = [
+  ApplicationIntegrationType.GuildInstall,
+  ApplicationIntegrationType.UserInstall,
+];
+export const USER_APP_CONTEXTS = [
+  InteractionContextType.Guild,
+  InteractionContextType.BotDM,
+  InteractionContextType.PrivateChannel,
+];
+
+export const checkLinkCommand = new SlashCommandBuilder()
+  .setName('check-link')
+  .setNameLocalizations(names('revisar-enlace'))
+  .setDescription('Check if a link or message looks like a scam (works in DMs too)')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Check if a link or message looks like a scam (works in DMs too)',
+      'Comprueba si un enlace o mensaje parece una estafa (también en DMs)',
+    ),
+  )
+  .setIntegrationTypes(USER_APP_INTEGRATIONS)
+  .setContexts(USER_APP_CONTEXTS)
+  .addStringOption((o) =>
+    o
+      .setName('url')
+      .setNameLocalizations(names('enlace'))
+      .setDescription('The link, or the whole suspicious message')
+      .setDescriptionLocalizations(
+        descriptions(
+          'The link, or the whole suspicious message',
+          'El enlace o el mensaje sospechoso entero',
+        ),
+      )
+      .setMaxLength(1000)
+      .setRequired(true),
+  );
+
+export const checkInviteCommand = new SlashCommandBuilder()
+  .setName('check-invite')
+  .setNameLocalizations(names('revisar-invitacion'))
+  .setDescription('Check a Discord server invite before you join (works in DMs too)')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Check a Discord server invite before you join (works in DMs too)',
+      'Revisa una invitación a un servidor antes de entrar (también en DMs)',
+    ),
+  )
+  .setIntegrationTypes(USER_APP_INTEGRATIONS)
+  .setContexts(USER_APP_CONTEXTS)
+  .addStringOption((o) =>
+    o
+      .setName('invite')
+      .setNameLocalizations(names('invitacion'))
+      .setDescription('The invite link or code (discord.gg/...)')
+      .setDescriptionLocalizations(
+        descriptions(
+          'The invite link or code (discord.gg/...)',
+          'El enlace o código de invitación (discord.gg/...)',
+        ),
+      )
+      .setMaxLength(200)
+      .setRequired(true),
+  );
+
 export const botCheckCommand = new SlashCommandBuilder()
   .setName('botcheck')
   .setNameLocalizations(names('revisarbot'))
@@ -1591,8 +1657,8 @@ export const botCheckCommand = new SlashCommandBuilder()
       'Revisa un bot antes de añadirlo: verificado, antigüedad, permisos que pide',
     ),
   )
-  .setDefaultMemberPermissions(manage)
-  .setContexts(InteractionContextType.Guild)
+  .setIntegrationTypes(USER_APP_INTEGRATIONS)
+  .setContexts(USER_APP_CONTEXTS)
   .addStringOption((o) =>
     o
       .setName('bot_id')
@@ -1991,6 +2057,8 @@ export const commands = [
   lockdownCommand,
   whoCanCommand,
   botCheckCommand,
+  checkLinkCommand,
+  checkInviteCommand,
   invitesCommand,
   historyCommand,
   webhooksCommand,
