@@ -1,3 +1,12 @@
+import {
+  ANNOUNCE_MODE_MULTIPLIER,
+  DEFAULT_CLUSTER_OPTIONS,
+  JoinClusterTracker,
+  effectiveJoinThreshold,
+  findJoinClusters,
+  parseDurationMinutes,
+  setAnnounceMode,
+} from './join-clusters.js';
 import { isInvitePaused, pauseInvites, resumeInvites } from './invite-pause.js';
 import { formatSecurityTactic, type SecurityTactic } from './tactics.js';
 import {
@@ -38,6 +47,8 @@ import { recordDashboardChange } from './dashboard-api.js';
 import { emoji } from './emojis.js';
 const LOCKDOWN_MS = 30 * 60 * 1000,
   NEW_ACCOUNT_TIMEOUT_MS = 10 * 60 * 1000;
+const clusterTracker = new JoinClusterTracker(),
+  clusterAlerted = new Map<string, number>();
 const joinWindow = new RaidJoinWindow(),
   alertCooldowns = new Map<string, number>(),
   unlockTimers = new Map<string, ReturnType<typeof setTimeout>>(),
@@ -845,6 +856,93 @@ function queueNewAccountAlert(guild: Guild, settings: RaidSettings, memberId: st
   entry.batch.add(memberId);
 }
 
+async function handleJoinClusters(member: GuildMember, settings: RaidSettings, now: number) {
+  const samples = clusterTracker.record(
+    member.guild.id,
+    {
+      userId: member.id,
+      username: member.user.username,
+      displayName: member.displayName,
+      avatarHash: member.user.avatar,
+      createdTimestamp: member.user.createdTimestamp,
+      joinedTimestamp: now,
+      bot: member.user.bot,
+    },
+    DEFAULT_CLUSTER_OPTIONS.windowSeconds,
+  );
+  const clusters = findJoinClusters(samples, {
+    now,
+    newAccountDays: Math.max(settings.minAccountAgeDays, 1),
+  });
+  for (const cluster of clusters) {
+    const key = member.guild.id + ':' + cluster.key;
+    const last = clusterAlerted.get(key) ?? 0;
+    if (now - last < 120_000) continue;
+    clusterAlerted.set(key, now);
+    let timedOut = 0;
+    if (settings.newAccountAction === 'timeout') {
+      for (const id of cluster.memberIds) {
+        const m = member.guild.members.cache.get(id);
+        if (!m?.moderatable) continue;
+        await m
+          .timeout(NEW_ACCOUNT_TIMEOUT_MS, 'Hexguard Raid Mode: suspicious join cluster')
+          .then(() => (timedOut += 1))
+          .catch(() => undefined);
+      }
+    }
+    await sendLog(
+      member.guild,
+      settings,
+      'Hexguard · Suspicious join cluster',
+      cluster.memberIds.length +
+        ' recent joins look linked: ' +
+        cluster.reasons.join(', ') +
+        '.\nNew accounts: ' +
+        cluster.newAccounts +
+        '\nMembers: ' +
+        cluster.memberIds
+          .slice(0, 20)
+          .map((id) => '<@' + id + '>')
+          .join(' ') +
+        (timedOut ? '\nTimed out: ' + timedOut + ' (10 min).' : '\nAlert only; no action taken.'),
+      0xe67e22,
+      'join-flood',
+    );
+    await safeRecordRaidEvent(member.guild.id, 'raid.join_cluster', {
+      reasons: cluster.reasons,
+      members: cluster.memberIds.length,
+      newAccounts: cluster.newAccounts,
+      timedOut,
+    });
+  }
+}
+
+export async function handleRaidModeCommand(i: ChatInputCommandInteraction): Promise<boolean> {
+  if (i.commandName !== 'raidmode') return false;
+  const guild = i.guild;
+  if (!guild) return true;
+  const sub = i.options.getSubcommand();
+  if (sub === 'off') {
+    setAnnounceMode(guild.id, 0);
+    await i.editReply('Announcement mode is off. Normal join thresholds apply again.');
+    return true;
+  }
+  const minutes = parseDurationMinutes(i.options.getString('duration', true));
+  if (!minutes) {
+    await i.editReply('Use a duration like `30m` or `2h` (max 24h).');
+    return true;
+  }
+  const until = setAnnounceMode(guild.id, minutes)!;
+  await i.editReply(
+    'Announcement mode on until <t:' +
+      Math.floor(until / 1000) +
+      ':t>. The join-burst threshold is ×' +
+      ANNOUNCE_MODE_MULTIPLIER +
+      ', but similar-name clusters, shared avatars and new-account bursts are still detected.',
+  );
+  return true;
+}
+
 export function registerRaidProtection(client: Client) {
   client.on(Events.GuildMemberAdd, async (member: GuildMember) => {
     if (member.id === member.client.user?.id) return;
@@ -853,8 +951,10 @@ export function registerRaidProtection(client: Client) {
       if (!settings.enabled) return;
       const now = Date.now(),
         count = joinWindow.record(member.guild.id, now, settings.windowSeconds);
+      const threshold = effectiveJoinThreshold(settings.joinThreshold, member.guild.id, now);
+      if (!member.user.bot) await handleJoinClusters(member, settings, now);
       const nextAlert = alertCooldowns.get(member.guild.id) ?? 0;
-      if (isRaidThresholdReached(count, settings.joinThreshold) && now >= nextAlert) {
+      if (isRaidThresholdReached(count, threshold) && now >= nextAlert) {
         alertCooldowns.set(member.guild.id, now + 60_000);
         await sendLog(
           member.guild,
@@ -864,7 +964,8 @@ export function registerRaidProtection(client: Client) {
             ' members joined within ' +
             settings.windowSeconds +
             ' seconds (threshold ' +
-            settings.joinThreshold +
+            threshold +
+            (threshold !== settings.joinThreshold ? ', announcement mode' : '') +
             '). No punitive response is enabled by default.',
           0xe67e22,
           'join-flood',

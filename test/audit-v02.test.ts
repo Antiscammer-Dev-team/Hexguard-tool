@@ -121,6 +121,7 @@ describe('v0.2 configuration audit', () => {
       'tickets',
       'antinuke',
       'raid',
+      'raidmode',
       'lockdown',
     ]);
   });
