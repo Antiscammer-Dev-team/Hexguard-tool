@@ -47,7 +47,10 @@ function menus(answers: QuestionnaireAnswers, locale: 'en' | 'es') {
       .setPlaceholder(placeholder)
       .addOptions(
         keys.map((key) => ({
-          label: labels[key][locale].slice(0, 100),
+          label: (multi ? labels[key][locale] : `${placeholder}: ${labels[key][locale]}`).slice(
+            0,
+            100,
+          ),
           value: key,
           default: selected.includes(key),
         })),
