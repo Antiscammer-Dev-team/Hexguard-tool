@@ -274,7 +274,7 @@ export function buildEvasionAlert(member: GuildMember, match: EvasionMatch, auto
     new ButtonBuilder()
       .setCustomId('banevasion:ban:' + member.id)
       .setLabel('Ban')
-      .setEmoji(buttonEmoji('nuke'))
+      .setEmoji(buttonEmoji('ban'))
       .setStyle(ButtonStyle.Danger)
       .setDisabled(autoBanned),
     new ButtonBuilder()
