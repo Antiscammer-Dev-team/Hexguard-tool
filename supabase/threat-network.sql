@@ -31,4 +31,7 @@ alter table public.threat_network_settings enable row level security;
 alter table public.threat_reports enable row level security;
 alter table public.threat_appeals enable row level security;
 -- No policies: only the service role (bot) can read/write.
+grant select, insert, update, delete on public.threat_network_settings, public.threat_reports, public.threat_appeals to service_role;
+grant usage, select on all sequences in schema public to service_role;
+notify pgrst, 'reload schema';
 -- Down: drop table if exists public.threat_appeals, public.threat_reports, public.threat_network_settings;
