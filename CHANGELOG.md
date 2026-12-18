@@ -11,6 +11,7 @@ All notable changes to Hexguard are documented here.
 
 ### Fixed
 
+- Fix Spanish mobile labels on Trust & Safety tables, localize the controlled-test scenario names, and prevent the ambient background glow from overflowing narrow viewports.
 - `/health` reports Discord readiness after a 90-second startup grace period; `/live` remains an always-200 liveness probe.
 - Sign dashboard security-preset previews with `SESSION_SECRET` so they survive deploys and reject stale managed settings.
 - Use the shared managed-settings fingerprint when applying presets through `/setup`.

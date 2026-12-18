@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 const docsDirectory = fileURLToPath(new URL('../docs/', import.meta.url));
 const trustPagePath = resolve(docsDirectory, 'trust.html');
 const trustPage = readFileSync(trustPagePath, 'utf8');
+const trustStylesheet = readFileSync(resolve(docsDirectory, 'style.css'), 'utf8');
+const siteScript = readFileSync(resolve(docsDirectory, 'site.js'), 'utf8');
 
 describe('Trust & Safety page', () => {
   it('exists and documents the live Recommended permission integer', () => {
@@ -21,6 +23,30 @@ describe('Trust & Safety page', () => {
     expect(existsSync(resolve(docsDirectory, 'media/hexguard-raid-nuke-test.mp4'))).toBe(true);
     expect(trustPage).not.toMatch(/<video[^>]*\bautoplay\b/);
     expect(trustPage).not.toContain('Demo video coming soon.');
+  });
+
+  it('provides Spanish labels for every responsive trust-table cell', () => {
+    const labeledCells = Array.from(trustPage.matchAll(/<td\b[^>]*>/g), (match) => match[0]).filter(
+      (cell) => /\bdata-label=/.test(cell),
+    );
+
+    expect(labeledCells.length).toBeGreaterThan(0);
+    for (const cell of labeledCells) {
+      expect(cell, 'Every responsive table cell needs a Spanish label').toMatch(/\bdata-label-es=/);
+    }
+
+    expect(trustPage).toContain('data-en="Raid flood" data-es="Flood de raid"');
+    expect(trustPage).toContain('data-en="Nuke" data-es="Nuke (borrado masivo)"');
+    expect(siteScript).toContain('document.documentElement.lang=lang');
+    expect(trustStylesheet).toContain("html[lang='es'] .data-table td[data-label-es]::before");
+    expect(trustStylesheet).toContain("html[lang='es'] .comparison td[data-label-es]:not(:first-child)::before");
+  });
+
+  it('keeps the ambient background glow within narrow viewports', () => {
+    expect(trustStylesheet).toContain(
+      '.ambient-two{right:0;left:auto;transform:none;width:min(420px,70vw);height:min(420px,70vw);max-width:100vw}',
+    );
+    expect(trustStylesheet).toContain('html,body{max-width:100%;overflow-x:clip}');
   });
 
   it('resolves every local link and fragment on the page', () => {
