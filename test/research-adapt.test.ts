@@ -72,7 +72,7 @@ describe('new scam patterns', () => {
   });
   it('flags risky executable attachments only', () => {
     expect(riskyAttachment('Game_Setup.exe')).toBe('exe');
-    expect(riskyAttachment('mods.jar')).toBe('jar');
+    expect(riskyAttachment('mods.jar')).toBeNull(); // Minecraft mods are legit .jar files
     expect(riskyAttachment('screenshot.png')).toBeNull();
     expect(riskyAttachment('exe')).toBeNull();
   });
