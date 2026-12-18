@@ -1,7 +1,15 @@
-name: Publish release notes to Discord
+name: Publish release notes to Discord (manual fallback)
+# Releases are announced automatically by the Hexguard bot itself (src/release-announcer.ts),
+# so the embed can use Hexguard's application emojis. This webhook workflow is kept only as
+# a manual fallback, e.g. if the bot is down. It no longer runs on every release, so a
+# release is never announced twice.
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to post through the webhook (e.g. v1.1.0)
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -11,23 +19,23 @@ jobs:
       - name: Publish branded release embed
         env:
           WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
-          RELEASE_NAME: ${{ github.event.release.name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          RELEASE_URL: ${{ github.event.release.html_url }}
-          RELEASE_BODY: ${{ github.event.release.body }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           test -n "$WEBHOOK_URL" || { echo "Missing DISCORD_RELEASE_WEBHOOK_URL secret"; exit 1; }
-          jq -n --arg name "$RELEASE_NAME" --arg tag "$RELEASE_TAG" --arg url "$RELEASE_URL" --arg body "$RELEASE_BODY" '{
+          case "$RELEASE_TAG" in ''|*/*|*..*|*' '*) echo "Invalid tag."; exit 1;; esac
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --json name,tagName,url,body > release.json
+          jq '{
             username: "Hexguard Releases",
             avatar_url: "https://hexdrifter0.github.io/Hexguard-Discord-Bot/og-preview.svg",
             embeds: [{
-              title: ($name | if length > 0 then . else $tag end),
-              url: $url,
-              description: (if ($body | length) > 0 then . else "A new Hexguard release is available." end),
+              title: (.name | if length > 0 then . else null end) // .tagName,
+              url: .url,
+              description: (if (.body | length) > 0 then (.body | .[0:4000]) else "A new Hexguard release is available." end),
               color: 58879,
               author: {name: "HEXGUARD · RELEASE NOTES"},
-              footer: {text: ("Hexguard · " + $tag)},
+              footer: {text: ("Hexguard · " + .tagName)},
               timestamp: now | todate
             }]
-          }' > payload.json
+          }' release.json > payload.json
           curl --fail-with-body --silent --show-error -H "Content-Type: application/json" --data @payload.json "$WEBHOOK_URL"

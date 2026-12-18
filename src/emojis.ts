@@ -48,6 +48,8 @@ export const EMOJI = {
   salute: { name: 'hg_salute', fallback: '🫡' },
   happy: { name: 'hg_happy', fallback: '😄' },
   think: { name: 'hg_think', fallback: '🤔' },
+  partner: { name: 'hg_partner', fallback: '🤝' },
+  ticket: { name: 'hg_ticket', fallback: '🎫' },
 } as const;
 
 export type EmojiKey = keyof typeof EMOJI;
@@ -68,6 +70,15 @@ export function emoji(key: EmojiKey): string {
   const entry = EMOJI[key];
   const id = appEmojiIds.get(entry.name);
   return id ? '<:' + entry.name + ':' + id + '>' : entry.fallback;
+}
+
+/**
+ * Inline emoji by its application-emoji name (e.g. `hg_nuke`), for any file in
+ * assets/emojis/ including ones without an EMOJI key. Returns null until it is synced.
+ */
+export function emojiByName(name: string): string | null {
+  const id = appEmojiIds.get(name);
+  return id ? '<:' + name + ':' + id + '>' : null;
 }
 
 /** Emoji object for buttons and select menus. */

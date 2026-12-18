@@ -6,6 +6,8 @@ All notable changes to Hexguard are documented here.
 
 ### Added
 
+- Automatic release announcements: when a GitHub Release is published, the Hexguard bot posts a branded embed with Hexguard's own emojis in the official server's announcements channel and publishes it to followers. Owner-only `/announce preview` shows the embed privately first; `RELEASE_ANNOUNCE=off` disables it. The webhook release workflow is now a manual fallback, so releases are never posted twice.
+- `hg_partner` and `hg_ticket` emojis.
 - Automatic post-incident Anti-nuke rollback with actor-scoped audit planning, bounded incident journaling, cleanup and targeted snapshot restoration; configurable rollback mode.
 - Publish the bilingual Trust & Safety page with exact permission-bitfield decoding, enabled privileged intents, Supabase data/retention summary, revocation steps, security controls and controlled-test evidence.
 

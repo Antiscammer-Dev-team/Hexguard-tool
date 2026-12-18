@@ -146,6 +146,11 @@ import {
 } from './bot-screening.js';
 import { buttonEmoji, emoji, syncAppEmojis } from './emojis.js';
 import {
+  handleAnnounceCommand,
+  registerAnnounceCommand,
+  startReleaseAnnouncer,
+} from './release-announcer.js';
+import {
   BOT_LIST_STATS_INTERVAL_MS,
   DISCORDFORGE_HEARTBEAT_INTERVAL_MS,
   formatBotListResults,
@@ -280,6 +285,12 @@ client.once(Events.ClientReady, async (c) => {
   };
   sendForgeHeartbeat();
   setInterval(sendForgeHeartbeat, DISCORDFORGE_HEARTBEAT_INTERVAL_MS).unref();
+
+  // GitHub Releases → branded embed in the official server's announcements channel.
+  startReleaseAnnouncer(c);
+  void registerAnnounceCommand(c).catch((error) =>
+    console.error('Could not register /announce in the official server:', error),
+  );
 
   const savedGhostPingSettings = await getGhostPingSettings();
   for (const setting of savedGhostPingSettings) {
@@ -2276,6 +2287,10 @@ client.on(Events.InteractionCreate, async (i) => {
     return;
   }
   if (!i.isChatInputCommand() || !i.inGuild() || !i.guild) return;
+  if (i.commandName === 'announce') {
+    await handleAnnounceCommand(i);
+    return;
+  }
   if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
     await i.reply({
       content: i.locale.toLowerCase().startsWith('es')
