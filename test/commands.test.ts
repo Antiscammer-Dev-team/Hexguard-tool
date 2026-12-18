@@ -46,8 +46,16 @@ describe('slash command registry', () => {
   it('registers the owner-only Anti-nuke test-mode command', () => {
     const json = antiNukeCommand.toJSON();
     expect(json.name).toBe('antinuke');
-    expect(json.options?.map((option) => option.name)).toEqual(['test-mode']);
-    expect(json.options?.[0].name_localizations?.['es-ES']).toBe('modo_prueba');
+    expect(json.options?.map((option) => option.name)).toEqual(['rollback-mode', 'test-mode']);
+    expect(json.options?.[0].name_localizations?.['es-ES']).toBe('modo-rollback');
+    expect(json.options?.[0].options?.[0].choices?.map((choice) => choice.value)).toEqual([
+      'off',
+      'cleanup',
+      'cleanup_and_restore',
+    ]);
+    expect(
+      json.options?.find((option) => option.name === 'test-mode')?.name_localizations?.['es-ES'],
+    ).toBe('modo_prueba');
     expect(commands).toContain(antiNukeCommand);
   });
 

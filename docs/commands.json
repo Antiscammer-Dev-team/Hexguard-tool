@@ -1,5 +1,300 @@
 [
   {
+    "name": "joingate",
+    "nameEs": "controlacceso",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Configure opt-in member verification",
+      "es": "Configura la verificación opcional de miembros"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "on",
+        "nameEs": "activar",
+        "description": {
+          "en": "Enable member verification (opt-in)",
+          "es": "Activa la verificación de miembros"
+        },
+        "options": [
+          {
+            "name": "channel",
+            "nameEs": "canal",
+            "description": {
+              "en": "Verification channel",
+              "es": "Canal de verificación"
+            },
+            "required": true,
+            "type": 7
+          },
+          {
+            "name": "pending_role",
+            "nameEs": "rol_pendiente",
+            "description": {
+              "en": "Existing Pending role (created automatically if omitted)",
+              "es": "Rol Pending existente (se crea automáticamente si se omite)"
+            },
+            "required": false,
+            "type": 8
+          },
+          {
+            "name": "timeout_minutes",
+            "nameEs": "minutos_limite",
+            "description": {
+              "en": "Timeout before alert (1–1440; default 30)",
+              "es": "Tiempo antes del aviso (1–1440; por defecto 30)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "kick_on_timeout",
+            "nameEs": "expulsar_tras_limite",
+            "description": {
+              "en": "Opt in to kicking members after timeout (default false)",
+              "es": "Permite expulsar tras el límite (desactivado por defecto)"
+            },
+            "required": false,
+            "type": 5
+          }
+        ]
+      },
+      {
+        "name": "off",
+        "nameEs": "desactivar",
+        "description": {
+          "en": "Disable Join Gate and remove Pending from members",
+          "es": "Desactiva Join Gate y retira Pending de los miembros"
+        },
+        "options": []
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show Join Gate configuration",
+          "es": "Muestra la configuración de Join Gate"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "automod-phishing",
+    "nameEs": "automodphishing",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Preview and manage native Discord phishing/scam AutoMod rules",
+      "es": "Previsualiza y gestiona reglas nativas de AutoMod contra phishing y estafas"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "preview",
+        "nameEs": "previsualizar",
+        "description": {
+          "en": "Preview curated phishing/scam rules before applying",
+          "es": "Previsualiza reglas seleccionadas contra phishing y estafas"
+        },
+        "options": [
+          {
+            "name": "action",
+            "nameEs": "accion",
+            "description": {
+              "en": "Native AutoMod response",
+              "es": "Respuesta nativa de AutoMod"
+            },
+            "required": true,
+            "type": 3
+          },
+          {
+            "name": "alert_channel",
+            "nameEs": "canal_alertas",
+            "description": {
+              "en": "Required for alert actions",
+              "es": "Obligatorio para acciones de alerta"
+            },
+            "required": false,
+            "type": 7
+          }
+        ]
+      },
+      {
+        "name": "remove",
+        "nameEs": "eliminar",
+        "description": {
+          "en": "Remove only AutoMod rules created by Hexguard",
+          "es": "Elimina únicamente las reglas de AutoMod creadas por Hexguard"
+        },
+        "options": []
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show Hexguard phishing AutoMod status",
+          "es": "Muestra el estado de AutoMod contra phishing de Hexguard"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "soc-queue",
+    "nameEs": "cola_soc",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Configure the private SOC incident queue",
+      "es": "Configura la cola privada de incidentes del SOC"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "setup",
+        "nameEs": "configurar",
+        "description": {
+          "en": "Preview and secure a private SOC queue channel",
+          "es": "Previsualiza y protege un canal privado para la cola SOC"
+        },
+        "options": [
+          {
+            "name": "channel",
+            "nameEs": "canal",
+            "description": {
+              "en": "Text channel to secure and use as the SOC queue",
+              "es": "Canal de texto que se protegerá y usará como cola SOC"
+            },
+            "required": true,
+            "type": 7
+          }
+        ]
+      },
+      {
+        "name": "disable",
+        "nameEs": "desactivar",
+        "description": {
+          "en": "Disable queue mirroring without deleting cases or channel",
+          "es": "Desactiva la cola sin borrar casos ni el canal"
+        },
+        "options": []
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show private SOC queue status",
+          "es": "Muestra el estado de la cola SOC privada"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "snapshot",
+    "nameEs": "snapshot",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Manage daily structure-only server snapshots",
+      "es": "Gestiona snapshots diarios de la estructura del servidor"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "enable",
+        "nameEs": "activar",
+        "description": {
+          "en": "Opt in to daily snapshots (disabled by default)",
+          "es": "Activa los snapshots diarios (desactivados por defecto)"
+        },
+        "options": []
+      },
+      {
+        "name": "disable",
+        "nameEs": "desactivar",
+        "description": {
+          "en": "Disable automatic daily snapshots",
+          "es": "Desactiva los snapshots diarios"
+        },
+        "options": []
+      },
+      {
+        "name": "now",
+        "nameEs": "ahora",
+        "description": {
+          "en": "Save a structure-only snapshot now",
+          "es": "Guarda un snapshot de estructura ahora"
+        },
+        "options": []
+      },
+      {
+        "name": "list",
+        "nameEs": "lista",
+        "description": {
+          "en": "List the latest retained snapshots",
+          "es": "Lista los últimos snapshots conservados"
+        },
+        "options": []
+      },
+      {
+        "name": "restore",
+        "nameEs": "restaurar",
+        "description": {
+          "en": "Preview and confirm a guided restore from a snapshot",
+          "es": "Previsualiza y confirma una restauración guiada desde un snapshot"
+        },
+        "options": [
+          {
+            "name": "number",
+            "nameEs": "numero",
+            "description": {
+              "en": "Snapshot number from /snapshot list (1 = latest)",
+              "es": "Número del snapshot en /snapshot list (1 = el último)"
+            },
+            "required": false,
+            "type": 4
+          }
+        ]
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show snapshot opt-in and retention status",
+          "es": "Muestra el estado y la conservación de snapshots"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
     "name": "botscreening",
     "nameEs": "revisionbots",
     "category": "settings",
@@ -118,6 +413,83 @@
             "type": 6
           }
         ]
+      },
+      {
+        "name": "undo",
+        "nameEs": "deshacer",
+        "description": {
+          "en": "Undo a previously applied playbook by its run ID",
+          "es": "Deshace un playbook aplicado mediante su ID de ejecución"
+        },
+        "options": [
+          {
+            "name": "run_id",
+            "nameEs": "id_ejecucion",
+            "description": {
+              "en": "Run ID shown after a playbook is applied",
+              "es": "ID mostrado al aplicar el playbook"
+            },
+            "required": true,
+            "type": 3
+          }
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "ghost-pings",
+    "nameEs": "ghost-pings",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Opt in to short-lived Ghost Ping detection",
+      "es": "Activa la detección temporal de ghost pings"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "on",
+        "nameEs": "activar",
+        "description": {
+          "en": "Enable detection and choose its alert channel",
+          "es": "Activa la detección y elige el canal de alertas"
+        },
+        "options": [
+          {
+            "name": "log_channel",
+            "nameEs": "canal_registro",
+            "description": {
+              "en": "Channel for Ghost Ping alerts",
+              "es": "Canal para alertas de ghost pings"
+            },
+            "required": true,
+            "type": 7
+          }
+        ]
+      },
+      {
+        "name": "off",
+        "nameEs": "desactivar",
+        "description": {
+          "en": "Disable Ghost Ping detection",
+          "es": "Desactiva la detección de ghost pings"
+        },
+        "options": []
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show Ghost Ping detection status",
+          "es": "Muestra el estado de la detección de ghost pings"
+        },
+        "options": []
       }
     ],
     "options": []
@@ -536,6 +908,53 @@
     "options": []
   },
   {
+    "name": "antinuke",
+    "nameEs": "antinuke",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Run a safe 15-minute Anti-nuke test mode",
+      "es": "Ejecuta un modo de prueba Anti-nuke seguro durante 15 minutos"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "rollback-mode",
+        "nameEs": "modo-rollback",
+        "description": {
+          "en": "Set automatic post-incident rollback mode",
+          "es": "Configura el modo de rollback posterior al incidente"
+        },
+        "options": [
+          {
+            "name": "mode",
+            "description": {
+              "en": "Off, cleanup only, or cleanup and restore",
+              "es": "Off, cleanup only, or cleanup and restore"
+            },
+            "required": true,
+            "type": 3
+          }
+        ]
+      },
+      {
+        "name": "test-mode",
+        "nameEs": "modo_prueba",
+        "description": {
+          "en": "Toggle owner-inclusive, forced dry-run testing for 15 minutes",
+          "es": "Activa o detiene una prueba de 15 minutos que incluye al propietario y fuerza dry-run"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
     "name": "raid",
     "nameEs": "raid",
     "category": "settings",
@@ -625,15 +1044,6 @@
         "options": []
       },
       {
-        "name": "status",
-        "nameEs": "estado",
-        "description": {
-          "en": "Show Raid Mode status",
-          "es": "Muestra el estado de Raid Mode"
-        },
-        "options": []
-      },
-      {
         "name": "config",
         "nameEs": "config",
         "description": {
@@ -644,8 +1054,8 @@
           {
             "name": "mention_limit",
             "description": {
-              "en": "Límite total de menciones de AutoMod (por defecto 5)",
-              "es": "Límite total de menciones de AutoMod (por defecto 5)"
+              "en": "AutoMod mention total limit (default 5)",
+              "es": "AutoMod mention total limit (default 5)"
             },
             "required": false,
             "type": 4
@@ -653,8 +1063,8 @@
           {
             "name": "mention_protection_enabled",
             "description": {
-              "en": "Activa la protección nativa contra spam de menciones",
-              "es": "Activa la protección nativa contra spam de menciones"
+              "en": "Enable native mention spam protection",
+              "es": "Enable native mention spam protection"
             },
             "required": false,
             "type": 5
@@ -662,8 +1072,8 @@
           {
             "name": "message_threshold",
             "description": {
-              "en": "Mensajes en la ventana de ráfaga (por defecto 6)",
-              "es": "Mensajes en la ventana de ráfaga (por defecto 6)"
+              "en": "Messages in the burst window (default 6)",
+              "es": "Messages in the burst window (default 6)"
             },
             "required": false,
             "type": 4
@@ -671,8 +1081,8 @@
           {
             "name": "message_window",
             "description": {
-              "en": "Ventana de ráfaga en segundos (por defecto 5)",
-              "es": "Ventana de ráfaga en segundos (por defecto 5)"
+              "en": "Burst window in seconds (default 5)",
+              "es": "Burst window in seconds (default 5)"
             },
             "required": false,
             "type": 4
@@ -680,8 +1090,8 @@
           {
             "name": "repeat_threshold",
             "description": {
-              "en": "Mensajes idénticos (por defecto 4)",
-              "es": "Mensajes idénticos (por defecto 4)"
+              "en": "Identical messages (default 4)",
+              "es": "Identical messages (default 4)"
             },
             "required": false,
             "type": 4
@@ -689,8 +1099,8 @@
           {
             "name": "repeat_window",
             "description": {
-              "en": "Ventana de mensajes repetidos en segundos (por defecto 10)",
-              "es": "Ventana de mensajes repetidos en segundos (por defecto 10)"
+              "en": "Repeated-message window in seconds (default 10)",
+              "es": "Repeated-message window in seconds (default 10)"
             },
             "required": false,
             "type": 4
@@ -698,8 +1108,8 @@
           {
             "name": "timeout_minutes",
             "description": {
-              "en": "Duración del timeout en minutos; 0 lo desactiva (por defecto 10)",
-              "es": "Duración del timeout en minutos; 0 lo desactiva (por defecto 10)"
+              "en": "Timeout in minutes; 0 disables it (default 10)",
+              "es": "Timeout in minutes; 0 disables it (default 10)"
             },
             "required": false,
             "type": 4
@@ -707,8 +1117,8 @@
           {
             "name": "webhook_threshold",
             "description": {
-              "en": "Mensajes de webhook en su ventana (por defecto 6)",
-              "es": "Mensajes de webhook en su ventana (por defecto 6)"
+              "en": "Webhook messages in its window (default 6)",
+              "es": "Webhook messages in its window (default 6)"
             },
             "required": false,
             "type": 4
@@ -716,8 +1126,8 @@
           {
             "name": "webhook_window",
             "description": {
-              "en": "Ventana de webhook en segundos (por defecto 5)",
-              "es": "Ventana de webhook en segundos (por defecto 5)"
+              "en": "Webhook window in seconds (default 5)",
+              "es": "Webhook window in seconds (default 5)"
             },
             "required": false,
             "type": 4
@@ -725,8 +1135,8 @@
           {
             "name": "webhook_action",
             "description": {
-              "en": "Respuesta al spam de webhooks",
-              "es": "Respuesta al spam de webhooks"
+              "en": "Webhook spam response",
+              "es": "Webhook spam response"
             },
             "required": false,
             "type": 3
@@ -734,8 +1144,8 @@
           {
             "name": "message_flood_enabled",
             "description": {
-              "en": "Activa o desactiva la detección de inundaciones de mensajes",
-              "es": "Activa o desactiva la detección de inundaciones de mensajes"
+              "en": "Enable or disable message flood detection",
+              "es": "Enable or disable message flood detection"
             },
             "required": false,
             "type": 5
@@ -757,6 +1167,15 @@
         "description": {
           "en": "Remove Hexguard-managed anti-raid AutoMod rules",
           "es": "Elimina las reglas anti-raid de AutoMod gestionadas por Hexguard"
+        },
+        "options": []
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show Raid Mode status",
+          "es": "Muestra el estado de Raid Mode"
         },
         "options": []
       }

@@ -4,6 +4,10 @@ All notable changes to Hexguard are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Automatic post-incident Anti-nuke rollback with actor-scoped audit planning, bounded incident journaling, cleanup and targeted snapshot restoration; configurable rollback mode.
+
 ### Fixed
 
 - `/health` reports Discord readiness after a 90-second startup grace period; `/live` remains an always-200 liveness probe.

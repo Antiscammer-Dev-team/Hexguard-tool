@@ -27,6 +27,7 @@ export const DEFAULT_ANTINUKE_SETTINGS = {
   responseAction: 'none' as AntiNukeResponseAction,
   quarantineRoleId: null as string | null,
   timeoutMinutes: 60,
+  rollbackMode: 'cleanup_and_restore' as 'off' | 'cleanup' | 'cleanup_and_restore',
 };
 
 export type AntiNukeSettings = typeof DEFAULT_ANTINUKE_SETTINGS;
@@ -495,6 +496,12 @@ export function validateAntiNukeSettings(
       ),
     };
   }
+  const rollbackMode = input.rollbackMode ?? 'cleanup_and_restore';
+  if (!['off', 'cleanup', 'cleanup_and_restore'].includes(String(rollbackMode))) {
+    return {
+      error: error('Select a valid rollback mode.', 'Selecciona un modo de rollback válido.'),
+    };
+  }
   const timeoutMinutes = input.timeoutMinutes ?? 60;
   if (
     typeof timeoutMinutes !== 'number' ||
@@ -543,6 +550,7 @@ export function validateAntiNukeSettings(
       responseAction: responseAction as AntiNukeResponseAction,
       quarantineRoleId: quarantineRoleId as string | null,
       timeoutMinutes,
+      rollbackMode: rollbackMode as AntiNukeSettings['rollbackMode'],
     },
   };
 }

@@ -43,6 +43,7 @@ export type GuildStructureSnapshot = {
   roles: SnapshotRole[];
   channels: SnapshotChannel[];
   settings: {
+    name?: string;
     verification_level: number;
     default_message_notifications: number;
     explicit_content_filter: number;
@@ -137,6 +138,7 @@ export async function captureGuildStructure(guild: Guild): Promise<GuildStructur
     roles: roleList,
     channels: channelList,
     settings: {
+      name: guild.name,
       verification_level: guild.verificationLevel,
       default_message_notifications: guild.defaultMessageNotifications,
       explicit_content_filter: guild.explicitContentFilter,

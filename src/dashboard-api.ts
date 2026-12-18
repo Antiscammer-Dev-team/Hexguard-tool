@@ -352,7 +352,7 @@ async function loadFullAntiNukeSettings(guildId: string): Promise<AntiNukeSettin
     db(
       'antinuke_settings?guild_id=eq.' +
         guildId +
-        '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes',
+        '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes,rollback_mode',
     ),
     db('antinuke_trusted_users?guild_id=eq.' + guildId + '&select=user_id,expires_at'),
     db('antinuke_trusted_roles?guild_id=eq.' + guildId + '&select=role_id'),
@@ -381,6 +381,9 @@ async function loadFullAntiNukeSettings(guildId: string): Promise<AntiNukeSettin
     quarantineRoleId:
       typeof saved.quarantine_role_id === 'string' ? saved.quarantine_role_id : null,
     timeoutMinutes: Number(saved.timeout_minutes ?? 60),
+    rollbackMode: ['off', 'cleanup', 'cleanup_and_restore'].includes(saved.rollback_mode)
+      ? saved.rollback_mode
+      : 'cleanup_and_restore',
   };
 }
 
@@ -414,6 +417,18 @@ const antiNukeSettingsLoader = createAntiNukeSettingsLoader<AntiNukeSettings>({
   isMissingSchemaError: isMissingAntiNukeSchemaError,
   warn: (...values) => console.warn(...values),
 });
+
+export async function setAntiNukeRollbackMode(
+  guildId: string,
+  rollbackMode: AntiNukeSettings['rollbackMode'],
+) {
+  await db('antinuke_settings?on_conflict=guild_id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ guild_id: guildId, rollback_mode: rollbackMode }),
+  });
+  antiNukeSettingsLoader.clear(guildId);
+}
 
 export async function getAntiNukeSettings(guildId: string): Promise<AntiNukeSettings> {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -1184,7 +1199,7 @@ export async function getSecurityPresetConfiguration(guildId: string): Promise<{
     db(
       'antinuke_settings?guild_id=eq.' +
         encodeURIComponent(guildId) +
-        '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes',
+        '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes,rollback_mode',
     ),
     (async () => {
       try {
@@ -2361,8 +2376,15 @@ export function startDashboardServer(
             db(
               'antinuke_settings?guild_id=eq.' +
                 id +
-                '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes',
-            ),
+                '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes,rollback_mode',
+            ).catch((error) => {
+              if (!isMissingAntiNukeSchemaError(error)) throw error;
+              return db(
+                'antinuke_settings?guild_id=eq.' +
+                  id +
+                  '&select=enabled,log_channel_id,channel_delete_threshold,channel_create_threshold,role_delete_threshold,role_create_threshold,ban_kick_threshold,window_seconds,cooldown_seconds,actions_enabled,dry_run,response_action,quarantine_role_id,timeout_minutes',
+              );
+            }),
             db('antinuke_trusted_users?guild_id=eq.' + id + '&select=user_id,expires_at'),
             db('antinuke_trusted_roles?guild_id=eq.' + id + '&select=role_id'),
           ]);
@@ -2558,29 +2580,61 @@ export function startDashboardServer(
               return;
             }
           }
-          await db('antinuke_settings?on_conflict=guild_id', {
-            method: 'POST',
-            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-            body: JSON.stringify({
-              guild_id: id,
-              enabled: value.enabled,
-              log_channel_id: value.logChannelId,
-              channel_delete_threshold: value.channelDeleteThreshold,
-              channel_create_threshold: value.channelCreateThreshold,
-              role_delete_threshold: value.roleDeleteThreshold,
-              role_create_threshold: value.roleCreateThreshold,
-              ban_kick_threshold: value.banKickThreshold,
-              window_seconds: value.windowSeconds,
-              cooldown_seconds: value.cooldownSeconds,
-              actions_enabled: value.actionsEnabled,
-              dry_run: value.dryRun,
-              response_action: value.responseAction,
-              quarantine_role_id: value.quarantineRoleId,
-              timeout_minutes: value.timeoutMinutes,
-              updated_by: current.value.user.id,
-              updated_at: new Date().toISOString(),
-            }),
-          });
+          let rollbackModePersisted = true;
+          try {
+            await db('antinuke_settings?on_conflict=guild_id', {
+              method: 'POST',
+              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+              body: JSON.stringify({
+                guild_id: id,
+                enabled: value.enabled,
+                log_channel_id: value.logChannelId,
+                channel_delete_threshold: value.channelDeleteThreshold,
+                channel_create_threshold: value.channelCreateThreshold,
+                role_delete_threshold: value.roleDeleteThreshold,
+                role_create_threshold: value.roleCreateThreshold,
+                ban_kick_threshold: value.banKickThreshold,
+                window_seconds: value.windowSeconds,
+                cooldown_seconds: value.cooldownSeconds,
+                actions_enabled: value.actionsEnabled,
+                dry_run: value.dryRun,
+                response_action: value.responseAction,
+                quarantine_role_id: value.quarantineRoleId,
+                timeout_minutes: value.timeoutMinutes,
+                rollback_mode: value.rollbackMode,
+                updated_by: current.value.user.id,
+                updated_at: new Date().toISOString(),
+              }),
+            });
+          } catch (error) {
+            if (!isMissingAntiNukeSchemaError(error)) throw error;
+            rollbackModePersisted = false;
+            const legacyValue = { ...value };
+            delete (legacyValue as Partial<typeof value>).rollbackMode;
+            await db('antinuke_settings?on_conflict=guild_id', {
+              method: 'POST',
+              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+              body: JSON.stringify({
+                guild_id: id,
+                enabled: legacyValue.enabled,
+                log_channel_id: legacyValue.logChannelId,
+                channel_delete_threshold: legacyValue.channelDeleteThreshold,
+                channel_create_threshold: legacyValue.channelCreateThreshold,
+                role_delete_threshold: legacyValue.roleDeleteThreshold,
+                role_create_threshold: legacyValue.roleCreateThreshold,
+                ban_kick_threshold: legacyValue.banKickThreshold,
+                window_seconds: legacyValue.windowSeconds,
+                cooldown_seconds: legacyValue.cooldownSeconds,
+                actions_enabled: legacyValue.actionsEnabled,
+                dry_run: legacyValue.dryRun,
+                response_action: legacyValue.responseAction,
+                quarantine_role_id: legacyValue.quarantineRoleId,
+                timeout_minutes: legacyValue.timeoutMinutes,
+                updated_by: current.value.user.id,
+                updated_at: new Date().toISOString(),
+              }),
+            });
+          }
           await db('antinuke_trusted_users?guild_id=eq.' + id + '&expires_at=is.null', {
             method: 'DELETE',
             headers: { Prefer: 'return=minimal' },
@@ -2620,7 +2674,10 @@ export function startDashboardServer(
             },
           );
           json(res, 200, {
-            settings: value,
+            settings: rollbackModePersisted
+              ? value
+              : { ...value, rollbackMode: 'cleanup_and_restore' },
+            rollbackModeMigrationRequired: !rollbackModePersisted,
             ownerId: serverGuild.ownerId,
             botRolePosition: serverGuild.members.me?.roles.highest.position ?? null,
           });
