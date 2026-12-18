@@ -235,3 +235,16 @@ describe('useGuildBotCheck', () => {
     ).toBe(false);
   });
 });
+
+describe('dmHelpReply', () => {
+  it('answers plain DMs with the slash commands, at most once per user per hour', async () => {
+    const { dmHelpReply } = await import('../src/user-app.js');
+    const t = Date.UTC(2026, 11, 18, 20);
+    const first = dmHelpReply('u1', t);
+    expect(first).toContain('/check-link');
+    expect(first).toContain('Escribe `/`');
+    expect(dmHelpReply('u1', t + 30 * 60_000)).toBeNull();
+    expect(dmHelpReply('u1', t + 61 * 60_000)).toContain('/botcheck');
+    expect(dmHelpReply('u2', t)).not.toBeNull();
+  });
+});

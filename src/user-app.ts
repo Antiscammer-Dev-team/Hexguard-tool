@@ -781,3 +781,27 @@ export async function handleUserAppCommand(i: ChatInputCommandInteraction): Prom
   }
   return true;
 }
+
+// ------------------------------------------------------------------ plain DMs
+
+const DM_HELP_EVERY_MS = 60 * 60_000;
+const dmHelpSent = new Map<string, number>();
+
+/**
+ * Short help for plain-text DMs (the AI assistant is off): points to the slash commands.
+ * Sent at most once per user per hour; returns null when it should stay quiet.
+ */
+export function dmHelpReply(userId: string, now = Date.now()): string | null {
+  const last = dmHelpSent.get(userId);
+  if (last !== undefined && now - last < DM_HELP_EVERY_MS) return null;
+  dmHelpSent.set(userId, now);
+  if (dmHelpSent.size > 5000)
+    for (const [k, t] of dmHelpSent) if (now - t >= DM_HELP_EVERY_MS) dmHelpSent.delete(k);
+  return (
+    emoji('info') +
+    ' **Use slash commands:** `/check-link`, `/check-invite`, `/botcheck`. Type `/` and pick Hexguard.\n' +
+    emoji('info') +
+    ' **Usa comandos con barra:** `/check-link`, `/check-invite`, `/botcheck`. Escribe `/` y elige Hexguard.\n\n' +
+    ctaLine(false)
+  );
+}
