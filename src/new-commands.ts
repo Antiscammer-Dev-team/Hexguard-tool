@@ -684,6 +684,7 @@ const RAID_EVENT_LABELS: Record<string, { en: string; es: string }> = {
 const KIND_LABELS: Record<string, { en: string; es: string }> = {
   'channel-delete': { en: 'channels deleted', es: 'canales borrados' },
   'channel-create': { en: 'channels created', es: 'canales creados' },
+  'channel-update': { en: 'channels renamed', es: 'canales renombrados' },
   'role-delete': { en: 'roles deleted', es: 'roles borrados' },
   'role-create': { en: 'roles created', es: 'roles creados' },
   'ban-kick': { en: 'bans/kicks', es: 'baneos/expulsiones' },
