@@ -17,6 +17,7 @@ import {
 } from './security-presets.js';
 import { buttonEmoji } from './emojis.js';
 import { buildQuickSetupEmbed, runQuickSetup } from './quick-setup.js';
+import { runSetupQuestionnaire } from './setup-questionnaire-ui.js';
 
 const WIZARD_TIMEOUT_MS = 120_000;
 
@@ -63,11 +64,16 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
       .setLabel(spanish ? 'Configuración rápida (recomendada)' : 'Quick setup (recommended)')
       .setEmoji(buttonEmoji('shieldOk'))
       .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('setup:tailored')
+      .setLabel(spanish ? 'Cuestionario (a medida)' : 'Questionnaire (tailored)')
+      .setEmoji(buttonEmoji('think'))
+      .setStyle(ButtonStyle.Primary),
   );
   let message = await i.editReply({
     content: spanish
-      ? '**Configuración de seguridad · Paso 1/3**\nElige el canal donde Hexguard enviará las alertas de Anti-nuke y Raid.\nO pulsa **Configuración rápida**: crea un #hex-logs privado y activa la protección recomendada en un clic.'
-      : '**Security setup · Step 1/3**\nChoose the channel where Hexguard will send Anti-nuke and Raid alerts.\nOr press **Quick setup**: it creates a private #hex-logs and turns on the recommended protection in one click.',
+      ? '**Configuración de seguridad · Paso 1/3**\nElige el canal donde Hexguard enviará las alertas de Anti-nuke y Raid.\nO pulsa **Configuración rápida**: crea un #hex-logs privado y activa la protección recomendada en un clic.\nO pulsa **Cuestionario**: responde 4 preguntas rápidas y recibe protección a medida.'
+      : '**Security setup · Step 1/3**\nChoose the channel where Hexguard will send Anti-nuke and Raid alerts.\nOr press **Quick setup**: it creates a private #hex-logs and turns on the recommended protection in one click.\nOr press **Questionnaire**: answer 4 quick questions and get protection tailored to your server.',
     components: [
       new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(channelMenu),
       quickRow,
@@ -80,6 +86,11 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
   if (channelChoice?.isButton() && channelChoice.customId === 'setup:quick') {
     await channelChoice.deferUpdate();
     await replyQuickSetup(i);
+    return;
+  }
+  if (channelChoice?.isButton() && channelChoice.customId === 'setup:tailored') {
+    await channelChoice.deferUpdate();
+    await runSetupQuestionnaire(i);
     return;
   }
   if (!channelChoice || !channelChoice.isStringSelectMenu()) {
