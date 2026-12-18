@@ -131,6 +131,10 @@ export async function runQuickSetup(
   guild: Guild,
   actor: { id: string; username: string },
   locale: 'en' | 'es',
+  buildTarget: (
+    before: SecurityPresetSnapshot,
+    logChannelId: string,
+  ) => { target: SecurityPresetSnapshot; preset: SecurityPresetName } = buildQuickSetupTarget,
 ): Promise<QuickSetupResult> {
   const es = locale === 'es';
   const me = guild.members.me;
@@ -186,7 +190,7 @@ export async function runQuickSetup(
     }
   }
 
-  const { target, preset } = buildQuickSetupTarget(before, logChannelId);
+  const { target, preset } = buildTarget(before, logChannelId);
   const missing = getSecurityPresetRequirementErrors(guild, target);
   if (missing.length) {
     return {
