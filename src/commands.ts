@@ -1740,6 +1740,19 @@ export const automodPackCommand = new SlashCommandBuilder()
       .setDescriptionLocalizations(descriptions('Remove the rule', 'Quita la regla')),
   );
 
+export const staff2faCommand = new SlashCommandBuilder()
+  .setName('staff-2fa')
+  .setNameLocalizations(names('2fa-staff'))
+  .setDescription('Check 2FA for moderation and who has staff permissions')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Check 2FA for moderation and who has staff permissions',
+      'Comprueba el 2FA de moderación y quién tiene permisos de staff',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild);
+
 export const commands = [
   joinGateCommand,
   autoModPhishingCommand,
@@ -1768,4 +1781,5 @@ export const commands = [
   historyCommand,
   webhooksCommand,
   automodPackCommand,
+  staff2faCommand,
 ];
