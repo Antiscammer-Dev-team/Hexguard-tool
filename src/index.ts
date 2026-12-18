@@ -163,6 +163,7 @@ import {
   registerAnnounceCommand,
   startReleaseAnnouncer,
 } from './release-announcer.js';
+import { handleFoundingCommand, registerFoundingCommand } from './founding.js';
 import {
   BOT_LIST_STATS_INTERVAL_MS,
   DISCORDFORGE_HEARTBEAT_INTERVAL_MS,
@@ -301,9 +302,11 @@ client.once(Events.ClientReady, async (c) => {
 
   // GitHub Releases → branded embed in the official server's announcements channel.
   startReleaseAnnouncer(c);
-  void registerAnnounceCommand(c).catch((error) =>
-    console.error('Could not register /announce in the official server:', error),
-  );
+  void registerAnnounceCommand(c)
+    .then(() => registerFoundingCommand(c))
+    .catch((error) =>
+      console.error('Could not register owner commands in the official server:', error),
+    );
 
   const savedGhostPingSettings = await getGhostPingSettings();
   for (const setting of savedGhostPingSettings) {
@@ -2387,6 +2390,10 @@ client.on(Events.InteractionCreate, async (i) => {
   if (!i.isChatInputCommand() || !i.inGuild() || !i.guild) return;
   if (i.commandName === 'announce') {
     await handleAnnounceCommand(i);
+    return;
+  }
+  if (i.commandName === 'founding') {
+    await handleFoundingCommand(i);
     return;
   }
   if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
