@@ -1,3 +1,4 @@
+import { isLowTrust, preNukeChain } from './prenuke-chain.js';
 import { handleSecurityCommand } from './security-status.js';
 import { formatScoreSummary } from './audit-localization.js';
 import { handleTicketStaffRoleMenu, TICKET_STAFF_ROLES_ID } from './tickets-interactions.js';
@@ -477,6 +478,24 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
     });
     const settings = await getAntiNukeSettings(guild.id);
     if (!settings.enabled) return;
+    if (
+      entry.action === AuditLogEvent.MemberRoleUpdate &&
+      entry.targetId &&
+      (classification.kind === 'administrator-grant' ||
+        classification.kind === 'dangerous-permission-grant')
+    ) {
+      // Recorded even when the granter is trusted: the risk is what the grantee does next.
+      const grantee = await guild.members.fetch(entry.targetId).catch(() => null);
+      if (grantee && !grantee.user.bot)
+        preNukeChain.recordPrivilegedGrant(
+          guild.id,
+          grantee.id,
+          isLowTrust({
+            createdTimestamp: grantee.user.createdTimestamp,
+            joinedTimestamp: grantee.joinedTimestamp,
+          }),
+        );
+    }
     const testMode = antiNukeTestMode.isActive(guild.id);
     const executorId = entry.executorId;
     if (
@@ -532,7 +551,10 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
               'An automatic response was already attempted for this executor within the configured window.',
           }
         : plan;
-    const severity = getAntiNukeSeverity(alert);
+    const preNuke = alert.kind === 'bot-add' && preNukeChain.isChain(guild.id, executorId);
+    const severity = preNuke ? ('S1' as const) : getAntiNukeSeverity(alert);
+    if (preNuke)
+      console.warn('Pre-nuke chain in ' + guild.id + ': new privileged account added a bot');
     const caseRecord = await createAntiNukeCase({
       guildId: guild.id,
       executorId,
