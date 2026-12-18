@@ -298,6 +298,40 @@ function changeOf(entry: GuildAuditLogsEntry, key: string) {
   return entry.changes.find((c) => c.key === key);
 }
 
+export function ownershipTransferText(
+  executorId: string,
+  previousOwnerId: string | null,
+  newOwnerId: string | null,
+): string {
+  return (
+    'Server ownership was transferred by <@' +
+    executorId +
+    '>: ' +
+    (previousOwnerId ? '<@' + previousOwnerId + '>' : 'unknown') +
+    ' → ' +
+    (newOwnerId ? '<@' + newOwnerId + '>' : 'unknown') +
+    '.\nIf this was not planned, the previous owner account is likely compromised. Bots cannot undo an ownership transfer: ' +
+    'secure the old account (change password, enable 2FA, log out all sessions), then contact Discord support at https://dis.gd/contact with the server ID.'
+  );
+}
+
+async function onOwnershipTransfer(
+  guild: Guild,
+  executorId: string,
+  change: { old?: unknown; new?: unknown },
+) {
+  const previousOwnerId = typeof change.old === 'string' ? change.old : null;
+  const newOwnerId = typeof change.new === 'string' ? change.new : guild.ownerId;
+  const text = ownershipTransferText(executorId, previousOwnerId, newOwnerId);
+  await postRaidLog(guild, 'Hexguard · Ownership transferred', text, 0xe74c3c);
+  if (previousOwnerId) {
+    const user = await guild.client.users.fetch(previousOwnerId).catch(() => null);
+    await user
+      ?.send(emoji('warning') + ' Hexguard, **' + guild.name + '**: ' + text)
+      .catch(() => undefined);
+  }
+}
+
 async function onAuditEntry(entry: GuildAuditLogsEntry, guild: Guild) {
   const executorId = entry.executorId;
   if (!executorId || executorId === guild.client.user?.id) return;
@@ -327,6 +361,8 @@ async function onAuditEntry(entry: GuildAuditLogsEntry, guild: Guild) {
   }
 
   if (entry.action === AuditLogEvent.GuildUpdate) {
+    const ownerChange = changeOf(entry, 'owner_id');
+    if (ownerChange) await onOwnershipTransfer(guild, executorId, ownerChange);
     const change = changeOf(entry, 'vanity_url_code');
     if (!change) return;
     const before = (change.old as string | null | undefined) ?? vanityCache.get(guild.id) ?? null;

@@ -56,7 +56,16 @@ export class SpreeTracker {
   }
 }
 
-export type ScamKind = 'qr-login' | 'oauth-guilds-join' | 'fake-verify';
+export type ScamKind =
+  | 'qr-login'
+  | 'oauth-guilds-join'
+  | 'fake-verify'
+  | 'crypto-casino'
+  | 'fake-report'
+  | 'test-my-game';
+
+const LINK_RE =
+  /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|io|gg|xyz|app|site|online|win|bet|fun|top|zip|ru)\b/;
 
 /** Text-only detection of QR-login and fake verification scams. */
 export function detectScam(content: string): ScamKind | null {
@@ -69,7 +78,56 @@ export function detectScam(content: string): ScamKind | null {
     /verif|claim|nitro|reclam|unlock|access|acceso/.test(text)
   )
     return 'fake-verify';
+  // Crypto-casino promo-code spam (fake MrBeast/Elon giveaways) from hijacked accounts.
+  if (
+    /promo\s*code|bonus\s*code|c[oó]digo\s*promo/.test(text) &&
+    /casino|withdraw|retira|usdt|btc|bitcoin|crypto|cripto|\$\s?\d{3,}|\d{3,}\s?\$/.test(text) &&
+    (LINK_RE.test(text) || /mrbeast|mr\s*beast|elon|musk/.test(text))
+  )
+    return 'crypto-casino';
+  // "I accidentally reported you" account-takeover scam.
+  if (
+    /(accidentally|mistakenly|by mistake|wrongly|falsely)\s+report|report(?:ed)?\s+you\s+by\s+mistake|te\s+(?:he\s+)?report(?:ad|é)[^\n]{0,20}(sin\s+querer|por\s+error)/.test(
+      text,
+    )
+  )
+    return 'fake-report';
+  // "Test my game" token stealers: game/modpack + download link or archive.
+  if (
+    /(test|try|play\s*test|beta\s*test|prueba|probar)[^\n]{0,30}\b(my|our|mi|nuestro)\s+(new\s+)?(game|juego|modpack)/.test(
+      text,
+    ) &&
+    (LINK_RE.test(text) || /\.(zip|rar|7z|exe)\b|download|descarga|password|contraseña/.test(text))
+  )
+    return 'test-my-game';
   return null;
+}
+
+/** File types that run code on Windows/Android; common token-stealer carriers. */
+export const RISKY_FILE_EXTENSIONS = [
+  'exe',
+  'scr',
+  'bat',
+  'cmd',
+  'msi',
+  'com',
+  'pif',
+  'vbs',
+  'vbe',
+  'jse',
+  'wsf',
+  'hta',
+  'lnk',
+  'ps1',
+  'apk',
+  'dll',
+  'cpl',
+  'reg',
+];
+
+export function riskyAttachment(name: string): string | null {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  return name.includes('.') && RISKY_FILE_EXTENSIONS.includes(ext) ? ext : null;
 }
 
 export type CompromisedBotEntry = { id: string; name: string; reason: string; since: string };
@@ -111,7 +169,37 @@ async function dmOwner(guild: Guild, text: string) {
 
 async function onMessage(message: Message) {
   const guild = message.guild;
-  if (!guild || message.author.bot || message.webhookId || !message.content) return;
+  if (!guild || message.author.bot || message.webhookId) return;
+
+  // Risky executable attachments (token stealers disguised as games/mods).
+  const risky = [...message.attachments.values()]
+    .map((a) => (a.name ? riskyAttachment(a.name) : null))
+    .find(Boolean);
+  if (risky) {
+    const owner = await trustedOrOwner(guild, message.author.id);
+    if (!owner) {
+      const deleted = await message.delete().then(
+        () => true,
+        () => false,
+      );
+      await postRaidLog(
+        guild,
+        'Hexguard · Risky file',
+        '<@' +
+          message.author.id +
+          '> posted a `.' +
+          risky +
+          '` file in <#' +
+          message.channelId +
+          '>. Files like this run code and are a common way to steal Discord accounts (fake games, mods, "tools").\nMessage: ' +
+          (deleted ? 'deleted' : 'kept (missing permissions)') +
+          '.',
+        0xe74c3c,
+      );
+      return;
+    }
+  }
+  if (!message.content) return;
 
   // #7 QR-login / fake-verify scams (text). Image QR decoding is a premium candidate, not built.
   const scam = detectScam(message.content);
@@ -127,6 +215,9 @@ async function onMessage(message: Message) {
       'qr-login': 'QR-login link (discord.com/ra/): scanning it hands over the account',
       'oauth-guilds-join': 'OAuth link asking for guilds.join (joins servers as you)',
       'fake-verify': '"Scan the QR to verify/claim" message',
+      'crypto-casino': 'crypto-casino promo-code scam (fake giveaway)',
+      'fake-report': '"I accidentally reported you" account-takeover scam',
+      'test-my-game': '"test my game" download (usually a token stealer)',
     }[scam];
     await postRaidLog(
       guild,

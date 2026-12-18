@@ -34,6 +34,7 @@ export type AntiNukeSettings = typeof DEFAULT_ANTINUKE_SETTINGS;
 export type AntiNukeEventKind =
   | 'channel-delete'
   | 'channel-create'
+  | 'channel-update'
   | 'role-delete'
   | 'role-create'
   | 'ban-kick'
@@ -109,6 +110,11 @@ function addedRolePermission(entry: GuildAuditLogsEntry, guild: Guild) {
   return null;
 }
 
+function isBotTarget(entry: GuildAuditLogsEntry): boolean {
+  const target = entry.target as { bot?: unknown } | null;
+  return Boolean(target && typeof target === 'object' && target.bot === true);
+}
+
 export function classifyAntiNukeEntry(
   entry: GuildAuditLogsEntry,
   guild: Guild,
@@ -118,6 +124,11 @@ export function classifyAntiNukeEntry(
       return { kind: 'channel-delete', immediate: false };
     case AuditLogEvent.ChannelCreate:
       return { kind: 'channel-create', immediate: false };
+    case AuditLogEvent.ChannelUpdate:
+      // Mass renames are a common nuke pattern (every channel renamed + @everyone).
+      return entry.changes.some((item) => item.key === 'name')
+        ? { kind: 'channel-update', immediate: false }
+        : null;
     case AuditLogEvent.RoleDelete:
       return { kind: 'role-delete', immediate: false };
     case AuditLogEvent.RoleCreate: {
@@ -134,7 +145,8 @@ export function classifyAntiNukeEntry(
     }
     case AuditLogEvent.MemberBanAdd:
     case AuditLogEvent.MemberKick:
-      return { kind: 'ban-kick', immediate: false };
+      // Removing a bot (often the protection bot) is treated as immediate.
+      return { kind: 'ban-kick', immediate: isBotTarget(entry) };
     case AuditLogEvent.BotAdd:
       return { kind: 'bot-add', immediate: true };
     case AuditLogEvent.WebhookCreate:
@@ -201,7 +213,7 @@ export class AntiNukeWindow {
     timestamps.push(now);
     this.events.set(key, timestamps);
     const threshold =
-      kind === 'channel-delete'
+      kind === 'channel-delete' || kind === 'channel-update'
         ? settings.channelDeleteThreshold
         : kind === 'channel-create'
           ? settings.channelCreateThreshold
@@ -270,6 +282,7 @@ export class AntiNukeWindow {
 const alertCopy: Record<AntiNukeEventKind, { en: string; es: string }> = {
   'channel-delete': { en: 'Channel deletions', es: 'Eliminaciones de canales' },
   'channel-create': { en: 'Channel creations', es: 'Creaciones de canales' },
+  'channel-update': { en: 'Channel renames', es: 'Canales renombrados' },
   'role-delete': { en: 'Role deletions', es: 'Eliminaciones de roles' },
   'role-create': { en: 'Role creations', es: 'Creaciones de roles' },
   'ban-kick': { en: 'Bans or kicks', es: 'Baneos o expulsiones' },
