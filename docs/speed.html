@@ -15,6 +15,7 @@
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="style.css?v=20261218-trust-mobile-polish">
+  <link rel="stylesheet" href="motion.css?v=20261218">
   <link rel="canonical" href="https://hexguard.pages.dev/speed.html">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Hexguard speed benchmark","description":"Live, reproducible numbers: raid kick in about 0.5 s, nuke kick in 1 to 2.5 s, channel restore in about 10 s.","url":"https://hexguard.pages.dev/speed.html","inLanguage":["en","es"],"isPartOf":{"@type":"WebSite","@id":"https://hexguard.pages.dev/#site","url":"https://hexguard.pages.dev/"},"about":{"@type":"SoftwareApplication","@id":"https://hexguard.pages.dev/#app","name":"Hexguard"}}</script>
 </head>
@@ -46,9 +47,9 @@
     <p class="lead" data-en="Measured in live tests against a real attack bot, on the free hosting Hexguard runs on today. Recovery shouldn&#x27;t be a premium feature: everything below is free." data-es="Medido en pruebas reales contra un bot atacante, en el hosting gratuito en el que funciona Hexguard hoy. Recuperarse no debería ser de pago: todo lo de abajo es gratis.">Measured in live tests against a real attack bot, on the free hosting Hexguard runs on today. Recovery shouldn&#x27;t be a premium feature: everything below is free.</p>
     <section class="page-section" id="numbers">
       <div class="data-table-wrap"><table class="data-table"><thead><tr><th data-en="Test" data-es="Prueba">Test</th><th data-en="Measured" data-es="Medido">Measured</th><th data-en="What happened" data-es="Qué pasó">What happened</th></tr></thead><tbody>
-<tr><td data-label="Test" data-label-es="Prueba" data-en="Raid flood" data-es="Flood de raid">Raid flood</td><td data-label="Measured" data-label-es="Medido"><strong>~0.5 s</strong></td><td data-label="What happened" data-label-es="Qué pasó" data-en="Spam detected, 8 of 8 flood messages deleted, attacker bot kicked." data-es="Spam detectado, 8 de 8 mensajes borrados, bot atacante expulsado.">Spam detected, 8 of 8 flood messages deleted, attacker bot kicked.</td></tr>
-<tr><td data-label="Test" data-label-es="Prueba" data-en="Nuke" data-es="Nuke">Nuke</td><td data-label="Measured" data-label-es="Medido"><strong>~1 – 2.5 s</strong></td><td data-label="What happened" data-label-es="Qué pasó" data-en="Attacker kicked while it was deleting channels; 0 roles lost; 0 Administrator grants." data-es="Atacante expulsado mientras borraba canales; 0 roles perdidos; 0 permisos de Administrador concedidos.">Attacker kicked while it was deleting channels; 0 roles lost; 0 Administrator grants.</td></tr>
-<tr><td data-label="Test" data-label-es="Prueba" data-en="Restore" data-es="Restauración">Restore</td><td data-label="Measured" data-label-es="Medido"><strong>~10 s</strong></td><td data-label="What happened" data-label-es="Qué pasó" data-en="3 deleted channels recreated with their permission overrides and slowmode." data-es="3 canales borrados recreados con sus permisos y modo lento.">3 deleted channels recreated with their permission overrides and slowmode.</td></tr>
+<tr><td data-label="Test" data-label-es="Prueba" data-en="Raid flood" data-es="Flood de raid">Raid flood</td><td data-label="Measured" data-label-es="Medido"><strong data-odometer>~0.5 s</strong></td><td data-label="What happened" data-label-es="Qué pasó" data-en="Spam detected, 8 of 8 flood messages deleted, attacker bot kicked." data-es="Spam detectado, 8 de 8 mensajes borrados, bot atacante expulsado.">Spam detected, 8 of 8 flood messages deleted, attacker bot kicked.</td></tr>
+<tr><td data-label="Test" data-label-es="Prueba" data-en="Nuke" data-es="Nuke">Nuke</td><td data-label="Measured" data-label-es="Medido"><strong data-odometer>~1 – 2.5 s</strong></td><td data-label="What happened" data-label-es="Qué pasó" data-en="Attacker kicked while it was deleting channels; 0 roles lost; 0 Administrator grants." data-es="Atacante expulsado mientras borraba canales; 0 roles perdidos; 0 permisos de Administrador concedidos.">Attacker kicked while it was deleting channels; 0 roles lost; 0 Administrator grants.</td></tr>
+<tr><td data-label="Test" data-label-es="Prueba" data-en="Restore" data-es="Restauración">Restore</td><td data-label="Measured" data-label-es="Medido"><strong data-odometer>~10 s</strong></td><td data-label="What happened" data-label-es="Qué pasó" data-en="3 deleted channels recreated with their permission overrides and slowmode." data-es="3 canales borrados recreados con sus permisos y modo lento.">3 deleted channels recreated with their permission overrides and slowmode.</td></tr>
 </tbody></table></div>
       <p data-en="Restore has been tested live for channels. Role restore is implemented but not yet tested live, so it is not part of these numbers." data-es="La restauración se ha probado en vivo con canales. La de roles está implementada pero aún no se ha probado en vivo, así que no entra en estas cifras.">Restore has been tested live for channels. Role restore is implemented but not yet tested live, so it is not part of these numbers.</p>
     </section>
@@ -105,6 +106,7 @@
       <span data-en="Not affiliated with Discord Inc." data-es="No afiliado a Discord Inc.">Not affiliated with Discord Inc.</span>
     </div>
   </footer>
+  <script src="motion.js?v=20261218" defer></script>
   <script src="site.js?v=20261216"></script>
   <script src="home.js?v=20261216"></script>
 </body>

@@ -1,0 +1,157 @@
+/* Hexguard microanimations. Lightweight, GPU-friendly (transform/opacity), reduced-motion aware. */
+.hg-odo {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.hg-odo-d {
+  display: inline-block;
+  height: 1.15em;
+  line-height: 1.15em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.hg-odo-col {
+  display: flex;
+  flex-direction: column;
+  transition: transform 1.1s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.hg-odo-col span {
+  display: block;
+  height: 1.15em;
+  text-align: center;
+}
+.hg-decode {
+  font-variant-ligatures: none;
+}
+.hg-decode .hg-glitch {
+  color: #59f0c2;
+  opacity: 0.85;
+}
+.hg-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6em;
+  height: 1.6em;
+  margin-right: 0.45em;
+  vertical-align: middle;
+}
+.hg-check svg {
+  width: 100%;
+  height: 100%;
+}
+.hg-check circle {
+  fill: none;
+  stroke: #59f0c2;
+  stroke-width: 2.5;
+  stroke-dasharray: 76;
+  stroke-dashoffset: 76;
+  animation: hg-draw 0.45s ease-out forwards;
+}
+.hg-check path {
+  fill: none;
+  stroke: #59f0c2;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  animation: hg-draw 0.35s 0.35s ease-out forwards;
+}
+@keyframes hg-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.hg-toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  pointer-events: none;
+  max-width: min(360px, calc(100vw - 32px));
+}
+.hg-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(14, 20, 28, 0.96);
+  border: 1px solid rgba(89, 240, 194, 0.35);
+  color: #e8f1f5;
+  font:
+    500 14px/1.35 system-ui,
+    sans-serif;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  animation: hg-toast-in 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.2);
+}
+.hg-toast.error {
+  border-color: rgba(255, 92, 92, 0.5);
+}
+.hg-toast.out {
+  animation: hg-toast-out 0.25s ease-in forwards;
+}
+.hg-toast .hg-check {
+  width: 1.3em;
+  height: 1.3em;
+  margin: 0;
+}
+@keyframes hg-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+@keyframes hg-toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+.hg-collapse {
+  overflow: hidden;
+  transition:
+    height 0.3s ease,
+    opacity 0.2s ease,
+    transform 0.3s ease,
+    margin 0.3s ease,
+    padding 0.3s ease;
+}
+.hg-collapse.go {
+  opacity: 0;
+  transform: translateX(-12px);
+  height: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+@media (max-width: 600px) {
+  .hg-toasts {
+    left: 16px;
+    right: 16px;
+    max-width: none;
+    bottom: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hg-odo-col,
+  .hg-collapse {
+    transition: none;
+  }
+  .hg-check circle,
+  .hg-check path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .hg-toast,
+  .hg-toast.out {
+    animation: none;
+  }
+}
