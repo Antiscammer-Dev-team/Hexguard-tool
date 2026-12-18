@@ -598,6 +598,8 @@ export function isMissingGuildDataTableError(error: unknown) {
 }
 
 const GUILD_DATA_TABLES = [
+  'threat_reports',
+  'threat_network_settings',
   'ban_evasion_signals',
   'ban_evasion_settings',
   'restore_delegates',
@@ -804,6 +806,22 @@ export async function deleteUserData(userId: string) {
       path: 'raid_events?actor_id=eq.' + id,
       method: 'PATCH',
       body: { actor_id: 'deleted-user' },
+    },
+    {
+      label: 'threat_reports reported user',
+      path: 'threat_reports?user_id=eq.' + id,
+      method: 'DELETE',
+    },
+    {
+      label: 'threat_reports reporter reference',
+      path: 'threat_reports?reported_by=eq.' + id,
+      method: 'PATCH',
+      body: { reported_by: 'deleted-user' },
+    },
+    {
+      label: 'threat_appeals user',
+      path: 'threat_appeals?user_id=eq.' + id,
+      method: 'DELETE',
     },
     {
       label: 'restore_delegates user',

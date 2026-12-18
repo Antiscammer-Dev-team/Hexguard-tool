@@ -2,6 +2,11 @@ import { formatScoreSummary } from './audit-localization.js';
 import { handleTicketStaffRoleMenu, TICKET_STAFF_ROLES_ID } from './tickets-interactions.js';
 import { handleInviteAuditComponent, handleNewCommands } from './new-commands.js';
 import { handleAutocomplete } from './autocomplete.js';
+import {
+  handleAppealCommand,
+  handleThreatNetCommand,
+  registerThreatNetwork,
+} from './threat-network.js';
 import { handleHardeningButton, handleHardeningCommand, registerHardening } from './hardening.js';
 import {
   handleHardening2Button,
@@ -2446,6 +2451,11 @@ client.on(Events.InteractionCreate, async (i) => {
     await handleFoundingCommand(i);
     return;
   }
+  if (i.commandName === 'appeal') {
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    await handleAppealCommand(i);
+    return;
+  }
   if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
     await i.reply({
       content: i.locale.toLowerCase().startsWith('es')
@@ -2597,6 +2607,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleNewCommands(i)) return;
     if (await handleHardeningCommand(i)) return;
     if (await handleHardening2Command(i)) return;
+    if (await handleThreatNetCommand(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
     if (await handleSocQueueCommand(i)) return;
@@ -3244,4 +3255,5 @@ registerMessageFloodProtection(client);
 registerBotScreening(client);
 registerHardening(client);
 registerHardening2(client);
+registerThreatNetwork(client);
 client.login(token);

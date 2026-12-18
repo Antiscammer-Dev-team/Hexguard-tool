@@ -131,6 +131,8 @@ describe('v0.2 configuration audit', () => {
       'webhooks',
       'automod-pack',
       'staff-2fa',
+      'threatnet',
+      'appeal',
     ]);
   });
 });
