@@ -389,6 +389,42 @@ export const antiNukeCommand = new SlashCommandBuilder()
   .setContexts(InteractionContextType.Guild)
   .addSubcommand((subcommand) =>
     subcommand
+      .setName('delegate')
+      .setNameLocalizations({ 'es-ES': 'delegar' })
+      .setDescription('Owner only: let trusted admins apply restores and undo')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Owner only: let trusted admins apply restores and undo',
+          'Solo propietario: permite a admins de confianza aplicar restauraciones y deshacer',
+        ),
+      )
+      .addStringOption((option) =>
+        option
+          .setName('action')
+          .setNameLocalizations({ 'es-ES': 'accion' })
+          .setDescription('Grant, revoke or list')
+          .setDescriptionLocalizations(
+            descriptions('Grant, revoke or list', 'Conceder, retirar o listar'),
+          )
+          .setRequired(true)
+          .addChoices(
+            { name: 'Grant', value: 'grant', name_localizations: { 'es-ES': 'Conceder' } },
+            { name: 'Revoke', value: 'revoke', name_localizations: { 'es-ES': 'Retirar' } },
+            { name: 'List', value: 'list', name_localizations: { 'es-ES': 'Listar' } },
+          ),
+      )
+      .addUserOption((option) =>
+        option
+          .setName('user')
+          .setNameLocalizations({ 'es-ES': 'usuario' })
+          .setDescription('Member to grant or revoke')
+          .setDescriptionLocalizations(
+            descriptions('Member to grant or revoke', 'Miembro al que conceder o retirar'),
+          ),
+      ),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
       .setName('rollback-mode')
       .setNameLocalizations({ 'es-ES': 'modo-rollback' })
       .setDescription('Set automatic post-incident rollback mode')

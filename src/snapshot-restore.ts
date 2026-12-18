@@ -18,6 +18,7 @@ import { grantablePermissions } from './fix-executor.js';
 import { postRaidLog } from './raid-runtime.js';
 import { discordTime, type GuildStructureSnapshot } from './snapshots.js';
 import { buttonEmoji, emoji } from './emojis.js';
+import { canRestore } from './restore-delegates.js';
 
 /**
  * Guided restore from a structure snapshot. Non-destructive by design: it only re-creates
@@ -462,6 +463,15 @@ export async function handleSnapshotRestoreButton(i: ButtonInteraction) {
         content: es
           ? 'Solo quien abrió la vista previa puede usarla.'
           : 'Only the moderator who opened this preview can use it.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    if (action !== 'cancel' && !(await canRestore(i.guild, i.user.id))) {
+      await i.followUp({
+        content: es
+          ? 'Solo el propietario o un admin de confianza puede aplicar una restauración.'
+          : 'Only the server owner or a trusted admin can apply a restore.',
         flags: MessageFlags.Ephemeral,
       });
       return;

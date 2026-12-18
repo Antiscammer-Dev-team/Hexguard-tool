@@ -50,9 +50,14 @@ describe('slash command registry', () => {
   it('registers the owner-only Anti-nuke test-mode command', () => {
     const json = antiNukeCommand.toJSON();
     expect(json.name).toBe('antinuke');
-    expect(json.options?.map((option) => option.name)).toEqual(['rollback-mode', 'test-mode']);
-    expect(json.options?.[0].name_localizations?.['es-ES']).toBe('modo-rollback');
-    expect(json.options?.[0].options?.[0].choices?.map((choice) => choice.value)).toEqual([
+    expect(json.options?.map((option) => option.name)).toEqual([
+      'delegate',
+      'rollback-mode',
+      'test-mode',
+    ]);
+    const rollback = json.options?.find((option) => option.name === 'rollback-mode') as any;
+    expect(rollback?.name_localizations?.['es-ES']).toBe('modo-rollback');
+    expect(rollback?.options?.[0].choices?.map((choice: any) => choice.value)).toEqual([
       'off',
       'cleanup',
       'cleanup_and_restore',
@@ -106,7 +111,14 @@ describe('slash command registry', () => {
 
   it('splits /help into category pages that all fit Discord limits', () => {
     for (const spanish of [false, true])
-      for (const category of ['overview', 'protection', 'recovery', 'setup', 'audit', 'tickets'] as const) {
+      for (const category of [
+        'overview',
+        'protection',
+        'recovery',
+        'setup',
+        'audit',
+        'tickets',
+      ] as const) {
         const description = buildHelpEmbed(commands, spanish, category).data.description ?? '';
         expect(description.length).toBeGreaterThan(0);
         expect(description.length).toBeLessThanOrEqual(4000);

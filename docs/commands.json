@@ -955,6 +955,36 @@
     "permissionNote": null,
     "subcommands": [
       {
+        "name": "delegate",
+        "nameEs": "delegar",
+        "description": {
+          "en": "Owner only: let trusted admins apply restores and undo",
+          "es": "Solo propietario: permite a admins de confianza aplicar restauraciones y deshacer"
+        },
+        "options": [
+          {
+            "name": "action",
+            "nameEs": "accion",
+            "description": {
+              "en": "Grant, revoke or list",
+              "es": "Conceder, retirar o listar"
+            },
+            "required": true,
+            "type": 3
+          },
+          {
+            "name": "user",
+            "nameEs": "usuario",
+            "description": {
+              "en": "Member to grant or revoke",
+              "es": "Miembro al que conceder o retirar"
+            },
+            "required": false,
+            "type": 6
+          }
+        ]
+      },
+      {
         "name": "rollback-mode",
         "nameEs": "modo-rollback",
         "description": {

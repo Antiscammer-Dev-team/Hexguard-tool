@@ -600,6 +600,7 @@ export function isMissingGuildDataTableError(error: unknown) {
 const GUILD_DATA_TABLES = [
   'ban_evasion_signals',
   'ban_evasion_settings',
+  'restore_delegates',
   'ghost_ping_settings',
   'antinuke_counter_samples',
   'antinuke_trusted_roles',
@@ -803,6 +804,11 @@ export async function deleteUserData(userId: string) {
       path: 'raid_events?actor_id=eq.' + id,
       method: 'PATCH',
       body: { actor_id: 'deleted-user' },
+    },
+    {
+      label: 'restore_delegates user',
+      path: 'restore_delegates?user_id=eq.' + id,
+      method: 'DELETE',
     },
     {
       label: 'ban_evasion_signals source user',
