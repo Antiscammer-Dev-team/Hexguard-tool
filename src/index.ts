@@ -2,6 +2,7 @@ import { formatScoreSummary } from './audit-localization.js';
 import { handleTicketStaffRoleMenu, TICKET_STAFF_ROLES_ID } from './tickets-interactions.js';
 import { handleInviteAuditComponent, handleNewCommands } from './new-commands.js';
 import { handleAutocomplete } from './autocomplete.js';
+import { handleHardeningButton, handleHardeningCommand, registerHardening } from './hardening.js';
 import { replyError, replyOk, replyWarn } from './reply.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import { extractJsonObject, runWorkersAi } from './workers-ai.js';
@@ -1953,6 +1954,10 @@ client.on(Events.InteractionCreate, async (i) => {
     await handleAutocomplete(i);
     return;
   }
+  if (i.isButton() && i.customId.startsWith('drift:')) {
+    await handleHardeningButton(i);
+    return;
+  }
   if (i.isButton() && i.customId.startsWith('banevasion:')) {
     await handleBanEvasionButton(i);
     return;
@@ -2571,6 +2576,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleBanEvasionCommand(i)) return;
     if (await handleDelegateCommand(i)) return;
     if (await handleNewCommands(i)) return;
+    if (await handleHardeningCommand(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
     if (await handleSocQueueCommand(i)) return;
@@ -3207,4 +3213,5 @@ registerRaidProtection(client);
 registerBanEvasion(client);
 registerMessageFloodProtection(client);
 registerBotScreening(client);
+registerHardening(client);
 client.login(token);
