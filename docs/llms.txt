@@ -1,0 +1,35 @@
+# Hexguard
+
+> Hexguard is a free, open-source (MIT) Discord security bot: anti-nuke, anti-raid, automatic restore of deleted channels with an Undo button, lockdown with exact permission restore, and a security audit with 31 documented checks. It never asks for Administrator or Manage Server. Commands and website are in English and Spanish.
+
+Key facts (from live, recorded tests against a real attack bot, on free hosting):
+- Raid flood stopped in about 0.5 s (8 of 8 spam messages deleted, attacker kicked).
+- Nuke: attacker kicked about 1 to 2.5 s after it started deleting channels; 0 roles lost.
+- Restore: 3 deleted channels recreated about 10 s later, with permission overrides and slowmode. Channel restore is live-tested; role restore is implemented but not yet live-tested.
+- Default invite: 17 permissions (integer 1495454051478), no Administrator, no Manage Server.
+- Price: free. Core protection and recovery stay free; any future paid tier only adds extras.
+- Status: new and small (launched December 2026). Built by HexDrifter.
+
+## Docs
+
+- [FAQ](https://hexguard.pages.dev/faq.html): anti-nuke, restoring a nuked server, stopping raids, safety, data, speed, setup
+- [Is it safe?](https://hexguard.pages.dev/is-it-safe.html): every permission, the feature and code that uses it, and the data stored
+- [Trust & permissions](https://hexguard.pages.dev/trust.html): permissions, intents, data retention, test evidence and videos
+- [Speed benchmark](https://hexguard.pages.dev/speed.html): method, numbers and uncut recordings
+- [Features](https://hexguard.pages.dev/features.html): the 31 audit checks
+- [Commands](https://hexguard.pages.dev/commands.html): full slash-command reference
+- [Getting started](https://hexguard.pages.dev/guide.html): add the bot and run /setup
+- [Privacy](https://hexguard.pages.dev/privacy.html): what is stored and for how long
+
+## Links
+
+- [Add Hexguard to Discord](https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454051478&integration_type=0&scope=bot+applications.commands)
+- [Source code (GitHub, MIT)](https://github.com/HexDrifter0/Hexguard-Discord-Bot)
+- [Support server](https://discord.gg/MTAwtMN7Fz)
+- [Founding 100 beta program](https://hexguard.pages.dev/founding.html)
+
+## Optional
+
+- [Full text for language models](https://hexguard.pages.dev/llms-full.txt)
+- [Changelog](https://hexguard.pages.dev/changelog.html)
+- [Roadmap](https://hexguard.pages.dev/roadmap.html)

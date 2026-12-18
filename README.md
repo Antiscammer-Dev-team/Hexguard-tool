@@ -6,6 +6,20 @@
 
 [Website](https://hexguard.pages.dev) · [Why trust Hexguard?](https://hexguard.pages.dev/trust) · [Full demo videos](https://hexguard.pages.dev/trust#demo-video)
 
+**Live test numbers** (real attack bot, free hosting, uncut recordings): raid flood stopped in ~0.5 s · nuker kicked in ~1–2.5 s · 3 deleted channels restored in ~10 s. Never asks for Administrator or Manage Server (17 permissions). English and Spanish.
+
+## FAQ
+
+**Is Hexguard free?** Yes. Anti-nuke, anti-raid, automatic restore with Undo, lockdown and the audit are free, and core protection and recovery stay free.
+
+**How do I restore a nuked Discord server?** Discord has no undo for deleted channels. If Hexguard was in the server before the attack, it stops the attacker and recreates deleted channels from the snapshot taken before the first destructive action, with permission overrides and slowmode; the owner can review and Undo. Channel restore is live-tested; role restore is implemented but not yet live-tested.
+
+**How do I stop a raid?** Run `/setup` (or `/setup quick:True`) and `/raid on`. Hexguard deletes floods, mass mentions and invite/webhook spam and times out or kicks the accounts. `/lockdown` locks channels and later restores the exact previous permissions.
+
+**Is it safe to add?** The default invite asks for 17 permissions, each tied to a named feature, with links to the code on the [Is it safe?](https://hexguard.pages.dev/is-it-safe) page. The code is MIT-licensed and public.
+
+More: [FAQ](https://hexguard.pages.dev/faq) · [Speed benchmark](https://hexguard.pages.dev/speed) · [Support server](https://discord.gg/MTAwtMN7Fz)
+
 ---
 Bot de auditoría de seguridad de Discord con 31 comprobaciones y arreglos reversibles sujetos a confirmación administrativa.
 
