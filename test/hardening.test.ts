@@ -75,3 +75,32 @@ describe('obfuscated link pack', () => {
     expect(hasLink('hello')).toBe(false);
   });
 });
+
+describe('command handlers', () => {
+  it('never defer again (the dispatcher already deferred)', async () => {
+    const { handleHardeningCommand } = await import('../src/hardening.js');
+    const guild = {
+      id: '1',
+      client: { user: { id: 'b' } },
+      members: { me: { permissions: { has: () => true } } },
+      fetchWebhooks: async () => new Map(),
+      autoModerationRules: { fetch: async () => ({ find: () => undefined }) },
+    };
+    for (const [cmd, sub] of [
+      ['webhooks', 'audit'],
+      ['automod-pack', 'status'],
+    ]) {
+      const replies: unknown[] = [];
+      const i = {
+        commandName: cmd,
+        guild,
+        locale: 'en-US',
+        user: { id: 'u' },
+        options: { getSubcommand: () => sub, getChannel: () => null },
+        editReply: async (x: unknown) => replies.push(x),
+      };
+      expect(await handleHardeningCommand(i as never)).toBe(true);
+      expect(replies).toHaveLength(1);
+    }
+  });
+});
