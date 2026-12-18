@@ -130,6 +130,7 @@ describe('v0.2 configuration audit', () => {
       'history',
       'webhooks',
       'automod-pack',
+      'staff-2fa',
     ]);
   });
 });

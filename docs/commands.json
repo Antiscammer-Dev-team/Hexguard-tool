@@ -1596,5 +1596,23 @@
       }
     ],
     "options": []
+  },
+  {
+    "name": "staff-2fa",
+    "nameEs": "2fa-staff",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Check 2FA for moderation and who has staff permissions",
+      "es": "Comprueba el 2FA de moderación y quién tiene permisos de staff"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": []
   }
 ]

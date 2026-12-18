@@ -56,6 +56,7 @@ const CATEGORY_INFO: Record<
       'invites',
       'history',
       'webhooks',
+      'staff-2fa',
     ],
   },
   tickets: {

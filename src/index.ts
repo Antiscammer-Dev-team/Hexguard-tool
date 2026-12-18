@@ -3,6 +3,12 @@ import { handleTicketStaffRoleMenu, TICKET_STAFF_ROLES_ID } from './tickets-inte
 import { handleInviteAuditComponent, handleNewCommands } from './new-commands.js';
 import { handleAutocomplete } from './autocomplete.js';
 import { handleHardeningButton, handleHardeningCommand, registerHardening } from './hardening.js';
+import {
+  handleHardening2Button,
+  handleHardening2Command,
+  registerHardening2,
+  requireOwnerApproval,
+} from './hardening2.js';
 import { replyError, replyOk, replyWarn } from './reply.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import { extractJsonObject, runWorkersAi } from './workers-ai.js';
@@ -1963,6 +1969,10 @@ client.on(Events.InteractionCreate, async (i) => {
     await handleAutocomplete(i);
     return;
   }
+  if (i.isButton() && /^(breakglass|compbot):/.test(i.customId)) {
+    await handleHardening2Button(i);
+    return;
+  }
   if (i.isButton() && i.customId.startsWith('drift:')) {
     await handleHardeningButton(i);
     return;
@@ -2586,6 +2596,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleDelegateCommand(i)) return;
     if (await handleNewCommands(i)) return;
     if (await handleHardeningCommand(i)) return;
+    if (await handleHardening2Command(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
     if (await handleSocQueueCommand(i)) return;
@@ -2606,8 +2617,17 @@ client.on(Events.InteractionCreate, async (i) => {
         cleanup_and_restore: { en: 'cleanup and restore', es: 'limpieza y restauración' },
       }[mode];
       try {
-        await setAntiNukeRollbackMode(guild.id, mode);
-        await logPrivilegedAction(guild, i.user.id, 'Rollback mode set to ' + mode);
+        if (mode === 'off') {
+          // Break-glass: a trusted admin turning rollback off needs the owner's approval.
+          const ranNow = await requireOwnerApproval(i, 'turn automatic rollback off', async () => {
+            await setAntiNukeRollbackMode(guild.id, mode);
+            await logPrivilegedAction(guild, i.user.id, 'Rollback mode set to off');
+          });
+          if (!ranNow) return;
+        } else {
+          await setAntiNukeRollbackMode(guild.id, mode);
+          await logPrivilegedAction(guild, i.user.id, 'Rollback mode set to ' + mode);
+        }
         await replyOk(i, {
           en: 'Automatic post-incident rollback mode set to **' + modeLabel.en + '**.',
           es: 'Modo de rollback automático tras incidentes: **' + modeLabel.es + '**.',
@@ -3223,4 +3243,5 @@ registerBanEvasion(client);
 registerMessageFloodProtection(client);
 registerBotScreening(client);
 registerHardening(client);
+registerHardening2(client);
 client.login(token);
