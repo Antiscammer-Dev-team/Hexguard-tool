@@ -1,4 +1,5 @@
 import { formatScoreSummary } from './audit-localization.js';
+import { handleInviteAuditComponent, handleNewCommands } from './new-commands.js';
 import { handleAutocomplete } from './autocomplete.js';
 import { replyError, replyOk, replyWarn } from './reply.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
@@ -162,7 +163,6 @@ import {
   registerAnnounceCommand,
   startReleaseAnnouncer,
 } from './release-announcer.js';
-import { handleFoundingCommand, registerFoundingCommand } from './founding.js';
 import {
   BOT_LIST_STATS_INTERVAL_MS,
   DISCORDFORGE_HEARTBEAT_INTERVAL_MS,
@@ -301,11 +301,9 @@ client.once(Events.ClientReady, async (c) => {
 
   // GitHub Releases → branded embed in the official server's announcements channel.
   startReleaseAnnouncer(c);
-  void registerAnnounceCommand(c)
-    .then(() => registerFoundingCommand(c))
-    .catch((error) =>
-      console.error('Could not register owner commands in the official server:', error),
-    );
+  void registerAnnounceCommand(c).catch((error) =>
+    console.error('Could not register /announce in the official server:', error),
+  );
 
   const savedGhostPingSettings = await getGhostPingSettings();
   for (const setting of savedGhostPingSettings) {
@@ -2281,6 +2279,10 @@ client.on(Events.InteractionCreate, async (i) => {
     );
     return;
   }
+  if ((i.isButton() || i.isStringSelectMenu()) && i.customId.startsWith('invaudit:')) {
+    await handleInviteAuditComponent(i);
+    return;
+  }
   if (i.isStringSelectMenu() && i.customId === HELP_MENU_ID) {
     const spanish = i.locale.toLowerCase().startsWith('es');
     const value = i.values[0] ?? 'overview';
@@ -2385,10 +2387,6 @@ client.on(Events.InteractionCreate, async (i) => {
   if (!i.isChatInputCommand() || !i.inGuild() || !i.guild) return;
   if (i.commandName === 'announce') {
     await handleAnnounceCommand(i);
-    return;
-  }
-  if (i.commandName === 'founding') {
-    await handleFoundingCommand(i);
     return;
   }
   if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
@@ -2538,6 +2536,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleRaidCommand(i)) return;
     if (await handleRaidModeCommand(i)) return;
     if (await handleBanEvasionCommand(i)) return;
+    if (await handleNewCommands(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
     if (await handleSocQueueCommand(i)) return;

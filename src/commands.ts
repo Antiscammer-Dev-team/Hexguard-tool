@@ -1412,6 +1412,33 @@ export const snapshotCommand = new SlashCommandBuilder()
           .setAutocomplete(true),
       ),
   )
+  .addSubcommand((subcommand) =>
+    subcommand
+      .setName('export')
+      .setNameLocalizations(names('exportar'))
+      .setDescription('Owner only: download a structure-only JSON backup')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Owner only: download a structure-only JSON backup',
+          'Solo propietario: descarga una copia JSON solo de estructura',
+        ),
+      )
+      .addIntegerOption((option) =>
+        option
+          .setName('number')
+          .setNameLocalizations(names('numero'))
+          .setDescription('Snapshot number from /snapshot list (1 = latest)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Snapshot number from /snapshot list (1 = latest)',
+              'Número de /snapshot lista (1 = el más reciente)',
+            ),
+          )
+          .setMinValue(1)
+          .setMaxValue(7)
+          .setAutocomplete(true),
+      ),
+  )
   .addSubcommand((s) =>
     s
       .setName('status')
@@ -1423,6 +1450,149 @@ export const snapshotCommand = new SlashCommandBuilder()
           'Muestra el estado y la conservación de snapshots',
         ),
       ),
+  );
+
+export const whoCanCommand = new SlashCommandBuilder()
+  .setName('whocan')
+  .setNameLocalizations(names('quienpuede'))
+  .setDescription('See every role, member and bot holding a dangerous permission')
+  .setDescriptionLocalizations(
+    descriptions(
+      'See every role, member and bot holding a dangerous permission',
+      'Mira qué roles, miembros y bots tienen un permiso peligroso',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addStringOption((o) =>
+    o
+      .setName('permission')
+      .setNameLocalizations(names('permiso'))
+      .setDescription('Permission to look up')
+      .setDescriptionLocalizations(
+        descriptions('Permission to look up', 'Permiso que quieres consultar'),
+      )
+      .setRequired(true)
+      .addChoices(
+        {
+          name: 'Administrator',
+          value: 'Administrator',
+          name_localizations: { 'es-ES': 'Administrador' },
+        },
+        {
+          name: 'Ban Members',
+          value: 'BanMembers',
+          name_localizations: { 'es-ES': 'Banear miembros' },
+        },
+        {
+          name: 'Kick Members',
+          value: 'KickMembers',
+          name_localizations: { 'es-ES': 'Expulsar miembros' },
+        },
+        {
+          name: 'Manage Roles',
+          value: 'ManageRoles',
+          name_localizations: { 'es-ES': 'Gestionar roles' },
+        },
+        {
+          name: 'Manage Channels',
+          value: 'ManageChannels',
+          name_localizations: { 'es-ES': 'Gestionar canales' },
+        },
+        {
+          name: 'Manage Webhooks',
+          value: 'ManageWebhooks',
+          name_localizations: { 'es-ES': 'Gestionar webhooks' },
+        },
+        {
+          name: 'Manage Server',
+          value: 'ManageGuild',
+          name_localizations: { 'es-ES': 'Gestionar servidor' },
+        },
+      ),
+  );
+
+export const botCheckCommand = new SlashCommandBuilder()
+  .setName('botcheck')
+  .setNameLocalizations(names('revisarbot'))
+  .setDescription('Check a bot before adding it: verified, age, requested permissions')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Check a bot before adding it: verified, age, requested permissions',
+      'Revisa un bot antes de añadirlo: verificado, antigüedad, permisos que pide',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addStringOption((o) =>
+    o
+      .setName('bot_id')
+      .setNameLocalizations(names('id_bot'))
+      .setDescription("The bot's user ID")
+      .setDescriptionLocalizations(descriptions("The bot's user ID", 'ID de usuario del bot'))
+      .setMinLength(17)
+      .setMaxLength(20),
+  )
+  .addStringOption((o) =>
+    o
+      .setName('invite_url')
+      .setNameLocalizations(names('enlace'))
+      .setDescription('Its invite link, to review the permissions it asks for')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Its invite link, to review the permissions it asks for',
+          'Su enlace de invitación, para revisar los permisos que pide',
+        ),
+      )
+      .setMaxLength(500),
+  );
+
+export const invitesCommand = new SlashCommandBuilder()
+  .setName('invites')
+  .setNameLocalizations(names('invitaciones'))
+  .setDescription('Review risky invites and revoke them with a preview')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Review risky invites and revoke them with a preview',
+      'Revisa invitaciones de riesgo y revócalas con vista previa',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((subcommand) =>
+    subcommand
+      .setName('audit')
+      .setNameLocalizations(names('auditar'))
+      .setDescription('List permanent, unlimited and most-used invites')
+      .setDescriptionLocalizations(
+        descriptions(
+          'List permanent, unlimited and most-used invites',
+          'Lista invitaciones permanentes, ilimitadas y más usadas',
+        ),
+      ),
+  );
+
+export const historyCommand = new SlashCommandBuilder()
+  .setName('history')
+  .setNameLocalizations(names('historial'))
+  .setDescription("A member's Hexguard cases in this server")
+  .setDescriptionLocalizations(
+    descriptions(
+      "A member's Hexguard cases in this server",
+      'Casos de Hexguard de un miembro en este servidor',
+    ),
+  )
+  .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+  .setContexts(InteractionContextType.Guild)
+  .addUserOption((o) =>
+    o
+      .setName('member')
+      .setNameLocalizations(names('miembro'))
+      .setDescription('Member or bot to look up')
+      .setDescriptionLocalizations(
+        descriptions('Member or bot to look up', 'Miembro o bot que quieres consultar'),
+      )
+      .setRequired(true),
   );
 
 export const commands = [
@@ -1447,4 +1617,8 @@ export const commands = [
   raidModeCommand,
   banEvasionCommand,
   lockdownCommand,
+  whoCanCommand,
+  botCheckCommand,
+  invitesCommand,
+  historyCommand,
 ];

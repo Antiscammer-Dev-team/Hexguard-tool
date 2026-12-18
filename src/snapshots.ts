@@ -225,6 +225,11 @@ export async function handleSnapshotCommand(i: ChatInputCommandInteraction) {
     );
     return;
   }
+  if (subcommand === 'export') {
+    const { handleSnapshotExport } = await import('./new-commands.js');
+    await handleSnapshotExport(i);
+    return;
+  }
   if (subcommand === 'restore') {
     const { handleSnapshotRestoreCommand } = await import('./snapshot-restore.js');
     await handleSnapshotRestoreCommand(i);

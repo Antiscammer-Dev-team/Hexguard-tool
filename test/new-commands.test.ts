@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { PermissionFlagsBits } from 'discord.js';
+import {
+  accountAgeDays,
+  classifyInvite,
+  dangerousInviteBits,
+  fitLines,
+  grants,
+  historyLines,
+  isStaffBits,
+  parseBotInvite,
+  structureOnly,
+} from '../src/new-commands.js';
+
+describe('/whocan', () => {
+  it('counts Administrator as holding every permission', () => {
+    expect(grants(PermissionFlagsBits.Administrator, 'BanMembers')).toBe(true);
+    expect(grants(PermissionFlagsBits.BanMembers, 'BanMembers')).toBe(true);
+    expect(grants(PermissionFlagsBits.KickMembers, 'BanMembers')).toBe(false);
+  });
+  it('never cuts a line and says how many are left', () => {
+    const lines = Array.from(
+      { length: 200 },
+      (_, n) => '<@' + (100000000000000000n + BigInt(n)) + '>',
+    );
+    const value = fitLines(lines, false);
+    expect(value.length).toBeLessThanOrEqual(1024);
+    expect(value).toMatch(/\+\d+ more$/);
+  });
+});
+
+describe('/botcheck', () => {
+  it('parses client_id and permissions from an invite link', () => {
+    const parsed = parseBotInvite(
+      'https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=8&scope=bot',
+    );
+    expect(parsed).toEqual({ clientId: '1582424101820305470', permissions: 8n });
+    expect(dangerousInviteBits(8n, false)).toContain('Administrator');
+    expect(parseBotInvite('https://evil.example/oauth2/authorize?client_id=1')).toBeNull();
+  });
+  it('computes account age from the snowflake', () => {
+    expect(
+      accountAgeDays('1582424101820305470', Date.parse('2026-12-18T00:00:00Z')),
+    ).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('/invites audit', () => {
+  it('offers revoke for invites from people who left or non-staff', () => {
+    expect(
+      classifyInvite({
+        permanent: true,
+        unlimited: true,
+        creatorPresent: false,
+        creatorIsStaff: false,
+      }),
+    ).toBe('revoke');
+    expect(
+      classifyInvite({
+        permanent: false,
+        unlimited: true,
+        creatorPresent: true,
+        creatorIsStaff: false,
+      }),
+    ).toBe('revoke');
+  });
+  it('never auto-offers permanent staff invites: the owner decides', () => {
+    expect(
+      classifyInvite({
+        permanent: true,
+        unlimited: true,
+        creatorPresent: true,
+        creatorIsStaff: true,
+      }),
+    ).toBe('staff-permanent');
+  });
+  it('leaves temporary limited invites alone', () => {
+    expect(
+      classifyInvite({
+        permanent: false,
+        unlimited: false,
+        creatorPresent: false,
+        creatorIsStaff: false,
+      }),
+    ).toBe('ok');
+  });
+  it('treats moderators as staff', () => {
+    expect(isStaffBits(PermissionFlagsBits.ModerateMembers)).toBe(true);
+    expect(isStaffBits(PermissionFlagsBits.SendMessages)).toBe(false);
+  });
+});
+
+describe('/snapshot export', () => {
+  it('drops member overwrites and keeps role overwrites', () => {
+    const out = structureOnly({
+      channels: [
+        {
+          id: 'c',
+          overwrites: [
+            { id: 'r', type: 0 },
+            { id: 'u', type: 1 },
+          ],
+        },
+      ],
+    });
+    expect(out.channels[0].overwrites).toEqual([{ id: 'r', type: 0 }]);
+  });
+});
+
+describe('/history', () => {
+  it('merges sources newest first', () => {
+    const lines = historyLines(
+      {
+        cases: [
+          {
+            created_at: '2026-12-01T00:00:00Z',
+            case_number: 3,
+            event_kind: 'channel_delete',
+            executor_id: 'u',
+            action: 'kick',
+            action_status: 'applied',
+          },
+        ],
+        raid: [{ created_at: '2026-12-10T00:00:00Z', event_type: 'join_burst' }],
+        screening: [],
+        banEvasion: [{ created_at: '2026-12-05T00:00:00Z', kind: 'ban' }],
+      },
+      'u',
+      false,
+    );
+    expect(lines.map((l) => l.at)).toEqual([
+      '2026-12-10T00:00:00Z',
+      '2026-12-05T00:00:00Z',
+      '2026-12-01T00:00:00Z',
+    ]);
+    expect(lines[2].text).toContain('actor');
+  });
+});

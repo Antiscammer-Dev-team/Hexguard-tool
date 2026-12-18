@@ -283,6 +283,26 @@
         ]
       },
       {
+        "name": "export",
+        "nameEs": "exportar",
+        "description": {
+          "en": "Owner only: download a structure-only JSON backup",
+          "es": "Solo propietario: descarga una copia JSON solo de estructura"
+        },
+        "options": [
+          {
+            "name": "number",
+            "nameEs": "numero",
+            "description": {
+              "en": "Snapshot number from /snapshot list (1 = latest)",
+              "es": "Número de /snapshot lista (1 = el más reciente)"
+            },
+            "required": false,
+            "type": 4
+          }
+        ]
+      },
+      {
         "name": "status",
         "nameEs": "estado",
         "description": {
@@ -1325,5 +1345,130 @@
       }
     ],
     "options": []
+  },
+  {
+    "name": "whocan",
+    "nameEs": "quienpuede",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "See every role, member and bot holding a dangerous permission",
+      "es": "Mira qué roles, miembros y bots tienen un permiso peligroso"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "permission",
+        "nameEs": "permiso",
+        "description": {
+          "en": "Permission to look up",
+          "es": "Permiso que quieres consultar"
+        },
+        "required": true,
+        "type": 3
+      }
+    ]
+  },
+  {
+    "name": "botcheck",
+    "nameEs": "revisarbot",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Check a bot before adding it: verified, age, requested permissions",
+      "es": "Revisa un bot antes de añadirlo: verificado, antigüedad, permisos que pide"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "bot_id",
+        "nameEs": "id_bot",
+        "description": {
+          "en": "The bot's user ID",
+          "es": "ID de usuario del bot"
+        },
+        "required": false,
+        "type": 3
+      },
+      {
+        "name": "invite_url",
+        "nameEs": "enlace",
+        "description": {
+          "en": "Its invite link, to review the permissions it asks for",
+          "es": "Su enlace de invitación, para revisar los permisos que pide"
+        },
+        "required": false,
+        "type": 3
+      }
+    ]
+  },
+  {
+    "name": "invites",
+    "nameEs": "invitaciones",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Review risky invites and revoke them with a preview",
+      "es": "Revisa invitaciones de riesgo y revócalas con vista previa"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "audit",
+        "nameEs": "auditar",
+        "description": {
+          "en": "List permanent, unlimited and most-used invites",
+          "es": "Lista invitaciones permanentes, ilimitadas y más usadas"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "history",
+    "nameEs": "historial",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "A member's Hexguard cases in this server",
+      "es": "Casos de Hexguard de un miembro en este servidor"
+    },
+    "permission": "Discord permission: 1099511627776",
+    "permissionEs": "Permiso de Discord: 1099511627776",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "member",
+        "nameEs": "miembro",
+        "description": {
+          "en": "Member or bot to look up",
+          "es": "Miembro o bot que quieres consultar"
+        },
+        "required": true,
+        "type": 6
+      }
+    ]
   }
 ]

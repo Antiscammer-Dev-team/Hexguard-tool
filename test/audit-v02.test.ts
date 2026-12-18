@@ -124,6 +124,10 @@ describe('v0.2 configuration audit', () => {
       'raidmode',
       'banevasion',
       'lockdown',
+      'whocan',
+      'botcheck',
+      'invites',
+      'history',
     ]);
   });
 });

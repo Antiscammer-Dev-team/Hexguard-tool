@@ -45,7 +45,7 @@ const CATEGORY_INFO: Record<
     en: 'Audit',
     es: 'Auditoría',
     emoji: 'audit',
-    commands: ['audit', 'check', 'score', 'report'],
+    commands: ['audit', 'check', 'score', 'report', 'whocan', 'botcheck', 'invites', 'history'],
   },
   tickets: {
     en: 'Tickets',
