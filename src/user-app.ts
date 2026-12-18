@@ -455,7 +455,7 @@ export type InviteFacts = {
 };
 
 const SCAM_NAME =
-  /\b(?:discord|nitro|steam|official support|support team|trust ?&? ?safety|moderators? team|free (?:nitro|robux|crypto|gift|skins?)|airdrop|giveaway|claim|verif(?:y|ication) ?(?:center|bot)?|mint|wallet)\b/i;
+  /\b(?:free (?:nitro|robux|crypto|gifts?|skins?)|nitro (?:drop|gift|giveaway)|airdrops?|claim (?:your|reward|nitro|now)|wallet (?:connect|verify|check)|official support|support team|trust ?& ?safety|discord (?:support|staff|team|moderators?|official)|verification (?:center|bot))\b/i;
 
 export function assessInvite(f: InviteFacts): {
   verdict: Verdict;
@@ -478,15 +478,17 @@ export function assessInvite(f: InviteFacts): {
       'It claims to be Discord itself. Discord never invites you to a server to verify, appeal or claim anything.',
       'Dice ser el propio Discord. Discord nunca te invita a un servidor para verificar, apelar o reclamar nada.',
     );
-  else if (!official && SCAM_NAME.test(text))
+  const scamWords = !official && SCAM_NAME.test(text);
+  if (findings.length === 0 && scamWords)
     add(
       'suspicious',
       'Its name or description uses words common in scam servers.',
       'Su nombre o descripción usa palabras típicas de servidores de estafa.',
     );
+  // A new server alone is only suspicious; new AND impersonating or baiting is dangerous.
   if (ageDays < 7)
     add(
-      official ? 'suspicious' : 'dangerous',
+      !official && (scamWords || findings.length > 0) ? 'dangerous' : 'suspicious',
       'Created only ' + ageDays + ' days ago. Scam servers are usually brand new.',
       'Creado hace solo ' + ageDays + ' días. Los servidores de estafa suelen ser nuevísimos.',
     );
