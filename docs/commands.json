@@ -1194,6 +1194,54 @@
     "options": []
   },
   {
+    "name": "raidmode",
+    "nameEs": "modo-raid",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Temporary raid modes",
+      "es": "Modos temporales anti-raid"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "announce",
+        "nameEs": "anuncio",
+        "description": {
+          "en": "Expect a join spike: raise join thresholds, keep cluster detection",
+          "es": "Esperas muchas entradas: sube umbrales y mantiene la detección de grupos"
+        },
+        "options": [
+          {
+            "name": "duration",
+            "nameEs": "duracion",
+            "description": {
+              "en": "For example 30m or 2h (max 24h)",
+              "es": "Por ejemplo 30m o 2h (máx. 24h)"
+            },
+            "required": true,
+            "type": 3
+          }
+        ]
+      },
+      {
+        "name": "off",
+        "nameEs": "desactivar",
+        "description": {
+          "en": "End announcement mode now",
+          "es": "Termina el modo anuncio ahora"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
     "name": "lockdown",
     "nameEs": "bloqueo",
     "category": "settings",

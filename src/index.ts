@@ -120,7 +120,11 @@ import {
   purgeExpiredSocQueueMessages,
   syncSocQueuePanel,
 } from './soc-queue.js';
-import { handleRaidCommand, registerRaidProtection } from './raid-runtime.js';
+import {
+  handleRaidCommand,
+  handleRaidModeCommand,
+  registerRaidProtection,
+} from './raid-runtime.js';
 import { registerMessageFloodProtection } from './message-flood-runtime.js';
 import { handleRaidAutoModCommand } from './raid-automod.js';
 import { handlePlaybookButton, handlePlaybookCommand } from './playbooks.js';
@@ -2435,6 +2439,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleAutoModPhishingCommand(i)) return;
     if (await handleRaidAutoModCommand(i)) return;
     if (await handleRaidCommand(i)) return;
+    if (await handleRaidModeCommand(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
     if (await handleSocQueueCommand(i)) return;

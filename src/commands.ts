@@ -421,6 +421,45 @@ export const antiNukeCommand = new SlashCommandBuilder()
       ),
   );
 
+export const raidModeCommand = new SlashCommandBuilder()
+  .setName('raidmode')
+  .setNameLocalizations(names('modo-raid'))
+  .setDescription('Temporary raid modes')
+  .setDescriptionLocalizations(descriptions('Temporary raid modes', 'Modos temporales anti-raid'))
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('announce')
+      .setNameLocalizations(names('anuncio'))
+      .setDescription('Expect a join spike: raise join thresholds, keep cluster detection')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Expect a join spike: raise join thresholds, keep cluster detection',
+          'Esperas muchas entradas: sube umbrales y mantiene la detección de grupos',
+        ),
+      )
+      .addStringOption((o) =>
+        o
+          .setName('duration')
+          .setNameLocalizations(names('duracion'))
+          .setDescription('For example 30m or 2h (max 24h)')
+          .setDescriptionLocalizations(
+            descriptions('For example 30m or 2h (max 24h)', 'Por ejemplo 30m o 2h (máx. 24h)'),
+          )
+          .setRequired(true),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('off')
+      .setNameLocalizations(names('desactivar'))
+      .setDescription('End announcement mode now')
+      .setDescriptionLocalizations(
+        descriptions('End announcement mode now', 'Termina el modo anuncio ahora'),
+      ),
+  );
+
 export const raidCommand = new SlashCommandBuilder()
   .setName('raid')
   .setNameLocalizations(names('raid'))
@@ -1241,5 +1280,6 @@ export const commands = [
   ticketsCommand,
   antiNukeCommand,
   raidCommand,
+  raidModeCommand,
   lockdownCommand,
 ];
