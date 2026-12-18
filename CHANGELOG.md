@@ -31,6 +31,8 @@ All notable changes to Hexguard are documented here.
 
 ### Added
 
+- Add configurable Anti-nuke responses through `/setup`: alert, quarantine, kick or ban according to the administrator-selected action.
+- Add real-time Raid message-flood and repeated-content detection; inspected message text is kept only in a bounded in-memory detector window and is never written to persistent storage.
 - Opt-in daily structure snapshots (`/snapshot enable|disable|now|status|list`): roles, channels, permission overwrites and server settings only, never members or messages; at most 7 kept per server, 24 KiB each, deleted when Hexguard leaves and covered by delete-my-data (#170).
 - Guided restore (`/snapshot restore`): preview of roles, role permissions, channels/categories and overwrites that differ from a snapshot, then explicit confirmation. Non-destructive: it only re-creates missing items and puts permissions back, never deletes anything newer or touches members, skips permissions Hexguard cannot grant, and logs the result to the log channel (#173, #174).
 
