@@ -133,6 +133,7 @@ describe('v0.2 configuration audit', () => {
       'webhooks',
       'automod-pack',
       'staff-2fa',
+      'scam-tips',
       'threatnet',
       'appeal',
       'security',
