@@ -17,7 +17,7 @@
     "backfill:community-roles": "node scripts/backfill-community-roles.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "dependencies": {
     "discord.js": "^14.16.3",
