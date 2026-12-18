@@ -1,3 +1,4 @@
+import { startPhishingListRefresh } from './phishing-list.js';
 import { isLowTrust, preNukeChain } from './prenuke-chain.js';
 import { handleSecurityCommand } from './security-status.js';
 import { formatScoreSummary } from './audit-localization.js';
@@ -234,6 +235,7 @@ process.on('uncaughtException', (error) => console.error('Uncaught exception:', 
 client.on('error', (error) => console.error('Discord client error:', error));
 client.on('shardError', (error) => console.error('Discord shard error:', error));
 client.once(Events.ClientReady, async (c) => {
+  startPhishingListRefresh();
   console.log('Conectado como ' + c.user.tag);
   void syncAppEmojis(c)
     .then((r) =>

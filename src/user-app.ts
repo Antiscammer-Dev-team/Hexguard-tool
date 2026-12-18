@@ -1,3 +1,4 @@
+import { isKnownPhishingDomain } from './phishing-list.js';
 import { domainToUnicode } from 'node:url';
 import {
   ApplicationIntegrationType,
@@ -192,6 +193,12 @@ export function analyzeUrl(raw: string): LinkResult {
   const unicodeHost = domainToUnicode(host) || host;
   const brand = brandDomains(host);
 
+  if (isKnownPhishingDomain(host))
+    add(
+      'dangerous',
+      'This domain is on a public list of known phishing/scam sites.',
+      'Este dominio está en una lista pública de webs de phishing/estafa conocidas.',
+    );
   if (authority.includes('@'))
     add(
       'dangerous',
