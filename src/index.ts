@@ -132,6 +132,7 @@ import {
 } from './raid-runtime.js';
 import { getRaidSettings } from './raid-store.js';
 import { panicPolicy } from './panic-tiers.js';
+import { notifyPanicActivation, scheduleAnalysisReport } from './panic-notify.js';
 import { registerMessageFloodProtection } from './message-flood-runtime.js';
 import { handleRaidAutoModCommand } from './raid-automod.js';
 import { handlePlaybookButton, handlePlaybookCommand } from './playbooks.js';
@@ -518,16 +519,6 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
           }
         : plan;
     const severity = getAntiNukeSeverity(alert);
-    if (actionClaimed && (severity === 'S1' || severity === 'S2')) {
-      // Opt-in server lockdown for critical nukes. Fire-and-forget: never delays containment.
-      void getRaidSettings(guild.id)
-        .then((raid) =>
-          raid.autoLockdown
-            ? applyPanicLockdown(guild.client, guild, panicPolicy(severity, 'nuke'), 'panic-auto')
-            : null,
-        )
-        .catch((error) => console.warn('Panic lockdown skipped for ' + guild.id + ':', error));
-    }
     const caseRecord = await createAntiNukeCase({
       guildId: guild.id,
       executorId,
@@ -544,6 +535,24 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       dryRun: actionSettings.dryRun,
       undoData: null,
     });
+    if (actionClaimed && (severity === 'S1' || severity === 'S2')) {
+      // Panic: opt-in server lockdown + owner/admin alerts. Fire-and-forget: never delays containment.
+      const policy = panicPolicy(severity, 'nuke');
+      const event = {
+        threat: 'nuke' as const,
+        summary: alert.count + ' × ' + alert.kind + ' by <@' + executorId + '>',
+        caseNumber: caseRecord?.caseNumber,
+      };
+      void getRaidSettings(guild.id)
+        .then((raid) =>
+          raid.autoLockdown ? applyPanicLockdown(guild.client, guild, policy, 'panic-auto') : null,
+        )
+        .catch((error) => console.warn('Panic lockdown skipped for ' + guild.id + ':', error))
+        .finally(() => {
+          void notifyPanicActivation(guild, policy, event).catch(() => undefined);
+          scheduleAnalysisReport(guild, policy, event);
+        });
+    }
     let actionResult = actionPlan;
     if (actionPlan.status === 'applied' && !testMode) {
       if (!caseRecord) {

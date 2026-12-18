@@ -1,0 +1,130 @@
+import { EmbedBuilder, PermissionFlagsBits, type Guild } from 'discord.js';
+import { emoji } from './emojis.js';
+import type { PanicPolicy, ThreatType } from './panic-tiers.js';
+import { getActiveRaidLockdown } from './raid-store.js';
+import { postRaidLog } from './raid-runtime.js';
+
+const MAX_ADMIN_DMS = 5;
+const COLORS = { S1: 0xc0392b, S2: 0xe74c3c, S3: 0xe67e22, S4: 0xf1c40f } as const;
+
+export type PanicEvent = {
+  threat: ThreatType;
+  summary: string;
+  caseNumber?: number;
+};
+
+/** Pure text builder, exported for tests. */
+export function buildPanicActivationText(policy: PanicPolicy, event: PanicEvent) {
+  const lines = [
+    '**Level:** ' + policy.level + ' · ' + event.threat,
+    '**What happened:** ' + event.summary,
+    '**Already done (automatic):** ' + policy.containment.join('; '),
+    '**Lockdown:** ' +
+      (policy.lockdown === 'none'
+        ? 'none'
+        : policy.lockdown +
+          ', auto-reverts in ' +
+          policy.revertMinutes +
+          ' min (exact previous permissions)'),
+    '**Check now:** audit log, roles with dangerous permissions, new bots and webhooks.',
+    '**Detailed report:** in about ' + policy.analysisMinutes + ' min.',
+    '**Can be restored:** deleted channels (with their overrides). **Not automatic:** roles (not live-tested yet), deleted messages, bans made by others.',
+    '**Restore/undo:** server owner or a trusted admin only.',
+  ];
+  if (event.caseNumber) lines.unshift('**Case:** #' + event.caseNumber);
+  return lines.join('\n');
+}
+
+export function buildPanicReportText(
+  policy: PanicPolicy,
+  event: PanicEvent,
+  lockdown: { active: boolean; expiresAt?: string; channels?: number },
+) {
+  return [
+    '**Level:** ' +
+      policy.level +
+      ' · ' +
+      event.threat +
+      (event.caseNumber ? ' · case #' + event.caseNumber : ''),
+    '**Summary:** ' + event.summary,
+    '**Containment applied:** ' + policy.containment.join('; '),
+    '**Lockdown:** ' +
+      (lockdown.active
+        ? 'active on ' +
+          (lockdown.channels ?? 0) +
+          ' channel(s) until ' +
+          (lockdown.expiresAt ?? '?')
+        : 'not active'),
+    '**Next steps:** review the incident report in this channel or the dashboard; apply restore or undo if needed; `/lockdown off` to lift early.',
+  ].join('\n');
+}
+
+async function adminRecipients(guild: Guild) {
+  const ids = new Set<string>([guild.ownerId]);
+  try {
+    const members = await guild.members.fetch({ limit: 200 });
+    for (const m of members.values()) {
+      if (ids.size >= MAX_ADMIN_DMS + 1) break;
+      if (!m.user.bot && m.permissions.has(PermissionFlagsBits.Administrator)) ids.add(m.id);
+    }
+  } catch {
+    // Without the members intent only the owner is notified.
+  }
+  return [...ids];
+}
+
+export async function notifyPanicActivation(guild: Guild, policy: PanicPolicy, event: PanicEvent) {
+  const icon =
+    event.threat === 'nuke'
+      ? emoji('nuke')
+      : event.threat === 'raid'
+        ? emoji('raid')
+        : emoji('siren');
+  const title = 'Hexguard · Panic ' + policy.level + ' activated';
+  const text = buildPanicActivationText(policy, event);
+  await postRaidLog(guild, title, icon + ' ' + text, COLORS[policy.level]);
+  const embed = new EmbedBuilder()
+    .setTitle(title + ' in ' + guild.name)
+    .setDescription(icon + ' ' + text)
+    .setColor(COLORS[policy.level]);
+  for (const id of await adminRecipients(guild)) {
+    const user = await guild.client.users.fetch(id).catch(() => null);
+    await user?.send({ embeds: [embed] }).catch(() => undefined);
+  }
+}
+
+const timers = new Map<string, NodeJS.Timeout>();
+
+export function scheduleAnalysisReport(guild: Guild, policy: PanicPolicy, event: PanicEvent) {
+  const key = guild.id + ':' + policy.level;
+  const old = timers.get(key);
+  if (old) clearTimeout(old);
+  const timer = setTimeout(async () => {
+    timers.delete(key);
+    const record = await getActiveRaidLockdown(guild.id).catch(() => null);
+    const text = buildPanicReportText(policy, event, {
+      active: Boolean(record?.active),
+      expiresAt: record?.expiresAt,
+      channels: record?.overwrites.length,
+    });
+    await postRaidLog(
+      guild,
+      'Hexguard · Panic ' + policy.level + ' report',
+      emoji('audit') + ' ' + text,
+      COLORS[policy.level],
+    );
+    const owner = await guild.client.users.fetch(guild.ownerId).catch(() => null);
+    await owner
+      ?.send({
+        embeds: [
+          new EmbedBuilder()
+            .setTitle('Panic ' + policy.level + ' report · ' + guild.name)
+            .setDescription(text)
+            .setColor(COLORS[policy.level]),
+        ],
+      })
+      .catch(() => undefined);
+  }, policy.analysisMinutes * 60_000);
+  timer.unref();
+  timers.set(key, timer);
+}
