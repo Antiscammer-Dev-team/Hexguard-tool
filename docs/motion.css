@@ -170,3 +170,183 @@
 .founding-count {
   white-space: nowrap;
 }
+/* Save feedback: spinner after 400 ms, pulse + check on success */
+.hg-busy {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+}
+.hg-busy::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 1.1em;
+  height: 1.1em;
+  border: 2px solid currentColor;
+  border-color: #59f0c2 #59f0c2 transparent transparent;
+  border-radius: 50%;
+  animation: hg-spin 0.7s linear infinite;
+}
+@keyframes hg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.hg-saved {
+  animation: hg-pulse 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.3);
+  box-shadow: 0 0 0 3px rgba(89, 240, 194, 0.25);
+}
+.hg-saved-check {
+  width: 1.15em;
+  height: 1.15em;
+}
+@keyframes hg-pulse {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+/* Icon swap: crossfade + scale + blur */
+.hg-swap {
+  display: inline-block;
+  transition:
+    opacity 0.14s ease,
+    transform 0.18s ease,
+    filter 0.18s ease;
+}
+.hg-swap-out,
+.hg-swap-in {
+  opacity: 0;
+  transform: scale(0.6);
+  filter: blur(3px);
+}
+/* Confirm dialog: dimmed + blurred backdrop */
+.hg-dialog-open {
+  overflow: hidden;
+}
+.hg-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(3, 8, 14, 0.62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: hg-fade 0.18s ease-out;
+}
+.hg-dialog-backdrop.out {
+  animation: hg-fade 0.18s ease-in reverse forwards;
+}
+.hg-dialog {
+  width: min(420px, 100%);
+  padding: 22px;
+  border-radius: 14px;
+  background: #0e1620;
+  border: 1px solid rgba(89, 240, 194, 0.3);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  color: #e8f1f5;
+  font:
+    500 15px/1.5 system-ui,
+    sans-serif;
+  animation: hg-toast-in 0.24s cubic-bezier(0.2, 0.9, 0.25, 1.2);
+}
+.hg-dialog.danger {
+  border-color: rgba(255, 101, 122, 0.5);
+}
+.hg-dialog p {
+  margin: 0 0 18px;
+}
+.hg-dialog-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.hg-dialog-actions button {
+  min-height: 44px;
+  min-width: 96px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid #2c4252;
+  background: #0b131b;
+  color: #e8f1f5;
+  font:
+    700 14px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.hg-dialog-ok {
+  background: #59f0c2 !important;
+  color: #00140f !important;
+  border-color: #59f0c2 !important;
+}
+.hg-dialog.danger .hg-dialog-ok {
+  background: #ff657a !important;
+  border-color: #ff657a !important;
+  color: #1a0005 !important;
+}
+@keyframes hg-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* Tap targets >= 44px on touch / small screens */
+@media (max-width: 820px), (pointer: coarse) {
+  .home-menu-toggle,
+  .menu-toggle,
+  .lang,
+  #language,
+  #sidebar-toggle,
+  #fix-close,
+  .announcement-close,
+  .dashboard-mobile-toggle,
+  .faq summary {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .home-nav nav > a,
+  .top nav a {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+  input[type='checkbox'] {
+    min-width: 22px;
+    min-height: 22px;
+  }
+  label:has(> input[type='checkbox']) {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hg-busy::after {
+    animation-duration: 2s;
+  }
+  .hg-saved,
+  .hg-dialog,
+  .hg-dialog-backdrop,
+  .hg-dialog-backdrop.out {
+    animation: none;
+  }
+  .hg-swap {
+    transition: none;
+  }
+}
+.hg-saved-check circle,
+.hg-saved-check path {
+  stroke: currentColor;
+}
+.hg-busy::after {
+  box-shadow: 0 0 0 2px rgba(0, 20, 28, 0.35);
+}
