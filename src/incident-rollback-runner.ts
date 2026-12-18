@@ -1,9 +1,10 @@
+import { buildIncidentReview, buildIncidentReviewEmbed } from './incident-review.js';
+import { buttonEmoji } from './emojis.js';
 import {
   ActionRowBuilder,
   AuditLogEvent,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   type Guild,
 } from 'discord.js';
 import {
@@ -45,16 +46,26 @@ export function selectRestorePoint<
 }
 
 /** "Undo rollback" button for the #hex-logs embed (the handler only lets the owner use it). */
-export function rollbackUndoComponents(caseId: string, available: boolean) {
-  if (!available) return [];
-  return [
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
+export function rollbackUndoComponents(caseId: string, available: boolean, canApply = false) {
+  if (!available && !canApply) return [];
+  const row = new ActionRowBuilder<ButtonBuilder>();
+  if (canApply)
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId('antinuke:rollback-apply:' + caseId)
+        .setLabel('Apply restore')
+        .setEmoji(buttonEmoji('restore'))
+        .setStyle(ButtonStyle.Success),
+    );
+  if (available)
+    row.addComponents(
       new ButtonBuilder()
         .setCustomId('antinuke:rollback-undo:' + caseId)
         .setLabel('Undo rollback')
+        .setEmoji(buttonEmoji('undo'))
         .setStyle(ButtonStyle.Secondary),
-    ),
-  ];
+    );
+  return [row];
 }
 
 /** Shared journal fed by GuildAuditLogEntryCreate; used by every enforcement path. */
@@ -275,7 +286,15 @@ export async function runIncidentRollback(
       .map((item) => item.targetId)
       .filter((id): id is string => Boolean(id)),
   );
+  const review = buildIncidentReview({
+    mode: settings.rollbackMode,
+    plan: rollbackPlan,
+    cleanup,
+    restoration,
+    failures,
+  });
   const rollbackData = {
+    review,
     mode: settings.rollbackMode,
     auditEntries: auditJournal,
     actorId: executorId,
@@ -325,46 +344,14 @@ export async function runIncidentRollback(
     guild.channels.cache.find((channel) => channel.name === 'hex-logs') ??
     null;
   if (logChannel?.isTextBased() && 'send' in logChannel) {
-    const changed =
-      (restoration?.rolesUpdated ?? 0) +
-      (restoration?.overwritesRestored ?? 0) +
-      (restoration?.membersUpdated ?? 0) +
-      (restoration?.guildSettingsRestored ?? 0);
-    const logEmbed = new EmbedBuilder()
-      .setColor(failures.length ? 0xe67e22 : 0x2ecc71)
-      .setTitle('Hexguard · Incident rollback')
-      .addFields(
-        { name: 'Actor', value: executorId, inline: true },
-        { name: 'Mode', value: settings.rollbackMode, inline: true },
-        {
-          name: 'Channels / roles cleaned',
-          value: cleanup.channelsDeleted + ' / ' + cleanup.rolesDeleted,
-          inline: true,
-        },
-        {
-          name: 'Webhooks / messages cleaned',
-          value: cleanup.webhooksDeleted + ' / ' + cleanup.messagesDeleted,
-          inline: true,
-        },
-        {
-          name: 'Channels / roles restored',
-          value: (restoration?.channelsCreated ?? 0) + ' / ' + (restoration?.rolesCreated ?? 0),
-          inline: true,
-        },
-        { name: 'Changes reverted', value: String(changed), inline: true },
-        {
-          name: 'Failures',
-          value: failures.length ? failures.slice(0, 8).join('\n').slice(0, 1024) : 'None',
-          inline: false,
-        },
-      )
-      .setTimestamp();
+    const logEmbed = buildIncidentReviewEmbed(review, executorId);
     await logChannel
       .send({
         embeds: [logEmbed],
         components: rollbackUndoComponents(
           caseRecord.id,
           Boolean(automaticSnapshotId && rollbackCaseSaved),
+          review.pending.length > 0 && Boolean(automaticSnapshotId && rollbackCaseSaved),
         ),
         allowedMentions: { parse: [] },
       })

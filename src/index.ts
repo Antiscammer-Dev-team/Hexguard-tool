@@ -144,7 +144,8 @@ import { registerJoinGate, handleJoinGateButton, handleJoinGateCommand } from '.
 import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
 import { handleSnapshotCommand, maintainDailySnapshots } from './snapshots.js';
 import { handleSnapshotRestoreButton } from './snapshot-restore.js';
-import { undoIncidentRollback } from './incident-rollback.js';
+import { restoreIncidentStructure, undoIncidentRollback } from './incident-rollback.js';
+import { getGuildSnapshot } from './dashboard-api.js';
 import { incidentAuditJournal, runIncidentRollback } from './incident-rollback-runner.js';
 import { limitsFor } from './plans.js';
 import { isPro, syncEntitlement } from './entitlements.js';
@@ -2002,6 +2003,69 @@ client.on(Events.InteractionCreate, async (i) => {
             ' has been escalated for review.',
           embeds: i.message.embeds,
           components: [],
+        });
+      }
+      return;
+    }
+    if (mode === 'rollback-apply') {
+      if (i.user.id !== caseGuild.ownerId) {
+        await i.reply({
+          content: 'Only the server owner can apply a restore.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      const undoData = record.undo_data as Record<string, unknown> | null;
+      const data = undoData?.incidentRollback as Record<string, unknown> | undefined;
+      if (!data?.plan || data.appliedRestoreAt) {
+        await i.reply({
+          content: data?.appliedRestoreAt
+            ? 'This restore was already applied.'
+            : 'Restore data is unavailable for this case.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      await i.deferUpdate();
+      try {
+        const snapshotId =
+          typeof data.preIncidentSnapshotId === 'string' ? data.preIncidentSnapshotId : null;
+        const snapshot = snapshotId
+          ? await getGuildSnapshot(caseGuild.id, snapshotId).catch(() => null)
+          : null;
+        const report = await restoreIncidentStructure(
+          caseGuild,
+          data.plan as Parameters<typeof restoreIncidentStructure>[1],
+          snapshot?.snapshot ?? null,
+        );
+        await updateAntiNukeCase(caseId!, {
+          undo_data: {
+            ...undoData,
+            incidentRollback: {
+              ...data,
+              restoration: report,
+              appliedRestoreAt: new Date().toISOString(),
+              appliedBy: i.user.id,
+            },
+          },
+        });
+        await i.followUp({
+          content:
+            'Restore applied: ' +
+            report.channelsCreated +
+            ' channels and ' +
+            report.rolesCreated +
+            ' roles recreated' +
+            (report.failures.length
+              ? '. Problems: ' + report.failures.slice(0, 5).join('; ')
+              : '.'),
+          allowedMentions: { parse: [] },
+        });
+      } catch (error) {
+        await i.followUp({
+          content:
+            'Restore failed: ' + (error instanceof Error ? error.message : 'Discord API error'),
+          flags: MessageFlags.Ephemeral,
         });
       }
       return;

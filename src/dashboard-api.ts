@@ -2383,7 +2383,7 @@ export function startDashboardServer(
               (before
                 ? '&created_at=lt.' + encodeURIComponent(new Date(before).toISOString())
                 : '') +
-              '&select=case_number,severity,executor_id,event_kind,event_count,window_seconds,action,action_status,tactic,created_at&order=created_at.desc&limit=' +
+              '&select=case_number,severity,executor_id,event_kind,event_count,window_seconds,action,action_status,tactic,created_at,review:undo_data->incidentRollback->review&order=created_at.desc&limit=' +
               (limit + 1),
           );
           const list = Array.isArray(rows) ? rows : [];
@@ -2410,7 +2410,7 @@ export function startDashboardServer(
           const cases = await db(
             'antinuke_cases?guild_id=eq.' +
               id +
-              '&select=case_number,severity,executor_id,event_kind,event_count,window_seconds,action,action_status,tactic,created_at&order=created_at.desc&limit=10',
+              '&select=case_number,severity,executor_id,event_kind,event_count,window_seconds,action,action_status,tactic,created_at,review:undo_data->incidentRollback->review&order=created_at.desc&limit=10',
           ).catch(() => []);
           const row = saved[0] ?? {};
           const baselineSuggestions = await getCounterBaselineSuggestions(

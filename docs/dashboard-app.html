@@ -340,8 +340,16 @@ function renderChangeHistory(data){
   }
   copy.append(node("b","",summary));
   copy.append(node("small","muted",actor+" · "+new Date(entry.created_at).toLocaleString(language==="es"?"es-ES":"en-US")));
+  if(entry.review&&typeof entry.review==="object")copy.append(renderIncidentReview(entry.review));
   item.append(copy);root.append(item);
  }
+}
+function renderIncidentReview(review){
+ const box=node("details","incident-review");box.append(node("summary","",t("Incident review","Revisión del incidente")));
+ const sections=[["deleted","Deleted","Borrado"],["created","Created","Creado"],["changed","Changed","Cambiado"],["restored","Restored","Restaurado"],["pending","Not restored yet (owner can apply from #hex-logs)","Aún sin restaurar (el propietario puede aplicarlo desde #hex-logs)"],["cannotRestore","Can't be restored","No se puede restaurar"],["failures","Problems","Problemas"]];
+ for(const [key,en,es] of sections){const items=Array.isArray(review[key])?review[key]:[];if(!items.length&&(key==="pending"||key==="failures"))continue;box.append(node("b","",t(en,es)));const list=node("ul","");if(!items.length)list.append(node("li","muted",t("Nothing","Nada")));for(const item of items.slice(0,30))list.append(node("li","",String(item)));box.append(list)}
+ box.append(node("small","muted",t("Apply and Undo are owner-only buttons on the incident report in your log channel.","Aplicar y Deshacer son botones solo para el propietario en el informe del canal de registros.")));
+ return box;
 }
 let securityLogData=null;
 async function loadOlderCases(){const cases=securityLogData?.anti.cases||[];const oldest=cases[cases.length-1]?.created_at;const button=$("security-logs-more");button.disabled=true;try{const data=await api("/api/guilds/"+selected+"/antinuke/cases?limit=20"+(oldest?"&before="+encodeURIComponent(oldest):""));securityLogData.anti={...securityLogData.anti,cases:[...cases,...(data.cases||[])]};renderSecurityLogs(securityLogData.change,securityLogData.anti,Boolean(data.hasMore))}catch(error){message(error.message,true)}finally{button.disabled=false}}
@@ -353,7 +361,7 @@ function renderSecurityLogs(changeData,antiNukeData,hasMore){securityLogData={ch
  const root=$("security-logs");root.replaceChildren();
  const events=[];
  for(const entry of Array.isArray(changeData.history)?changeData.history:[])events.push({...entry,eventType:"change"});
- for(const entry of Array.isArray(antiNukeData.cases)?antiNukeData.cases:[])events.push({created_at:entry.created_at,actor_id:entry.executor_id,action:"antinuke.case",event_kind:entry.event_kind,severity:entry.severity,action_status:entry.action_status,eventType:"antinuke"});
+ for(const entry of Array.isArray(antiNukeData.cases)?antiNukeData.cases:[])events.push({review:entry.review,case_number:entry.case_number,created_at:entry.created_at,actor_id:entry.executor_id,action:"antinuke.case",event_kind:entry.event_kind,severity:entry.severity,action_status:entry.action_status,eventType:"antinuke"});
  events.sort((a,b)=>Date.parse(b.created_at||"")-Date.parse(a.created_at||""));
  if(!events.length){root.append(node("p","muted",t("No security events recorded yet.","Todavía no hay eventos de seguridad registrados.")));return}
  for(const entry of events){
