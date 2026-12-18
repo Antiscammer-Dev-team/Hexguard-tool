@@ -1,7 +1,7 @@
 import { formatScoreSummary } from './audit-localization.js';
 import { handleTicketStaffRoleMenu, TICKET_STAFF_ROLES_ID } from './tickets-interactions.js';
 import { handleInviteAuditComponent, handleNewCommands } from './new-commands.js';
-import { handleUserAppCommand } from './user-app.js';
+import { dmHelpReply, handleUserAppCommand } from './user-app.js';
 import { handleAutocomplete } from './autocomplete.js';
 import {
   handleAppealCommand,
@@ -1444,7 +1444,8 @@ async function handleDmMessage(message: import('discord.js').Message) {
   if (message.author.bot || message.guild || message.channel.type !== ChannelType.DM) return;
   const channel = message.channel as import('discord.js').DMChannel;
   if (!DM_AI_ENABLED) {
-    await channel.send('The Hexguard DM AI assistant is currently disabled.');
+    const help = dmHelpReply(message.author.id);
+    if (help) await channel.send({ content: help, allowedMentions: { parse: [] } });
     return;
   }
   if (message.partial) message = await message.fetch();
