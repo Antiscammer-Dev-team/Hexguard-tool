@@ -1857,5 +1857,33 @@
         "type": 3
       }
     ]
+  },
+  {
+    "name": "security",
+    "nameEs": "seguridad",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "One-screen overview of Hexguard protection in this server",
+      "es": "Resumen en una pantalla de la protección de Hexguard en este servidor"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show protections, permissions and open risks",
+          "es": "Muestra protecciones, permisos y riesgos abiertos"
+        },
+        "options": []
+      }
+    ],
+    "options": []
   }
 ]

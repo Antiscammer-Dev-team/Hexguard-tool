@@ -1,3 +1,4 @@
+import { handleSecurityCommand } from './security-status.js';
 import { formatScoreSummary } from './audit-localization.js';
 import { handleTicketStaffRoleMenu, TICKET_STAFF_ROLES_ID } from './tickets-interactions.js';
 import { handleInviteAuditComponent, handleNewCommands } from './new-commands.js';
@@ -2606,6 +2607,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleRaidCommand(i)) return;
     if (await handleRaidModeCommand(i)) return;
     if (await handleBanEvasionCommand(i)) return;
+    if (await handleSecurityCommand(i)) return;
     if (await handleDelegateCommand(i)) return;
     if (await handleNewCommands(i)) return;
     if (await handleHardeningCommand(i)) return;

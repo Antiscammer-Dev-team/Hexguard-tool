@@ -135,6 +135,7 @@ describe('v0.2 configuration audit', () => {
       'staff-2fa',
       'threatnet',
       'appeal',
+      'security',
     ]);
   });
 });
