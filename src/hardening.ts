@@ -455,7 +455,6 @@ export async function handleHardeningCommand(i: ChatInputCommandInteraction): Pr
 }
 
 async function webhooksAudit(i: ChatInputCommandInteraction) {
-  await i.deferReply({ ephemeral: true });
   const guild = i.guild!;
   const es = isSpanishLocale(i.locale);
   if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageWebhooks)) {
@@ -505,7 +504,6 @@ async function webhooksAudit(i: ChatInputCommandInteraction) {
 }
 
 async function automodPack(i: ChatInputCommandInteraction) {
-  await i.deferReply({ ephemeral: true });
   const guild = i.guild!;
   const sub = i.options.getSubcommand();
   if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
