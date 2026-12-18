@@ -1,4 +1,11 @@
-import { AuditLogEvent, EmbedBuilder, type Guild } from 'discord.js';
+import {
+  ActionRowBuilder,
+  AuditLogEvent,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  type Guild,
+} from 'discord.js';
 import {
   createGuildSnapshot,
   getGuildSnapshot,
@@ -35,6 +42,19 @@ export function selectRestorePoint<
       .filter((item) => item.origin !== 'incident' && Date.parse(item.created_at) < firstDamage)
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null
   );
+}
+
+/** "Undo rollback" button for the #hex-logs embed (the handler only lets the owner use it). */
+export function rollbackUndoComponents(caseId: string, available: boolean) {
+  if (!available) return [];
+  return [
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId('antinuke:rollback-undo:' + caseId)
+        .setLabel('Undo rollback')
+        .setStyle(ButtonStyle.Secondary),
+    ),
+  ];
 }
 
 /** Shared journal fed by GuildAuditLogEntryCreate; used by every enforcement path. */
@@ -339,9 +359,18 @@ export async function runIncidentRollback(
         },
       )
       .setTimestamp();
-    await logChannel.send({ embeds: [logEmbed], allowedMentions: { parse: [] } }).catch((error) => {
-      console.warn('Incident rollback log could not be delivered:', error);
-    });
+    await logChannel
+      .send({
+        embeds: [logEmbed],
+        components: rollbackUndoComponents(
+          caseRecord.id,
+          Boolean(automaticSnapshotId && rollbackCaseSaved),
+        ),
+        allowedMentions: { parse: [] },
+      })
+      .catch((error) => {
+        console.warn('Incident rollback log could not be delivered:', error);
+      });
   } else {
     failures.push('No #hex-logs or configured Anti-nuke log channel is available.');
   }

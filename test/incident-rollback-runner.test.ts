@@ -29,3 +29,16 @@ describe('resolveIncidentStartAt', () => {
     );
   });
 });
+
+describe('rollbackUndoComponents', () => {
+  it('adds an Undo rollback button only when undo is available', async () => {
+    const { rollbackUndoComponents } = await import('../src/incident-rollback-runner.js');
+    expect(rollbackUndoComponents('case-1', false)).toEqual([]);
+    const [row] = rollbackUndoComponents('case-1', true);
+    const json = row!.toJSON() as { components: Array<{ custom_id?: string; label?: string }> };
+    expect(json.components[0]).toMatchObject({
+      custom_id: 'antinuke:rollback-undo:case-1',
+      label: 'Undo rollback',
+    });
+  });
+});

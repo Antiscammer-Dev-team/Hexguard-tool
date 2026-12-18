@@ -887,7 +887,12 @@ export function registerRaidProtection(client: Client) {
           );
         }
       }
-      if (isBelowMinimumAccountAge(member.user.createdTimestamp, settings.minAccountAgeDays, now)) {
+      // Bots are added deliberately via OAuth by someone with Manage Server and are screened
+      // separately; account-age alerts for them are noise.
+      if (
+        !member.user.bot &&
+        isBelowMinimumAccountAge(member.user.createdTimestamp, settings.minAccountAgeDays, now)
+      ) {
         const age = accountAgeDays(member.user.createdTimestamp, now);
         let action = 'alert_only';
         if (settings.newAccountAction === 'timeout') {
