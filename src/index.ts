@@ -1,4 +1,5 @@
 import { formatScoreSummary } from './audit-localization.js';
+import { handleTicketStaffRoleMenu, TICKET_STAFF_ROLES_ID } from './tickets-interactions.js';
 import { handleInviteAuditComponent, handleNewCommands } from './new-commands.js';
 import { handleAutocomplete } from './autocomplete.js';
 import { replyError, replyOk, replyWarn } from './reply.js';
@@ -2302,6 +2303,10 @@ client.on(Events.InteractionCreate, async (i) => {
       embeds: [buildHelpEmbed(commands, spanish, category)],
       components: [buildHelpMenu(spanish, category)],
     });
+    return;
+  }
+  if (i.isRoleSelectMenu() && i.customId === TICKET_STAFF_ROLES_ID) {
+    await handleTicketStaffRoleMenu(i);
     return;
   }
   if (i.isStringSelectMenu() && i.customId.startsWith('tickets:faq:')) {

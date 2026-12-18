@@ -291,9 +291,12 @@ export const ticketsCommand = new SlashCommandBuilder()
         o
           .setName('staff_role_1')
           .setNameLocalizations(names('rol_staff_1'))
-          .setDescription('Ticket staff role')
+          .setDescription('Ticket staff role (you can pick up to 5 in a menu after setup)')
           .setDescriptionLocalizations(
-            descriptions('Ticket staff role', 'Rol del equipo de soporte'),
+            descriptions(
+              'Ticket staff role (you can pick up to 5 in a menu after setup)',
+              'Rol del staff (después puedes elegir hasta 5 en un menú)',
+            ),
           )
           .setRequired(false),
       )

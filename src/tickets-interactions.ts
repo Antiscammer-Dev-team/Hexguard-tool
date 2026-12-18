@@ -4,6 +4,7 @@ import {
   EmbedBuilder,
   MessageFlags,
   ModalBuilder,
+  RoleSelectMenuBuilder,
   PermissionFlagsBits,
   TextInputBuilder,
   TextInputStyle,
@@ -11,6 +12,7 @@ import {
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type ModalSubmitInteraction,
+  type RoleSelectMenuInteraction,
   type StringSelectMenuInteraction,
   type TextChannel,
   type NewsChannel,
@@ -43,6 +45,7 @@ import {
   type TicketDepartmentKey,
   type TicketDepartmentStatus,
   type TicketFaqKey,
+  setTicketStaffRoles,
 } from './tickets.js';
 import { publishSocQueueTicket, syncSocQueueTicket } from './soc-queue.js';
 
@@ -231,11 +234,60 @@ export async function setupTicketPanels(i: ChatInputCommandInteraction) {
     }
   }
 
-  await i.editReply(
-    isSpanish(i.locale)
-      ? 'Paneles de tickets publicados en los tres canales. Los canales se han configurado como solo lectura para @everyone y los roles existentes.'
-      : 'Ticket panels have been posted in all three channels. The channels are read-only for @everyone and existing roles.',
+  await i.editReply({
+    content:
+      (isSpanish(i.locale)
+        ? 'Paneles de tickets publicados en los tres canales. Los canales se han configurado como solo lectura para @everyone y los roles existentes.'
+        : 'Ticket panels have been posted in all three channels. The channels are read-only for @everyone and existing roles.') +
+      '\n' +
+      (isSpanish(i.locale)
+        ? 'Elige abajo los roles del staff de tickets (hasta 5).'
+        : 'Pick the ticket staff roles below (up to 5).'),
+    components: [buildStaffRoleMenu(staffRoleIds, isSpanish(i.locale))],
+  });
+}
+
+export const TICKET_STAFF_ROLES_ID = 'tickets:staffroles';
+
+export function buildStaffRoleMenu(selected: string[], spanish: boolean) {
+  return new ActionRowBuilder<RoleSelectMenuBuilder>().addComponents(
+    new RoleSelectMenuBuilder()
+      .setCustomId(TICKET_STAFF_ROLES_ID)
+      .setPlaceholder(spanish ? 'Roles del staff de tickets' : 'Ticket staff roles')
+      .setMinValues(0)
+      .setMaxValues(5)
+      .setDefaultRoles(selected.slice(0, 5)),
   );
+}
+
+/** Saves the staff roles picked in the setup menu. Needs Manage Server; @everyone and bot roles are refused. */
+export async function handleTicketStaffRoleMenu(i: RoleSelectMenuInteraction) {
+  const spanish = isSpanish(i.locale);
+  if (!i.guild || !i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+    await i.reply({
+      content: spanish ? 'Necesitas Gestionar servidor.' : 'You need Manage Server.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  const roles = [...i.roles.values()];
+  const refused = roles.filter(
+    (role) => role.id === i.guild!.id || ('managed' in role && role.managed),
+  );
+  const ids = roles.filter((role) => !refused.includes(role)).map((role) => role.id);
+  await setTicketStaffRoles(i.guild.id, ids);
+  await i.update({
+    content:
+      (spanish ? 'Staff de tickets guardado: ' : 'Ticket staff saved: ') +
+      (ids.length ? ids.map((id) => '<@&' + id + '>').join(', ') : spanish ? 'ninguno' : 'none') +
+      (refused.length
+        ? spanish
+          ? '\n@everyone y roles de bots no se pueden usar como staff.'
+          : '\n@everyone and bot roles cannot be ticket staff.'
+        : ''),
+    components: [buildStaffRoleMenu(ids, spanish)],
+    allowedMentions: { parse: [] },
+  });
 }
 
 export async function isTicketStaff(

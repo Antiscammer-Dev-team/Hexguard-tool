@@ -581,6 +581,15 @@ export async function saveTicketSetup(
   }
 }
 
+/** Updates only the ticket staff roles (1–5 IDs), leaving every other ticket setting as it is. */
+export async function setTicketStaffRoles(guildId: string, staffRoleIds: string[]) {
+  await ticketsDb('tickets_settings?on_conflict=guild_id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ guild_id: guildId, staff_role_ids: staffRoleIds.slice(0, 5) }),
+  });
+}
+
 export async function getTicketSettings(guildId: string): Promise<{
   staff_role_ids: string[];
   cooldowns: Record<string, number>;

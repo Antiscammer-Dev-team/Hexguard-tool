@@ -857,8 +857,8 @@
             "name": "staff_role_1",
             "nameEs": "rol_staff_1",
             "description": {
-              "en": "Ticket staff role",
-              "es": "Rol del equipo de soporte"
+              "en": "Ticket staff role (you can pick up to 5 in a menu after setup)",
+              "es": "Rol del staff (después puedes elegir hasta 5 en un menú)"
             },
             "required": false,
             "type": 8
