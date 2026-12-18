@@ -743,7 +743,19 @@ export const setupCommand = new SlashCommandBuilder()
     ),
   )
   .setDefaultMemberPermissions(manage)
-  .setContexts(InteractionContextType.Guild);
+  .setContexts(InteractionContextType.Guild)
+  .addBooleanOption((o) =>
+    o
+      .setName('quick')
+      .setNameLocalizations(names('rapido'))
+      .setDescription('One-click recommended setup: #hex-logs, Anti-nuke, Anti-raid, snapshots')
+      .setDescriptionLocalizations(
+        descriptions(
+          'One-click recommended setup: #hex-logs, Anti-nuke, Anti-raid, snapshots',
+          'Configuración recomendada en 1 clic: #hex-logs, Anti-nuke, Anti-raid, snapshots',
+        ),
+      ),
+  );
 
 export const ghostPingsCommand = new SlashCommandBuilder()
   .setName('ghost-pings')

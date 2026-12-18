@@ -7,13 +7,18 @@ export function buildHelpEmbed(commands: CommandLike[], spanish = false): EmbedB
     const description = spanish
       ? (item.description_localizations?.['es-ES'] ?? item.description)
       : item.description;
-    const subcommands = (item.options ?? []).map((option: any) => {
-      const subName = spanish ? (option.name_localizations?.['es-ES'] ?? option.name) : option.name;
-      const subDescription = spanish
-        ? (option.description_localizations?.['es-ES'] ?? option.description)
-        : option.description;
-      return '  • /' + name + ' ' + subName + ' — ' + subDescription;
-    });
+    // Only subcommands (1) and groups (2) are listed; plain options belong to their command.
+    const subcommands = (item.options ?? [])
+      .filter((option: any) => option.type === 1 || option.type === 2)
+      .map((option: any) => {
+        const subName = spanish
+          ? (option.name_localizations?.['es-ES'] ?? option.name)
+          : option.name;
+        const subDescription = spanish
+          ? (option.description_localizations?.['es-ES'] ?? option.description)
+          : option.description;
+        return '  • /' + name + ' ' + subName + ' — ' + subDescription;
+      });
     return ['**/' + name + '** — ' + description, ...subcommands].join('\n');
   });
   return new EmbedBuilder()

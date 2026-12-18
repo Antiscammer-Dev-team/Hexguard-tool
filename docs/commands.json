@@ -510,7 +510,18 @@
     "permissionEs": "Gestionar servidor",
     "permissionNote": null,
     "subcommands": [],
-    "options": []
+    "options": [
+      {
+        "name": "quick",
+        "nameEs": "rapido",
+        "description": {
+          "en": "One-click recommended setup: #hex-logs, Anti-nuke, Anti-raid, snapshots",
+          "es": "Configuración recomendada en 1 clic: #hex-logs, Anti-nuke, Anti-raid, snapshots"
+        },
+        "required": false,
+        "type": 5
+      }
+    ]
   },
   {
     "name": "audit",

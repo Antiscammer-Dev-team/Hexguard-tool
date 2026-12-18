@@ -77,6 +77,8 @@ import { buildAuditPages } from './embed.js';
 import { buildHelpEmbed } from './commandHelp.js';
 import { commands } from './commands.js';
 import { handleSetupWizard } from './setup-wizard.js';
+import { registerHierarchyMonitor } from './hierarchy-monitor.js';
+import { checkGuildHierarchy, formatHierarchyWarning } from './role-hierarchy.js';
 import { registerCommands } from './registerCommands.js';
 import { buildFixActions, type FixAction } from './fix.js';
 import { isFixActionModuleEnabled } from './fix-modules.js';
@@ -176,6 +178,9 @@ const intents = [
 if (presences) intents.push(GatewayIntentBits.GuildPresences);
 const client = new Client({ intents, partials: [Partials.Channel, Partials.Message] });
 registerJoinGate(client);
+registerHierarchyMonitor(client, {
+  getLogChannelId: async (guildId) => (await getAntiNukeSettings(guildId)).logChannelId ?? null,
+});
 const ghostPingMonitor = new GhostPingMonitor();
 const ghostPingAlertBatches = new Map<
   string,
@@ -2640,7 +2645,19 @@ client.on(Events.InteractionCreate, async (i) => {
         i.locale.toLowerCase().startsWith('es'),
       );
       auditReports.set(i.id, { pages, expiresAt: Date.now() + 30 * 60 * 1000 });
+      const hierarchy = checkGuildHierarchy(i.guild);
+      const hierarchyNotice =
+        hierarchy && !hierarchy.ok
+          ? formatHierarchyWarning(
+              hierarchy,
+              i.locale.toLowerCase().startsWith('es') ? 'es' : 'en',
+              {
+                prefix: emoji('warning'),
+              },
+            ).slice(0, 2000)
+          : undefined;
       await i.editReply({
+        ...(hierarchyNotice ? { content: hierarchyNotice, allowedMentions: { parse: [] } } : {}),
         embeds: [pages[0]],
         components: auditPageComponents(i.id, 0, pages.length, category ?? 'full'),
       });

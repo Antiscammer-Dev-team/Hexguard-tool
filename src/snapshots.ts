@@ -160,7 +160,7 @@ export async function captureGuildStructure(guild: Guild): Promise<GuildStructur
   };
 }
 
-async function saveSnapshot(guild: Guild) {
+export async function saveSnapshot(guild: Guild) {
   const snapshot = await captureGuildStructure(guild);
   const byteSize = snapshotByteSize(snapshot);
   if (byteSize > MAX_SNAPSHOT_BYTES) {

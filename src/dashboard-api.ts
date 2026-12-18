@@ -1,4 +1,5 @@
 import { DM_AI_POLICY_VERSION } from './dm-assistant.js';
+import { checkGuildHierarchy } from './role-hierarchy.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import type { SecurityTactic } from './tactics.js';
 import { getCounterBaselineSuggestions } from './counter-baselines.js';
@@ -2259,7 +2260,16 @@ export function startDashboardServer(
             ? 'es'
             : 'en';
           const latest = rows[0] ?? null;
+          const hierarchy = checkGuildHierarchy(serverGuild);
           json(res, 200, {
+            hierarchy: hierarchy
+              ? {
+                  ok: hierarchy.ok,
+                  botTopRole: hierarchy.botTopRole,
+                  missingPermissions: hierarchy.missingPermissions,
+                  rolesAbove: hierarchy.rolesAbove,
+                }
+              : null,
             latestAudit: latest
               ? { ...latest, findings: localizeStoredFindings(latest.findings, lang) }
               : null,

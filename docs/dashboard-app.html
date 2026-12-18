@@ -271,6 +271,19 @@ function renderScoreGauge(parent,score,createdAt){
  wrap.append(node("div","security-score-date",new Date(createdAt).toLocaleString(language==="es"?"es-ES":"en-US")));parent.append(wrap);
 }
 function showModule(target){document.querySelectorAll("[data-module-panel]").forEach(panel=>{panel.hidden=panel.dataset.modulePanel!==target});document.querySelectorAll("[data-module-target]").forEach(item=>{if(item.dataset.moduleTarget===target)item.setAttribute("aria-current","page");else item.removeAttribute("aria-current")});closeSidebar()}
+function renderHierarchyNotice(parent,hierarchy){
+ if(!hierarchy||hierarchy.ok)return;
+ const section=node("section","security-notices hierarchy-notice"),item=node("article","security-notice"),copy=node("div","security-notice-copy");
+ section.append(node("h3","",t("Role hierarchy","Jerarquía de roles")));
+ copy.append(node("b","",t("Hexguard can't fully stop an attack","Hexguard no podrá frenar un ataque")),node("span","severity-label severity-critical",t("Critical","Crítico")));
+ const above=Array.isArray(hierarchy.rolesAbove)?hierarchy.rolesAbove:[];
+ if(above.length)copy.append(node("p","",t("Roles with dangerous permissions above Hexguard: ","Roles con permisos peligrosos por encima de Hexguard: ")+above.slice(0,8).map(r=>"@"+r.name).join(", ")+(above.length>8?t(" and "+(above.length-8)+" more"," y "+(above.length-8)+" más"):"")+"."));
+ const missing=Array.isArray(hierarchy.missingPermissions)?hierarchy.missingPermissions:[];
+ const labels={KickMembers:t("Kick Members","Expulsar miembros"),BanMembers:t("Ban Members","Banear miembros"),ManageRoles:t("Manage Roles","Gestionar roles"),ManageChannels:t("Manage Channels","Gestionar canales"),ViewAuditLog:t("View Audit Log","Ver registro de auditoría")};
+ if(missing.length)copy.append(node("p","",t("Missing permissions: ","Faltan permisos: ")+missing.map(p=>labels[p]||p).join(", ")+"."));
+ copy.append(node("p","",t("Fix: drag the Hexguard role to the top: Server Settings → Roles.","Arreglo: arrastra el rol de Hexguard arriba del todo en Ajustes del servidor → Roles.")));
+ item.append(copy);section.append(item);parent.append(section);
+}
 function renderSecurityNotices(parent,findings){
  fixActionCache=null;
  const section=node("section","security-notices");section.append(node("h3","",t("Alerts","Avisos")));
@@ -362,6 +375,7 @@ async function selectGuild(id,name){
  try{
   const [overview,history,config,channelData,changeData,ticketsData,antiNukeData,presetsData]=await Promise.all([api("/api/guilds/"+id,{headers:{"Accept-Language":language}}),api("/api/guilds/"+id+"/history"),api("/api/guilds/"+id+"/settings"),api("/api/guilds/"+id+"/channels"),api("/api/guilds/"+id+"/changes"),api("/api/guilds/"+id+"/tickets",{headers:{"Accept-Language":language}}).catch(error=>({unavailable:true,error:error.message})),api("/api/guilds/"+id+"/antinuke").catch(error=>({unavailable:true,error:error.message})),api("/api/guilds/"+id+"/presets").catch(error=>({unavailable:true,error:error.message}))]);
   $("overview").replaceChildren();
+  renderHierarchyNotice($("overview"),overview.hierarchy);
   if(overview.latestAudit){
    renderScoreGauge($("overview"),overview.latestAudit.score,overview.latestAudit.created_at);
    renderSecurityNotices($("overview"),overview.latestAudit.findings);

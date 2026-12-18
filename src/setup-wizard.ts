@@ -16,6 +16,7 @@ import {
   type SecurityPresetName,
 } from './security-presets.js';
 import { buttonEmoji } from './emojis.js';
+import { buildQuickSetupEmbed, runQuickSetup } from './quick-setup.js';
 
 const WIZARD_TIMEOUT_MS = 120_000;
 
@@ -26,6 +27,10 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
     return;
   }
   const spanish = i.locale.toLowerCase().startsWith('es');
+  if (i.options.getBoolean('quick')) {
+    await replyQuickSetup(i);
+    return;
+  }
   const channels = guild.channels.cache
     .filter(
       (channel) =>
@@ -52,16 +57,31 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
         value: channel.id,
       })),
     );
+  const quickRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId('setup:quick')
+      .setLabel(spanish ? 'Configuración rápida (recomendada)' : 'Quick setup (recommended)')
+      .setEmoji(buttonEmoji('shieldOk'))
+      .setStyle(ButtonStyle.Success),
+  );
   let message = await i.editReply({
     content: spanish
-      ? '**Configuración de seguridad · Paso 1/3**\nElige el canal donde Hexguard enviará las alertas de Anti-nuke y Raid.'
-      : '**Security setup · Step 1/3**\nChoose the channel where Hexguard will send Anti-nuke and Raid alerts.',
-    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(channelMenu)],
+      ? '**Configuración de seguridad · Paso 1/3**\nElige el canal donde Hexguard enviará las alertas de Anti-nuke y Raid.\nO pulsa **Configuración rápida**: crea un #hex-logs privado y activa la protección recomendada en un clic.'
+      : '**Security setup · Step 1/3**\nChoose the channel where Hexguard will send Anti-nuke and Raid alerts.\nOr press **Quick setup**: it creates a private #hex-logs and turns on the recommended protection in one click.',
+    components: [
+      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(channelMenu),
+      quickRow,
+    ],
   });
 
   const channelChoice = await message
     .awaitMessageComponent({ filter, time: WIZARD_TIMEOUT_MS })
     .catch(() => null);
+  if (channelChoice?.isButton() && channelChoice.customId === 'setup:quick') {
+    await channelChoice.deferUpdate();
+    await replyQuickSetup(i);
+    return;
+  }
   if (!channelChoice || !channelChoice.isStringSelectMenu()) {
     await i.editReply({
       content: spanish
@@ -336,4 +356,27 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
       components: [],
     });
   }
+}
+
+async function replyQuickSetup(i: ChatInputCommandInteraction): Promise<void> {
+  const guild = i.guild!;
+  const locale = i.locale.toLowerCase().startsWith('es') ? 'es' : 'en';
+  await i.editReply({
+    content:
+      locale === 'es'
+        ? 'Aplicando la configuración recomendada…'
+        : 'Applying the recommended setup…',
+    components: [],
+  });
+  const result = await runQuickSetup(guild, { id: i.user.id, username: i.user.username }, locale);
+  if (!result.ok) {
+    await i.editReply({ content: result.error.slice(0, 2000), embeds: [], components: [] });
+    return;
+  }
+  await i.editReply({
+    content: '',
+    embeds: [buildQuickSetupEmbed(result, locale)],
+    components: [],
+    allowedMentions: { parse: [] },
+  });
 }

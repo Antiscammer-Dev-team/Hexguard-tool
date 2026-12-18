@@ -368,7 +368,10 @@ export const configurationCoverage: Rule = {
       0,
       ...g.roles.filter((r) => !r.managed && r.id !== g.id).map((r) => r.position),
     );
-    const above = g.roles.filter((r) => r.managed && r.botId && r.position > topHuman);
+    // Hexguard itself is meant to sit at the top (it must outrank roles to stop a nuke).
+    const above = g.roles.filter(
+      (r) => r.managed && r.botId && r.botId !== g.auditBotId && r.position > topHuman,
+    );
     push(
       above.length
         ? {

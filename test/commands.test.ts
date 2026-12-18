@@ -39,7 +39,10 @@ describe('slash command registry', () => {
     const json = setupCommand.toJSON();
     expect(json.name).toBe('setup');
     expect(json.name_localizations?.['es-ES']).toBe('configurar');
-    expect(json.options).toEqual([]);
+    expect(
+      json.options?.map((option) => [option.name, option.type, option.required ?? false]),
+    ).toEqual([['quick', 5, false]]);
+    expect(json.options?.[0]?.name_localizations?.['es-ES']).toBe('rapido');
     expect(commands).toContain(setupCommand);
   });
 
