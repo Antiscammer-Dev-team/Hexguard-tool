@@ -124,10 +124,13 @@ import {
   syncSocQueuePanel,
 } from './soc-queue.js';
 import {
+  applyPanicLockdown,
   handleRaidCommand,
   handleRaidModeCommand,
   registerRaidProtection,
 } from './raid-runtime.js';
+import { getRaidSettings } from './raid-store.js';
+import { panicPolicy } from './panic-tiers.js';
 import { registerMessageFloodProtection } from './message-flood-runtime.js';
 import { handleRaidAutoModCommand } from './raid-automod.js';
 import { handlePlaybookButton, handlePlaybookCommand } from './playbooks.js';
@@ -514,6 +517,16 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
           }
         : plan;
     const severity = getAntiNukeSeverity(alert);
+    if (actionClaimed && (severity === 'S1' || severity === 'S2')) {
+      // Opt-in server lockdown for critical nukes. Fire-and-forget: never delays containment.
+      void getRaidSettings(guild.id)
+        .then((raid) =>
+          raid.autoLockdown
+            ? applyPanicLockdown(guild.client, guild, panicPolicy(severity, 'nuke'), 'panic-auto')
+            : null,
+        )
+        .catch((error) => console.warn('Panic lockdown skipped for ' + guild.id + ':', error));
+    }
     const caseRecord = await createAntiNukeCase({
       guildId: guild.id,
       executorId,

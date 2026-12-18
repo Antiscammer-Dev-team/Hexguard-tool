@@ -1362,7 +1362,18 @@
           "en": "Block writing and pause invites for 30 minutes",
           "es": "Bloquea escritura y pausa invitaciones durante 30 minutos"
         },
-        "options": []
+        "options": [
+          {
+            "name": "level",
+            "nameEs": "nivel",
+            "description": {
+              "en": "Panic level: sets auto-revert (S1 60 min, S2 30 min, S3 15 min)",
+              "es": "Nivel de pánico: fija la reversión automática (S1 60 min, S2 30 min, S3 15 min)"
+            },
+            "required": false,
+            "type": 3
+          }
+        ]
       },
       {
         "name": "off",
