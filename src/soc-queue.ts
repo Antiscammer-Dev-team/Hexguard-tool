@@ -28,6 +28,7 @@ import {
   type TicketCase,
 } from './tickets.js';
 import { buttonEmoji } from './emojis.js';
+import { replyError, replyOk, replyWarn } from './reply.js';
 
 type QueuePreview = {
   guildId: string;
@@ -127,11 +128,17 @@ export function buildSocQueueStaffRolesSetupMessage(spanish = false) {
 export async function handleSocQueueCommand(i: ChatInputCommandInteraction): Promise<boolean> {
   if (i.commandName !== 'soc-queue') return false;
   if (!i.guild) {
-    await i.editReply('This command requires a server.');
+    await replyError(i, {
+      en: 'This command requires a server.',
+      es: 'Este comando requiere un servidor.',
+    });
     return true;
   }
   if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-    await i.editReply('Manage Server is required.');
+    await replyError(i, {
+      en: 'Manage Server is required.',
+      es: 'Necesitas el permiso Gestionar servidor.',
+    });
     return true;
   }
   try {
@@ -140,21 +147,26 @@ export async function handleSocQueueCommand(i: ChatInputCommandInteraction): Pro
       const option = i.options.getChannel('channel', true);
       const channel = await i.guild.channels.fetch(option.id).catch(() => null);
       if (!channel || channel.type !== ChannelType.GuildText) {
-        await i.editReply('Choose an existing text channel for the private SOC queue.');
+        await replyWarn(i, {
+          en: 'Choose an existing text channel for the private SOC queue.',
+          es: 'Selecciona un canal de texto existente para la cola privada del SOC.',
+        });
         return true;
       }
       const settings = await getTicketSettings(i.guild.id);
       if (settings.soc_queue_channel_id && settings.soc_queue_channel_id !== channel.id) {
-        await i.editReply(
-          'A different SOC queue channel is already configured. Reuse it so existing case cards can be retained for 45 days.',
-        );
+        await replyWarn(i, {
+          en: 'A different SOC queue channel is already configured. Reuse it so existing case cards can be retained for 45 days.',
+          es: 'Ya hay configurado otro canal para la cola del SOC. Reutilízalo para conservar las tarjetas de casos existentes durante 45 días.',
+        });
         return true;
       }
       const panelChannelIds = await getTicketPanelChannelIds(i.guild.id);
       if (!isSocQueueChannelAllowed(channel.id, panelChannelIds)) {
-        await i.editReply(
-          'Use a separate channel; ticket intake panels must remain visible to members.',
-        );
+        await replyError(i, {
+          en: 'Use a separate channel; ticket intake panels must remain visible to members.',
+          es: 'Utiliza un canal independiente; los paneles de recepción de tickets deben seguir visibles para los miembros.',
+        });
         return true;
       }
       if (!settings.staff_role_ids.length) {
@@ -165,7 +177,10 @@ export async function handleSocQueueCommand(i: ChatInputCommandInteraction): Pro
       }
       const bot = i.guild.members.me ?? (await i.guild.members.fetchMe());
       if (!bot.permissions.has(PermissionFlagsBits.ManageChannels)) {
-        await i.editReply('Hexguard needs Manage Channels to secure the SOC queue channel.');
+        await replyError(i, {
+          en: 'Hexguard needs Manage Channels to secure the SOC queue channel.',
+          es: 'Hexguard necesita Gestionar canales para proteger el canal de la cola del SOC.',
+        });
         return true;
       }
       previews.set(i.id, {
@@ -195,9 +210,10 @@ export async function handleSocQueueCommand(i: ChatInputCommandInteraction): Pro
     }
     if (sub === 'disable') {
       await setSocQueueEnabled(i.guild.id, false);
-      await i.editReply(
-        'SOC queue disabled. The private channel and panel are retained; existing cards remain private and are removed after 45 days.',
-      );
+      await replyOk(i, {
+        en: 'SOC queue disabled. The private channel and panel are retained; existing cards remain private and are removed after 45 days.',
+        es: 'La cola del SOC se ha desactivado. Se conservan el canal privado y el panel; las tarjetas existentes siguen siendo privadas y se eliminan después de 45 días.',
+      });
       return true;
     }
     const settings = await getTicketSettings(i.guild.id);
@@ -210,9 +226,10 @@ export async function handleSocQueueCommand(i: ChatInputCommandInteraction): Pro
     );
   } catch (error) {
     console.error('SOC queue command failed:', error);
-    await i.editReply(
-      'SOC queue could not complete the operation. Check the tickets schema and bot permissions.',
-    );
+    await replyError(i, {
+      en: "SOC queue could not complete the operation. Check Hexguard's permissions and try again.",
+      es: 'La cola SOC no pudo completar la operación. Revisa los permisos de Hexguard e inténtalo de nuevo.',
+    });
   }
   return true;
 }

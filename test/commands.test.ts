@@ -8,7 +8,7 @@ import {
   setupCommand,
   snapshotCommand,
 } from '../src/commands.js';
-import { buildHelpEmbed } from '../src/commandHelp.js';
+import { buildHelpEmbed, buildHelpMenu, helpCategoryOf } from '../src/commandHelp.js';
 import { InteractionContextType, SlashCommandBuilder } from 'discord.js';
 
 describe('slash command registry', () => {
@@ -101,5 +101,19 @@ describe('slash command registry', () => {
     const description = help.data.description ?? '';
     for (const command of commands)
       expect(description).toContain(command.toJSON().name_localizations?.['es-ES'] ?? command.name);
+  });
+
+  it('splits /help into category pages that all fit Discord limits', () => {
+    for (const spanish of [false, true])
+      for (const category of ['overview', 'protection', 'recovery', 'setup', 'audit', 'tickets'] as const) {
+        const description = buildHelpEmbed(commands, spanish, category).data.description ?? '';
+        expect(description.length).toBeGreaterThan(0);
+        expect(description.length).toBeLessThanOrEqual(4000);
+      }
+    for (const command of commands)
+      expect(
+        buildHelpEmbed(commands, false, helpCategoryOf(command.name)).data.description,
+      ).toContain('/' + command.name);
+    expect(buildHelpMenu(true).toJSON().components[0]).toMatchObject({ custom_id: 'help:menu' });
   });
 });

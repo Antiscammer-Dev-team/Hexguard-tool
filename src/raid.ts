@@ -53,8 +53,23 @@ export function isLockdownExpired(expiresAt: string, now = Date.now()) {
   return !Number.isFinite(timestamp) || timestamp <= now;
 }
 
+/** Incident-response commands must never be slowed down by the command cooldown. */
+const COOLDOWN_EXEMPT_COMMANDS = new Set([
+  'raid',
+  'raidmode',
+  'lockdown',
+  'antinuke',
+  'snapshot',
+  'playbook',
+]);
+
 export function isRaidCommandCooldownExempt(commandName: string) {
-  return commandName === 'raid' || commandName === 'lockdown';
+  return COOLDOWN_EXEMPT_COMMANDS.has(commandName);
+}
+
+/** Cooldown key: per user inside a server, so one admin never blocks another. */
+export function commandCooldownKey(guildId: string, userId: string) {
+  return guildId + ':' + userId;
 }
 
 export class NewAccountAlertBatch {

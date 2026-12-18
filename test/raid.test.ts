@@ -4,6 +4,7 @@ import {
   isBelowMinimumAccountAge,
   isLockdownExpired,
   isRaidThresholdReached,
+  commandCooldownKey,
   isRaidCommandCooldownExempt,
   mutateWithRollback,
   NewAccountAlertBatch,
@@ -100,5 +101,8 @@ describe('Raid Mode operational safeguards', () => {
     expect(isRaidCommandCooldownExempt('lockdown')).toBe(true);
     expect(isRaidCommandCooldownExempt('audit')).toBe(false);
     expect(isRaidCommandCooldownExempt('tickets')).toBe(false);
+    for (const name of ['raidmode', 'antinuke', 'snapshot', 'playbook'])
+      expect(isRaidCommandCooldownExempt(name)).toBe(true);
+    expect(commandCooldownKey('g1', 'u1')).not.toBe(commandCooldownKey('g1', 'u2'));
   });
 });

@@ -400,11 +400,25 @@ export const antiNukeCommand = new SlashCommandBuilder()
         option
           .setName('mode')
           .setDescription('Off, cleanup only, or cleanup and restore')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Off, cleanup only, or cleanup and restore',
+              'Desactivado, solo limpieza, o limpieza y restauración',
+            ),
+          )
           .setRequired(true)
           .addChoices(
-            { name: 'Off', value: 'off' },
-            { name: 'Cleanup only', value: 'cleanup' },
-            { name: 'Cleanup and restore', value: 'cleanup_and_restore' },
+            { name: 'Off', value: 'off', name_localizations: { 'es-ES': 'Desactivado' } },
+            {
+              name: 'Cleanup only',
+              value: 'cleanup',
+              name_localizations: { 'es-ES': 'Solo limpieza' },
+            },
+            {
+              name: 'Cleanup and restore',
+              value: 'cleanup_and_restore',
+              name_localizations: { 'es-ES': 'Limpieza y restauración' },
+            },
           ),
       ),
   )
@@ -521,6 +535,12 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('join_threshold')
           .setDescription('Joins needed to detect a burst (default 8)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Joins needed to detect a burst (default 8)',
+              'Entradas necesarias para detectar un pico (por defecto 8)',
+            ),
+          )
           .setMinValue(2)
           .setMaxValue(50),
       )
@@ -528,6 +548,12 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('window_seconds')
           .setDescription('Join window in seconds (default 10)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Join window in seconds (default 10)',
+              'Ventana de entradas en segundos (por defecto 10)',
+            ),
+          )
           .setMinValue(5)
           .setMaxValue(60),
       )
@@ -535,6 +561,12 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('min_account_age_days')
           .setDescription('Minimum account age in days (default 7)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Minimum account age in days (default 7)',
+              'Antigüedad mínima de la cuenta en días (por defecto 7)',
+            ),
+          )
           .setMinValue(0)
           .setMaxValue(365),
       )
@@ -542,20 +574,43 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('log_channel')
           .setDescription('Channel for Raid Mode alerts')
+          .setDescriptionLocalizations(
+            descriptions('Channel for Raid Mode alerts', 'Canal para las alertas de Raid Mode'),
+          )
           .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
       )
       .addBooleanOption((o) =>
         o
           .setName('auto_lockdown')
-          .setDescription('Automatically lock on a detected join burst (default off)'),
+          .setDescription('Automatically lock on a detected join burst (default off)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Automatically lock on a detected join burst (default off)',
+              'Bloquear automáticamente ante un pico de entradas (por defecto no)',
+            ),
+          ),
       )
       .addStringOption((o) =>
         o
           .setName('new_account_action')
           .setDescription('Response to accounts below the age limit')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Response to accounts below the age limit',
+              'Respuesta a cuentas por debajo de la antigüedad mínima',
+            ),
+          )
           .addChoices(
-            { name: 'Alerts only', value: 'alert_only' },
-            { name: '10-minute timeout', value: 'timeout' },
+            {
+              name: 'Alerts only',
+              value: 'alert_only',
+              name_localizations: { 'es-ES': 'Solo alertas' },
+            },
+            {
+              name: '10-minute timeout',
+              value: 'timeout',
+              name_localizations: { 'es-ES': 'Aislamiento de 10 minutos' },
+            },
           ),
       ),
   )
@@ -581,18 +636,36 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('mention_limit')
           .setDescription('AutoMod mention total limit (default 5)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'AutoMod mention total limit (default 5)',
+              'Límite total de menciones en AutoMod (por defecto 5)',
+            ),
+          )
           .setMinValue(1)
           .setMaxValue(50),
       )
       .addBooleanOption((o) =>
         o
           .setName('mention_protection_enabled')
-          .setDescription('Enable native mention spam protection'),
+          .setDescription('Enable native mention spam protection')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Enable native mention spam protection',
+              'Activa la protección nativa contra spam de menciones',
+            ),
+          ),
       )
       .addIntegerOption((o) =>
         o
           .setName('message_threshold')
           .setDescription('Messages in the burst window (default 6)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Messages in the burst window (default 6)',
+              'Mensajes en la ventana de ráfaga (por defecto 6)',
+            ),
+          )
           .setMinValue(2)
           .setMaxValue(30),
       )
@@ -600,6 +673,12 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('message_window')
           .setDescription('Burst window in seconds (default 5)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Burst window in seconds (default 5)',
+              'Ventana de ráfaga en segundos (por defecto 5)',
+            ),
+          )
           .setMinValue(2)
           .setMaxValue(60),
       )
@@ -607,6 +686,9 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('repeat_threshold')
           .setDescription('Identical messages (default 4)')
+          .setDescriptionLocalizations(
+            descriptions('Identical messages (default 4)', 'Mensajes idénticos (por defecto 4)'),
+          )
           .setMinValue(2)
           .setMaxValue(20),
       )
@@ -614,6 +696,12 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('repeat_window')
           .setDescription('Repeated-message window in seconds (default 10)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Repeated-message window in seconds (default 10)',
+              'Ventana de mensajes repetidos en segundos (por defecto 10)',
+            ),
+          )
           .setMinValue(2)
           .setMaxValue(60),
       )
@@ -621,6 +709,12 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('timeout_minutes')
           .setDescription('Timeout in minutes; 0 disables it (default 10)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Timeout in minutes; 0 disables it (default 10)',
+              'Aislamiento en minutos; 0 lo desactiva (por defecto 10)',
+            ),
+          )
           .setMinValue(0)
           .setMaxValue(1440),
       )
@@ -628,6 +722,12 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('webhook_threshold')
           .setDescription('Webhook messages in its window (default 6)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Webhook messages in its window (default 6)',
+              'Mensajes de webhook en su ventana (por defecto 6)',
+            ),
+          )
           .setMinValue(2)
           .setMaxValue(30),
       )
@@ -635,6 +735,12 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('webhook_window')
           .setDescription('Webhook window in seconds (default 5)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Webhook window in seconds (default 5)',
+              'Ventana de webhook en segundos (por defecto 5)',
+            ),
+          )
           .setMinValue(2)
           .setMaxValue(60),
       )
@@ -642,15 +748,32 @@ export const raidCommand = new SlashCommandBuilder()
         o
           .setName('webhook_action')
           .setDescription('Webhook spam response')
+          .setDescriptionLocalizations(
+            descriptions('Webhook spam response', 'Respuesta al spam de webhooks'),
+          )
           .addChoices(
-            { name: 'Delete webhook', value: 'delete-webhook' },
-            { name: 'Alert only', value: 'alert_only' },
+            {
+              name: 'Delete webhook',
+              value: 'delete-webhook',
+              name_localizations: { 'es-ES': 'Borrar webhook' },
+            },
+            {
+              name: 'Alert only',
+              value: 'alert_only',
+              name_localizations: { 'es-ES': 'Solo alerta' },
+            },
           ),
       )
       .addBooleanOption((o) =>
         o
           .setName('message_flood_enabled')
-          .setDescription('Enable or disable message flood detection'),
+          .setDescription('Enable or disable message flood detection')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Enable or disable message flood detection',
+              'Activa o desactiva la detección de flood de mensajes',
+            ),
+          ),
       ),
   )
   .addSubcommand((s) =>
@@ -974,7 +1097,8 @@ export const playbookCommand = new SlashCommandBuilder()
               'ID mostrado al aplicar el playbook',
             ),
           )
-          .setRequired(true),
+          .setRequired(true)
+          .setAutocomplete(true),
       ),
   );
 
@@ -1284,7 +1408,8 @@ export const snapshotCommand = new SlashCommandBuilder()
             ),
           )
           .setMinValue(1)
-          .setMaxValue(7),
+          .setMaxValue(7)
+          .setAutocomplete(true),
       ),
   )
   .addSubcommand((s) =>

@@ -18,13 +18,17 @@ import {
 import { buttonEmoji } from './emojis.js';
 import { buildQuickSetupEmbed, runQuickSetup } from './quick-setup.js';
 import { runSetupQuestionnaire } from './setup-questionnaire-ui.js';
+import { replyWarn } from './reply.js';
 
 const WIZARD_TIMEOUT_MS = 120_000;
 
 export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise<void> {
   const guild = i.guild;
   if (!guild || !i.inGuild()) {
-    await i.editReply('Run /setup in a server where Hexguard is installed.');
+    await replyWarn(i, {
+      en: 'Run /setup in a server where Hexguard is installed.',
+      es: 'Ejecuta /setup en un servidor donde Hexguard esté instalado.',
+    });
     return;
   }
   const spanish = i.locale.toLowerCase().startsWith('es');

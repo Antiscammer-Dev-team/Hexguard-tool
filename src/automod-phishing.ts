@@ -14,6 +14,7 @@ import {
   type Guild,
 } from 'discord.js';
 import { buttonEmoji } from './emojis.js';
+import { replyError, replyWarn } from './reply.js';
 
 type ActionMode = 'block' | 'alert' | 'block_and_alert';
 type SavedRules = {
@@ -232,11 +233,17 @@ export async function handleAutoModPhishingCommand(
   if (i.commandName !== 'automod-phishing') return false;
   const spanish = i.locale.toLowerCase().startsWith('es');
   if (!i.guild) {
-    await i.editReply('This command requires a server.');
+    await replyError(i, {
+      en: 'This command requires a server.',
+      es: 'Este comando requiere un servidor.',
+    });
     return true;
   }
   if (!canManage(i)) {
-    await i.editReply('Manage Server is required.');
+    await replyError(i, {
+      en: 'Manage Server is required.',
+      es: 'Necesitas el permiso Gestionar servidor.',
+    });
     return true;
   }
   const sub = i.options.getSubcommand();
@@ -253,7 +260,10 @@ export async function handleAutoModPhishingCommand(
           (alertChannel.type !== ChannelType.GuildText &&
             alertChannel.type !== ChannelType.GuildAnnouncement))
       ) {
-        await i.editReply('Choose a text channel for AutoMod alert actions.');
+        await replyWarn(i, {
+          en: 'Choose a text channel for AutoMod alert actions.',
+          es: 'Selecciona un canal de texto para las alertas de AutoMod.',
+        });
         return true;
       }
       if (alertChannel) {
@@ -263,15 +273,18 @@ export async function handleAutoModPhishingCommand(
             .permissionsFor(bot)
             ?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])
         ) {
-          await i.editReply('Hexguard needs View Channel and Send Messages in the alert channel.');
+          await replyError(i, {
+            en: 'Hexguard needs View Channel and Send Messages in the alert channel.',
+            es: 'Hexguard necesita Ver canal y Enviar mensajes en el canal de alertas.',
+          });
           return true;
         }
       }
       if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-        await i.editReply(
-          'Supabase service-role configuration is required to track and safely remove ' +
-            'Hexguard-managed rules.',
-        );
+        await replyError(i, {
+          en: 'Database configuration is required to track and safely remove Hexguard-managed rules.',
+          es: 'Se necesita configurar la base de datos para registrar y eliminar de forma segura las reglas gestionadas por Hexguard.',
+        });
         return true;
       }
       const existing = await getSaved(i.guild.id);
@@ -279,10 +292,10 @@ export async function handleAutoModPhishingCommand(
       const managedIds = new Set(existing?.rule_ids ?? []);
       const unownedCount = [...fetchedRules.keys()].filter((id) => !managedIds.has(id)).length;
       if (unownedCount > 4) {
-        await i.editReply(
-          'Discord allows at most 6 AutoMod rules per server. ' +
-            'Free at least two slots before applying these presets.',
-        );
+        await replyWarn(i, {
+          en: 'Discord allows at most 6 AutoMod rules per server. Free at least two slots before applying these presets.',
+          es: 'Discord permite un máximo de 6 reglas de AutoMod por servidor. Libera al menos dos espacios antes de aplicar estos ajustes.',
+        });
         return true;
       }
       pending.set(i.id, {
@@ -319,7 +332,10 @@ export async function handleAutoModPhishingCommand(
     if (sub === 'remove') {
       const saved = await getSaved(i.guild.id);
       if (!saved?.rule_ids?.length) {
-        await i.editReply('No Hexguard-managed phishing AutoMod rules are recorded.');
+        await replyError(i, {
+          en: 'No Hexguard-managed phishing AutoMod rules are recorded.',
+          es: 'No hay registradas reglas de AutoMod contra phishing gestionadas por Hexguard.',
+        });
         return true;
       }
       const fetched = await i.guild.autoModerationRules.fetch();
@@ -358,10 +374,10 @@ export async function handleAutoModPhishingCommand(
     );
   } catch (error) {
     console.error('AutoMod phishing command failed:', error);
-    await i.editReply(
-      'AutoMod phishing could not complete the operation. No success is assumed; ' +
-        'inspect the rules in Discord before retrying.',
-    );
+    await replyError(i, {
+      en: 'AutoMod phishing could not complete the operation. No success is assumed; inspect the rules in Discord before retrying.',
+      es: 'AutoMod contra phishing no ha podido completar la operación. No se puede confirmar el éxito; revisa las reglas en Discord antes de volver a intentarlo.',
+    });
   }
   return true;
 }

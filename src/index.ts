@@ -1,4 +1,6 @@
 import { formatScoreSummary } from './audit-localization.js';
+import { handleAutocomplete } from './autocomplete.js';
+import { replyError, replyOk, replyWarn } from './reply.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import { extractJsonObject, runWorkersAi } from './workers-ai.js';
 import { randomBytes } from 'node:crypto';
@@ -74,7 +76,7 @@ import {
 } from './antinuke.js';
 import { filterFindings, runAudit } from './audit.js';
 import { buildAuditPages } from './embed.js';
-import { buildHelpEmbed } from './commandHelp.js';
+import { buildHelpEmbed, buildHelpMenu, HELP_MENU_ID, isHelpCategory } from './commandHelp.js';
 import { commands } from './commands.js';
 import { handleSetupWizard } from './setup-wizard.js';
 import { registerHierarchyMonitor } from './hierarchy-monitor.js';
@@ -130,7 +132,7 @@ import { handleRaidAutoModCommand } from './raid-automod.js';
 import { handlePlaybookButton, handlePlaybookCommand } from './playbooks.js';
 import { findMatchingDeleteExecutor, GhostPingMonitor } from './ghost-pings.js';
 import { formatSecurityTactic, getAntiNukeTactic } from './tactics.js';
-import { isRaidCommandCooldownExempt } from './raid.js';
+import { commandCooldownKey, isRaidCommandCooldownExempt } from './raid.js';
 import {
   deleteExpiredCounterBaselineSamples,
   recordCounterBaselineEvent,
@@ -775,8 +777,8 @@ const cleanupTimer = setInterval(() => {
     if (now - pending.createdAt > FIX_TTL) pendingUndos.delete(token);
   for (const [token, report] of auditReports)
     if (now > report.expiresAt) auditReports.delete(token);
-  for (const [guildId, last] of guildCommandCooldowns)
-    if (now - last > 60 * 60 * 1000) guildCommandCooldowns.delete(guildId);
+  for (const [key, last] of guildCommandCooldowns)
+    if (now - last > 60 * 60 * 1000) guildCommandCooldowns.delete(key);
 }, 60_000);
 cleanupTimer.unref();
 
@@ -1931,6 +1933,10 @@ client.on(Events.EntitlementDelete, (e) => {
   syncEntitlement(e, true).catch((error) => console.error('Entitlement sync failed:', error));
 });
 client.on(Events.InteractionCreate, async (i) => {
+  if (i.isAutocomplete()) {
+    await handleAutocomplete(i);
+    return;
+  }
   if (i.isButton() && i.customId.startsWith('banevasion:')) {
     await handleBanEvasionButton(i);
     return;
@@ -2275,6 +2281,16 @@ client.on(Events.InteractionCreate, async (i) => {
     );
     return;
   }
+  if (i.isStringSelectMenu() && i.customId === HELP_MENU_ID) {
+    const spanish = i.locale.toLowerCase().startsWith('es');
+    const value = i.values[0] ?? 'overview';
+    const category = isHelpCategory(value) ? value : 'overview';
+    await i.update({
+      embeds: [buildHelpEmbed(commands, spanish, category)],
+      components: [buildHelpMenu(spanish, category)],
+    });
+    return;
+  }
   if (i.isStringSelectMenu() && i.customId.startsWith('tickets:faq:')) {
     await runTicketHandlerSafely(
       i as unknown as TicketErrorInteraction,
@@ -2385,19 +2401,20 @@ client.on(Events.InteractionCreate, async (i) => {
     return;
   }
   const now = Date.now(),
-    lastCommand = guildCommandCooldowns.get(i.guild.id) ?? 0;
+    cooldownKey = commandCooldownKey(i.guild.id, i.user.id),
+    lastCommand = guildCommandCooldowns.get(cooldownKey) ?? 0;
   const cooldownExempt = isRaidCommandCooldownExempt(i.commandName);
   if (!cooldownExempt && now - lastCommand < COMMAND_COOLDOWN) {
     const seconds = Math.ceil((COMMAND_COOLDOWN - (now - lastCommand)) / 1000);
     await i.reply({
       content: i.locale.toLowerCase().startsWith('es')
-        ? 'Espera ' + seconds + ' s antes de volver a ejecutar un comando en este servidor.'
-        : 'Wait ' + seconds + ' s before running another command in this server.',
+        ? 'Espera ' + seconds + ' s antes de volver a ejecutar un comando.'
+        : 'Wait ' + seconds + ' s before running another command.',
       flags: MessageFlags.Ephemeral,
     });
     return;
   }
-  if (!cooldownExempt) guildCommandCooldowns.set(i.guild.id, now);
+  if (!cooldownExempt) guildCommandCooldowns.set(cooldownKey, now);
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   try {
     if (i.commandName === 'snapshot') {
@@ -2528,22 +2545,30 @@ client.on(Events.InteractionCreate, async (i) => {
     if (commandName === 'antinuke' && i.options.getSubcommand() === 'rollback-mode') {
       const guild = i.guild;
       if (!guild || !i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-        await i.editReply(
-          i.locale.toLowerCase().startsWith('es')
-            ? 'Necesitas Gestionar servidor para cambiar el modo de rollback.'
-            : 'You need Manage Server to change rollback mode.',
-        );
+        await replyError(i, {
+          en: 'You need Manage Server to change rollback mode.',
+          es: 'Necesitas Gestionar servidor para cambiar el modo de rollback.',
+        });
         return;
       }
       const mode = i.options.getString('mode', true) as 'off' | 'cleanup' | 'cleanup_and_restore';
+      const modeLabel = {
+        off: { en: 'off', es: 'desactivado' },
+        cleanup: { en: 'cleanup only', es: 'solo limpieza' },
+        cleanup_and_restore: { en: 'cleanup and restore', es: 'limpieza y restauración' },
+      }[mode];
       try {
         await setAntiNukeRollbackMode(guild.id, mode);
-        await i.editReply('Automatic post-incident rollback mode set to **' + mode + '**.');
+        await replyOk(i, {
+          en: 'Automatic post-incident rollback mode set to **' + modeLabel.en + '**.',
+          es: 'Modo de rollback automático tras incidentes: **' + modeLabel.es + '**.',
+        });
       } catch (error) {
-        await i.editReply(
-          'Could not save rollback mode. Apply supabase/antinuke-auto-rollback.sql first. ' +
-            (error instanceof Error ? error.message : ''),
-        );
+        console.error('Rollback mode could not be saved:', error);
+        await replyError(i, {
+          en: 'Could not save the rollback mode. Nothing was changed; please try again later.',
+          es: 'No se pudo guardar el modo de rollback. No se ha cambiado nada; inténtalo de nuevo más tarde.',
+        });
       }
       return;
     }
@@ -2622,7 +2647,7 @@ client.on(Events.InteractionCreate, async (i) => {
                 .setDescription(expiredCopy.description)
                 .addFields({
                   name: locale === 'es' ? 'Duración' : 'Duration',
-                  value: '15 minutes',
+                  value: locale === 'es' ? '15 minutos' : '15 minutes',
                 })
                 .setColor(0x7289da)
                 .setTimestamp(new Date(expired.expiresAt)),
@@ -2666,6 +2691,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (commandName === 'help') {
       await i.editReply({
         embeds: [buildHelpEmbed(commands, i.locale.toLowerCase().startsWith('es'))],
+        components: [buildHelpMenu(i.locale.toLowerCase().startsWith('es'))],
       });
       return;
     }
@@ -2678,7 +2704,10 @@ client.on(Events.InteractionCreate, async (i) => {
         logChannel.type !== ChannelType.GuildText &&
         logChannel.type !== ChannelType.GuildAnnouncement
       ) {
-        await i.editReply('Selecciona un canal de texto del servidor.');
+        await replyWarn(i, {
+          en: 'Choose a text channel in this server.',
+          es: 'Selecciona un canal de texto del servidor.',
+        });
         return;
       }
       const spanish = i.locale.toLowerCase().startsWith('es');

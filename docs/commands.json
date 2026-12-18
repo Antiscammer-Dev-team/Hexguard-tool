@@ -946,7 +946,7 @@
             "name": "mode",
             "description": {
               "en": "Off, cleanup only, or cleanup and restore",
-              "es": "Off, cleanup only, or cleanup and restore"
+              "es": "Desactivado, solo limpieza, o limpieza y restauración"
             },
             "required": true,
             "type": 3
@@ -993,7 +993,7 @@
             "name": "join_threshold",
             "description": {
               "en": "Joins needed to detect a burst (default 8)",
-              "es": "Joins needed to detect a burst (default 8)"
+              "es": "Entradas necesarias para detectar un pico (por defecto 8)"
             },
             "required": false,
             "type": 4
@@ -1002,7 +1002,7 @@
             "name": "window_seconds",
             "description": {
               "en": "Join window in seconds (default 10)",
-              "es": "Join window in seconds (default 10)"
+              "es": "Ventana de entradas en segundos (por defecto 10)"
             },
             "required": false,
             "type": 4
@@ -1011,7 +1011,7 @@
             "name": "min_account_age_days",
             "description": {
               "en": "Minimum account age in days (default 7)",
-              "es": "Minimum account age in days (default 7)"
+              "es": "Antigüedad mínima de la cuenta en días (por defecto 7)"
             },
             "required": false,
             "type": 4
@@ -1020,7 +1020,7 @@
             "name": "log_channel",
             "description": {
               "en": "Channel for Raid Mode alerts",
-              "es": "Channel for Raid Mode alerts"
+              "es": "Canal para las alertas de Raid Mode"
             },
             "required": false,
             "type": 7
@@ -1029,7 +1029,7 @@
             "name": "auto_lockdown",
             "description": {
               "en": "Automatically lock on a detected join burst (default off)",
-              "es": "Automatically lock on a detected join burst (default off)"
+              "es": "Bloquear automáticamente ante un pico de entradas (por defecto no)"
             },
             "required": false,
             "type": 5
@@ -1038,7 +1038,7 @@
             "name": "new_account_action",
             "description": {
               "en": "Response to accounts below the age limit",
-              "es": "Response to accounts below the age limit"
+              "es": "Respuesta a cuentas por debajo de la antigüedad mínima"
             },
             "required": false,
             "type": 3
@@ -1066,7 +1066,7 @@
             "name": "mention_limit",
             "description": {
               "en": "AutoMod mention total limit (default 5)",
-              "es": "AutoMod mention total limit (default 5)"
+              "es": "Límite total de menciones en AutoMod (por defecto 5)"
             },
             "required": false,
             "type": 4
@@ -1075,7 +1075,7 @@
             "name": "mention_protection_enabled",
             "description": {
               "en": "Enable native mention spam protection",
-              "es": "Enable native mention spam protection"
+              "es": "Activa la protección nativa contra spam de menciones"
             },
             "required": false,
             "type": 5
@@ -1084,7 +1084,7 @@
             "name": "message_threshold",
             "description": {
               "en": "Messages in the burst window (default 6)",
-              "es": "Messages in the burst window (default 6)"
+              "es": "Mensajes en la ventana de ráfaga (por defecto 6)"
             },
             "required": false,
             "type": 4
@@ -1093,7 +1093,7 @@
             "name": "message_window",
             "description": {
               "en": "Burst window in seconds (default 5)",
-              "es": "Burst window in seconds (default 5)"
+              "es": "Ventana de ráfaga en segundos (por defecto 5)"
             },
             "required": false,
             "type": 4
@@ -1102,7 +1102,7 @@
             "name": "repeat_threshold",
             "description": {
               "en": "Identical messages (default 4)",
-              "es": "Identical messages (default 4)"
+              "es": "Mensajes idénticos (por defecto 4)"
             },
             "required": false,
             "type": 4
@@ -1111,7 +1111,7 @@
             "name": "repeat_window",
             "description": {
               "en": "Repeated-message window in seconds (default 10)",
-              "es": "Repeated-message window in seconds (default 10)"
+              "es": "Ventana de mensajes repetidos en segundos (por defecto 10)"
             },
             "required": false,
             "type": 4
@@ -1120,7 +1120,7 @@
             "name": "timeout_minutes",
             "description": {
               "en": "Timeout in minutes; 0 disables it (default 10)",
-              "es": "Timeout in minutes; 0 disables it (default 10)"
+              "es": "Aislamiento en minutos; 0 lo desactiva (por defecto 10)"
             },
             "required": false,
             "type": 4
@@ -1129,7 +1129,7 @@
             "name": "webhook_threshold",
             "description": {
               "en": "Webhook messages in its window (default 6)",
-              "es": "Webhook messages in its window (default 6)"
+              "es": "Mensajes de webhook en su ventana (por defecto 6)"
             },
             "required": false,
             "type": 4
@@ -1138,7 +1138,7 @@
             "name": "webhook_window",
             "description": {
               "en": "Webhook window in seconds (default 5)",
-              "es": "Webhook window in seconds (default 5)"
+              "es": "Ventana de webhook en segundos (por defecto 5)"
             },
             "required": false,
             "type": 4
@@ -1147,7 +1147,7 @@
             "name": "webhook_action",
             "description": {
               "en": "Webhook spam response",
-              "es": "Webhook spam response"
+              "es": "Respuesta al spam de webhooks"
             },
             "required": false,
             "type": 3
@@ -1156,7 +1156,7 @@
             "name": "message_flood_enabled",
             "description": {
               "en": "Enable or disable message flood detection",
-              "es": "Enable or disable message flood detection"
+              "es": "Activa o desactiva la detección de flood de mensajes"
             },
             "required": false,
             "type": 5

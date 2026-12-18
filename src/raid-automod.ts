@@ -8,6 +8,7 @@ import {
 } from 'discord.js';
 import { getRaidSettings } from './raid-store.js';
 import { recordDashboardChange } from './dashboard-api.js';
+import { replyError } from './reply.js';
 
 export const RAID_AUTOMOD_REGEX_PATTERNS = [
   '(?:https?://)?(?:www\\.)?discord\\.gg/[A-Za-z0-9-]+',
@@ -157,11 +158,17 @@ export async function handleRaidAutoModCommand(i: ChatInputCommandInteraction): 
   const sub = i.options.getSubcommand();
   if (sub !== 'automod-on' && sub !== 'automod-off') return false;
   if (!i.guild) {
-    await i.editReply('This command requires a server.');
+    await replyError(i, {
+      en: 'This command requires a server.',
+      es: 'Este comando requiere un servidor.',
+    });
     return true;
   }
   if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-    await i.editReply('Manage Server is required.');
+    await replyError(i, {
+      en: 'Manage Server is required.',
+      es: 'Necesitas el permiso Gestionar servidor.',
+    });
     return true;
   }
 

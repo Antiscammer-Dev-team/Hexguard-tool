@@ -14,6 +14,7 @@ import {
 } from 'discord.js';
 import { recordDashboardChange } from './dashboard-api.js';
 import { buttonEmoji } from './emojis.js';
+import { replyError, replyOk } from './reply.js';
 
 type Settings = {
   guild_id: string;
@@ -299,7 +300,10 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
   const guild = i.guild;
   const spanish = i.locale.toLowerCase().startsWith('es');
   if (!guild) {
-    await i.editReply('This command requires a server.');
+    await replyError(i, {
+      en: 'This command requires a server.',
+      es: 'Este comando requiere un servidor.',
+    });
     return true;
   }
   const sub = i.options.getSubcommand();
@@ -322,7 +326,10 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
           PermissionFlagsBits.ViewChannel,
         ])
       ) {
-        await i.editReply('Hexguard needs Manage Roles, View Channel and Send Messages.');
+        await replyError(i, {
+          en: 'Hexguard needs Manage Roles, View Channel and Send Messages.',
+          es: 'Hexguard necesita Gestionar roles, Ver canal y Enviar mensajes.',
+        });
         return true;
       }
       let role = i.options.getRole('pending_role');
@@ -344,7 +351,10 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
         role.managed ||
         !isPendingRoleBelowBot(bot.roles.highest.position, role.position)
       ) {
-        await i.editReply('The Pending role must be a normal, manageable role below Hexguard.');
+        await replyError(i, {
+          en: 'The Pending role must be a normal, manageable role below Hexguard.',
+          es: 'El rol Pending debe ser un rol normal, gestionable y situado por debajo del rol de Hexguard.',
+        });
         return true;
       }
       if (
@@ -352,22 +362,27 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
           channel.permissionsFor(role)?.has(PermissionFlagsBits.ViewChannel) ?? false,
         )
       ) {
-        await i.editReply(
-          'The Pending role must be able to view the verification channel. Add a View Channel allow overwrite for Pending and try again.',
-        );
+        await replyError(i, {
+          en: 'The Pending role must be able to view the verification channel. Add a View Channel allow overwrite for Pending and try again.',
+          es: 'El rol Pending debe poder ver el canal de verificación. Añade una sobrescritura que permita Ver canal a Pending e inténtalo de nuevo.',
+        });
         return true;
       }
       const timeout = i.options.getInteger('timeout_minutes') ?? 30;
       const kick = i.options.getBoolean('kick_on_timeout') ?? false;
       if (kick && !bot.permissions.has(PermissionFlagsBits.KickMembers)) {
-        await i.editReply('Kick opt-in requires Hexguard to have Kick Members.');
+        await replyError(i, {
+          en: 'Kick opt-in requires Hexguard to have Kick Members.',
+          es: 'La expulsión opcional requiere que Hexguard tenga el permiso Expulsar miembros.',
+        });
         return true;
       }
       const permissions = channel.permissionsFor(bot);
       if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-        await i.editReply(
-          'Hexguard needs View Channel and Send Messages in the verification channel.',
-        );
+        await replyError(i, {
+          en: 'Hexguard needs View Channel and Send Messages in the verification channel.',
+          es: 'Hexguard necesita Ver canal y Enviar mensajes en el canal de verificación.',
+        });
         return true;
       }
       await saveSettings({
@@ -407,7 +422,10 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
     if (sub === 'off') {
       const settings = await getSettings(guild.id);
       if (!settings) {
-        await i.editReply('Join Gate is not configured.');
+        await replyError(i, {
+          en: 'Join Gate is not configured.',
+          es: 'Join Gate no está configurado.',
+        });
         return true;
       }
       const members = await guild.members.fetch();
@@ -440,9 +458,10 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
         'Join Gate disabled',
         {},
       );
-      await i.editReply(
-        'Join Gate disabled. Pending was removed from current members; the role itself was retained for manual reuse.',
-      );
+      await replyOk(i, {
+        en: 'Join Gate disabled. Pending was removed from current members; the role itself was retained for manual reuse.',
+        es: 'Join Gate se ha desactivado. Se ha retirado Pending de los miembros actuales; el rol se conserva para reutilizarlo manualmente.',
+      });
       return true;
     }
     const settings = await getSettings(guild.id);
@@ -462,9 +481,10 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
     );
   } catch (error) {
     console.error('Join Gate command failed:', error);
-    await i.editReply(
-      'Join Gate could not complete the operation. Check Supabase configuration and the migration; no partial setup should be assumed.',
-    );
+    await replyError(i, {
+      en: 'Join Gate could not complete the operation. Nothing was partially set up; please try again later.',
+      es: 'Join Gate no pudo completar la operación. No se ha aplicado nada a medias; inténtalo de nuevo más tarde.',
+    });
   }
   return true;
 }

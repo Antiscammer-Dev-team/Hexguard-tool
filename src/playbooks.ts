@@ -24,6 +24,7 @@ import {
 } from './raid-runtime.js';
 import { formatSecurityTactic, type SecurityTactic } from './tactics.js';
 import { buttonEmoji } from './emojis.js';
+import { replyError } from './reply.js';
 
 export type PlaybookKey = 'contain-nuke' | 'contain-raid' | 'suspicious-bot';
 
@@ -603,7 +604,7 @@ export async function handlePlaybookCommand(i: ChatInputCommandInteraction): Pro
   }
   const key = i.options.getString('name', true) as PlaybookKey;
   if (!(key in DEFINITIONS)) {
-    await i.editReply('Unknown playbook.');
+    await replyError(i, { en: 'Unknown playbook.', es: 'Playbook desconocido.' });
     return true;
   }
   if (
@@ -984,4 +985,19 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
       });
     }
   }
+}
+
+/** Undoable playbook runs for /playbook undo autocomplete, newest first. */
+export async function listUndoablePlaybookRuns(
+  guildId: string,
+): Promise<{ id: string; playbook_key: string; created_at: string }[]> {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return [];
+  const rows = await databaseRequest(
+    'security_playbooks?guild_id=eq.' +
+      encodeURIComponent(guildId) +
+      '&status=in.(applied,partial)&expires_at=gt.' +
+      encodeURIComponent(new Date().toISOString()) +
+      '&select=id,playbook_key,created_at&order=created_at.desc&limit=25',
+  );
+  return Array.isArray(rows) ? rows : [];
 }

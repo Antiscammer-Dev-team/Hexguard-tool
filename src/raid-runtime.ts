@@ -45,6 +45,7 @@ import {
 } from './raid-store.js';
 import { recordDashboardChange } from './dashboard-api.js';
 import { emoji } from './emojis.js';
+import { replyOk, replyWarn } from './reply.js';
 const LOCKDOWN_MS = 30 * 60 * 1000,
   NEW_ACCOUNT_TIMEOUT_MS = 10 * 60 * 1000;
 const clusterTracker = new JoinClusterTracker(),
@@ -924,12 +925,18 @@ export async function handleRaidModeCommand(i: ChatInputCommandInteraction): Pro
   const sub = i.options.getSubcommand();
   if (sub === 'off') {
     setAnnounceMode(guild.id, 0);
-    await i.editReply('Announcement mode is off. Normal join thresholds apply again.');
+    await replyOk(i, {
+      en: 'Announcement mode is off. Normal join thresholds apply again.',
+      es: 'El modo de anuncio está desactivado. Se vuelven a aplicar los umbrales normales de entradas.',
+    });
     return true;
   }
   const minutes = parseDurationMinutes(i.options.getString('duration', true));
   if (!minutes) {
-    await i.editReply('Use a duration like `30m` or `2h` (max 24h).');
+    await replyWarn(i, {
+      en: 'Use a duration like `30m` or `2h` (max 24h).',
+      es: 'Utiliza una duración como `30m` o `2h` (máximo 24h).',
+    });
     return true;
   }
   const until = setAnnounceMode(guild.id, minutes)!;
