@@ -460,6 +460,45 @@ export const raidModeCommand = new SlashCommandBuilder()
       ),
   );
 
+export const banEvasionCommand = new SlashCommandBuilder()
+  .setName('banevasion')
+  .setNameLocalizations(names('evasion-baneo'))
+  .setDescription('Per-server ban-evasion alerts')
+  .setDescriptionLocalizations(
+    descriptions('Per-server ban-evasion alerts', 'Alertas de evasión de baneo en este servidor'),
+  )
+  .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) =>
+    s
+      .setName('status')
+      .setNameLocalizations(names('estado'))
+      .setDescription('Show ban-evasion detection status')
+      .setDescriptionLocalizations(
+        descriptions('Show ban-evasion detection status', 'Muestra el estado de la detección'),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('autoban')
+      .setNameLocalizations(names('autoban'))
+      .setDescription('Opt in or out of auto-ban for very strong matches (off by default)')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Opt in or out of auto-ban for very strong matches (off by default)',
+          'Activa o desactiva el auto-ban para coincidencias muy fuertes (desactivado por defecto)',
+        ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('enabled')
+          .setNameLocalizations(names('activado'))
+          .setDescription('On or off')
+          .setDescriptionLocalizations(descriptions('On or off', 'Activado o desactivado'))
+          .setRequired(true),
+      ),
+  );
+
 export const raidCommand = new SlashCommandBuilder()
   .setName('raid')
   .setNameLocalizations(names('raid'))
@@ -1281,5 +1320,6 @@ export const commands = [
   antiNukeCommand,
   raidCommand,
   raidModeCommand,
+  banEvasionCommand,
   lockdownCommand,
 ];

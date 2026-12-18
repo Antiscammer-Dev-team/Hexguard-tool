@@ -1242,6 +1242,54 @@
     "options": []
   },
   {
+    "name": "banevasion",
+    "nameEs": "evasion-baneo",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Per-server ban-evasion alerts",
+      "es": "Alertas de evasión de baneo en este servidor"
+    },
+    "permission": "Discord permission: 4",
+    "permissionEs": "Permiso de Discord: 4",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show ban-evasion detection status",
+          "es": "Muestra el estado de la detección"
+        },
+        "options": []
+      },
+      {
+        "name": "autoban",
+        "nameEs": "autoban",
+        "description": {
+          "en": "Opt in or out of auto-ban for very strong matches (off by default)",
+          "es": "Activa o desactiva el auto-ban para coincidencias muy fuertes (desactivado por defecto)"
+        },
+        "options": [
+          {
+            "name": "enabled",
+            "nameEs": "activado",
+            "description": {
+              "en": "On or off",
+              "es": "Activado o desactivado"
+            },
+            "required": true,
+            "type": 5
+          }
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
     "name": "lockdown",
     "nameEs": "bloqueo",
     "category": "settings",
