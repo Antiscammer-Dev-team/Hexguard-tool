@@ -248,3 +248,39 @@ describe('dmHelpReply', () => {
     expect(dmHelpReply('u2', t)).not.toBeNull();
   });
 });
+
+describe('assessInvite false positives', () => {
+  const now = Date.UTC(2026, 11, 18);
+  const idFor = (ms: number) => ((BigInt(ms) - 1420070400000n) << 22n).toString();
+  it('a brand-new but normal community is only suspicious, not dangerous', () => {
+    const r = assessInvite({
+      guildId: idFor(now - 3 * 86_400_000),
+      name: 'Hexguard',
+      description: 'Support server for Hexguard, a free open-source Discord security bot.',
+      features: ['COMMUNITY'],
+      verificationLevel: 3,
+      memberCount: 6,
+      presenceCount: 5,
+      vanity: null,
+      expiresAt: null,
+      now,
+    });
+    expect(r.verdict).toBe('suspicious');
+    expect(r.findings).toHaveLength(1);
+  });
+  it('a new server with scam bait is dangerous', () => {
+    const r = assessInvite({
+      guildId: idFor(now - 1 * 86_400_000),
+      name: 'Free Nitro Drop',
+      description: null,
+      features: [],
+      verificationLevel: 1,
+      memberCount: 300,
+      presenceCount: 40,
+      vanity: null,
+      expiresAt: null,
+      now,
+    });
+    expect(r.verdict).toBe('dangerous');
+  });
+});
