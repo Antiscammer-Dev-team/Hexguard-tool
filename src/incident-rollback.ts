@@ -471,6 +471,57 @@ export function withAuditDeletionFallback(
   return { ...snapshot, roles, channels };
 }
 
+type OrderChannel = { id: string; parentId: string | null; type: number; position: number };
+
+/**
+ * Bulk channel order after a restore. Within each (category, text/voice) group that contains a
+ * restored channel, the slots held by channels known to the restore point are re-filled in the
+ * restore point's order; channels created since keep their slots. Returns only changed positions.
+ */
+export function planChannelOrder(
+  snapshotChannels: Array<{ id: string; parent_id: string | null; type: number; position: number }>,
+  current: OrderChannel[],
+  restoredIdMap: Map<string, string>,
+): Array<{ id: string; position: number }> {
+  const isVoice = (type: number) => type === 2 || type === 13;
+  const groupKey = (parentId: string | null, type: number) =>
+    type === 4 ? 'categories' : (parentId ?? 'root') + ':' + (isVoice(type) ? 'voice' : 'text');
+  const toCurrent = (id: string) => restoredIdMap.get(id) ?? id;
+  const snapshotRank = new Map<string, number>();
+  [...snapshotChannels]
+    .sort((a, b) => a.position - b.position)
+    .forEach((channel, index) => snapshotRank.set(toCurrent(channel.id), index));
+  const restored = new Set(restoredIdMap.values());
+  const groups = new Map<string, OrderChannel[]>();
+  for (const channel of current) {
+    const key = groupKey(channel.parentId, channel.type);
+    groups.set(key, [...(groups.get(key) ?? []), channel]);
+  }
+  const updates: Array<{ id: string; position: number }> = [];
+  for (const members of groups.values()) {
+    if (!members.some((channel) => restored.has(channel.id))) continue;
+    const ordered = [...members].sort(
+      (a, b) => a.position - b.position || a.id.localeCompare(b.id),
+    );
+    const knownSlots = ordered
+      .map((channel, index) => (snapshotRank.has(channel.id) ? index : -1))
+      .filter((index) => index >= 0);
+    const knownSorted = ordered
+      .filter((channel) => snapshotRank.has(channel.id))
+      .sort((a, b) => snapshotRank.get(a.id)! - snapshotRank.get(b.id)!);
+    const final = [...ordered];
+    knownSlots.forEach((slot, i) => {
+      final[slot] = knownSorted[i]!;
+    });
+    final.forEach((channel, index) => {
+      const before = ordered.findIndex((item) => item.id === channel.id);
+      if (before !== index || channel.position !== index)
+        updates.push({ id: channel.id, position: index });
+    });
+  }
+  return updates;
+}
+
 const restorePause = (ms = 350) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Restores only objects referenced by this actor's delete/update audit entries. */
@@ -803,6 +854,29 @@ export async function restoreIncidentStructure(
       );
     }
     await restorePause();
+  }
+
+  if (channelMap.size) {
+    try {
+      const current = [...guild.channels.cache.values()]
+        .filter((channel) => !channel.isThread())
+        .map((channel) => ({
+          id: channel.id,
+          parentId: channel.parentId ?? null,
+          type: channel.type,
+          position: 'rawPosition' in channel ? Number(channel.rawPosition) : 0,
+        }));
+      const updates = planChannelOrder(snapshot.channels, current, channelMap);
+      if (updates.length) {
+        await guild.channels.setPositions(
+          updates.map((update) => ({ channel: update.id, position: update.position })),
+        );
+      }
+    } catch (error) {
+      report.failures.push(
+        'channel order: ' + (error instanceof Error ? error.message : 'Discord API error'),
+      );
+    }
   }
 
   for (const change of plan.memberRoleChanges) {
