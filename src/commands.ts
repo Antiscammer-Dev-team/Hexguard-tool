@@ -1,3 +1,4 @@
+import { securityCommand } from './security-status.js';
 import {
   ApplicationIntegrationType,
   ChannelType,
@@ -5,6 +6,7 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
+export { securityCommand };
 const manage = PermissionFlagsBits.ManageGuild;
 const names = (es: string) => ({ 'es-ES': es });
 const descriptions = (en: string, es: string) => ({ 'en-US': en, 'es-ES': es });
@@ -2066,4 +2068,5 @@ export const commands = [
   staff2faCommand,
   threatNetCommand,
   appealCommand,
+  securityCommand,
 ];
