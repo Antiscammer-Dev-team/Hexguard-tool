@@ -80,7 +80,9 @@ function hasOnlyManagedDangerousIntegrationRole(member: GuildMember): boolean {
   const dangerousRoles = Array.from(member.roles.cache.values()).filter(
     (role) => (role.permissions.bitfield & dangerousRolePermissions) !== 0n,
   );
-  return dangerousRoles.length === 1 && dangerousRoles[0]?.managed === true;
+  // Any managed (integration) role with dangerous permissions cannot be removed by Hexguard,
+  // so stripping the other roles would leave the bot armed. Escalate to a kick instead.
+  return dangerousRoles.some((role) => role.managed);
 }
 
 export function planAntiNukeAction(
@@ -194,8 +196,29 @@ export async function executeAntiNukeAction(
         if (member.roles.cache.has(roleId)) {
           return result('blocked', plan.action, 'The member already has the quarantine role.');
         }
+        // Discord permissions are additive: strip removable roles first, or the member keeps
+        // every dangerous permission while "quarantined".
+        const bot = guild.members.me!;
+        const removedRoleIds = member.roles.cache
+          .filter(
+            (role) =>
+              role.id !== guild.id &&
+              role.id !== roleId &&
+              !role.managed &&
+              bot.roles.highest.comparePositionTo(role) > 0,
+          )
+          .map((role) => role.id);
+        if (removedRoleIds.length) await member.roles.remove(removedRoleIds, reason);
         await member.roles.add(roleId, reason);
-        return result('applied', plan.action, 'Quarantine role assigned.', true, { roleId });
+        return result(
+          'applied',
+          plan.action,
+          removedRoleIds.length
+            ? 'Removable roles were stripped and the quarantine role was assigned.'
+            : 'Quarantine role assigned.',
+          true,
+          { roleId, removedRoleIds },
+        );
       }
       case 'timeout': {
         const previousTimeout = member.communicationDisabledUntilTimestamp;
@@ -266,6 +289,18 @@ export async function undoAntiNukeAction(
       if (roleId && member.roles.cache.has(roleId)) {
         await member.roles.remove(roleId, 'Anti-nuke case reverted by ' + actorId);
       }
+      const removed = Array.isArray(undoData.removedRoleIds)
+        ? undoData.removedRoleIds.filter((id): id is string => typeof id === 'string')
+        : [];
+      const bot = member.guild.members.me;
+      const restorable = removed.filter((id) => {
+        const role = member.guild.roles.cache.get(id);
+        return Boolean(
+          role && bot && !role.managed && bot.roles.highest.comparePositionTo(role) > 0,
+        );
+      });
+      if (restorable.length)
+        await member.roles.add(restorable, 'Anti-nuke case reverted by ' + actorId);
       return { ok: true };
     }
     if (action === 'timeout') {

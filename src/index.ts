@@ -594,14 +594,23 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
     let actionResult = actionPlan;
     if (actionPlan.status === 'applied' && !testMode) {
       if (!caseRecord) {
+        // Contain first, log second: a storage outage (e.g. a paused free-tier database) must
+        // never stop Hexguard from stopping an active nuke. Rollback needs a case, so it is skipped.
+        actionResult = await executeAntiNukeAction(
+          actionSettings,
+          executor,
+          guild,
+          'Hexguard Anti-nuke (case storage unavailable)',
+        );
         actionResult = {
-          status: 'blocked',
-          action: actionPlan.action,
+          ...actionResult,
           reason:
-            'Case storage is unavailable; automated action was blocked to preserve an audit trail.',
-          reversible: false,
-          undoData: null,
+            actionResult.reason +
+            ' Case storage was unavailable, so this case was not saved and automatic rollback was skipped.',
         };
+        console.warn(
+          'Anti-nuke case storage unavailable in ' + guild.id + '; contained without a case.',
+        );
       } else {
         actionResult = await executeAntiNukeAction(
           actionSettings,

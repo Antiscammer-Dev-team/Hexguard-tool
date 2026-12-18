@@ -361,6 +361,13 @@ export async function runIncidentRollback(
   } else {
     failures.push('No #hex-logs or configured Anti-nuke log channel is available.');
   }
+  // Persist the real undo state: write it before saving so the stored case says `true`
+  // whenever the snapshot exists, then correct the in-memory copy if the save failed.
+  rollbackData.undoAvailable = Boolean(rollbackCaseSaved);
+  actionResult = {
+    ...actionResult,
+    undoData: { ...(actionResult.undoData ?? {}), incidentRollback: rollbackData },
+  };
   const rollbackCaseFinalSaved = await updateAntiNukeCase(caseRecord.id, {
     action_status: actionResult.status,
     action_reason: actionResult.reason,

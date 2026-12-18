@@ -54,6 +54,10 @@ export type AntiNukeAlert = {
   immediate: boolean;
 };
 
+// Critical permissions can wreck a server on their own; granting them is treated as an
+// immediate nuke signal. Elevated moderation permissions (ManageMessages, ManageThreads,
+// ManageNicknames, MentionEveryone, …) are granted by normal mods every day, so they no longer
+// trigger an automatic response on their own (avoids friendly-fire kicks).
 const dangerousPermissions = [
   PermissionFlagsBits.Administrator,
   PermissionFlagsBits.ManageGuild,
@@ -62,14 +66,6 @@ const dangerousPermissions = [
   PermissionFlagsBits.ManageWebhooks,
   PermissionFlagsBits.BanMembers,
   PermissionFlagsBits.KickMembers,
-  PermissionFlagsBits.ManageMessages,
-  PermissionFlagsBits.ManageThreads,
-  PermissionFlagsBits.ModerateMembers,
-  PermissionFlagsBits.ManageNicknames,
-  PermissionFlagsBits.ManageGuildExpressions,
-  PermissionFlagsBits.ManageEvents,
-  PermissionFlagsBits.MentionEveryone,
-  PermissionFlagsBits.ManageEmojisAndStickers,
 ].reduce((bits, permission) => bits | permission, 0n);
 
 function asBigInt(value: unknown): bigint {
@@ -198,6 +194,24 @@ export const HOURLY_THRESHOLD_FACTOR = 3;
 const HOUR_MS = 60 * 60 * 1000;
 const MAX_HOURLY_SAMPLES = 200;
 
+/** Webhook creation is routine for integrations; only a burst counts as a nuke signal. */
+export const WEBHOOK_CREATE_THRESHOLD = 3;
+/**
+ * Split-vector nukes spread actions across kinds (2 channels + 2 roles + 4 bans…) to stay under
+ * every per-kind threshold. Destructive actions by one executor are also counted together.
+ */
+export const COMPOSITE_THRESHOLD = 8;
+const COMPOSITE_KINDS: ReadonlySet<AntiNukeEventKind> = new Set<AntiNukeEventKind>([
+  'channel-delete',
+  'channel-create',
+  'channel-update',
+  'role-delete',
+  'role-create',
+  'ban-kick',
+  'webhook-create',
+]);
+const MAX_TRACKED_KEYS = 5000;
+
 export function hourlyThreshold(windowThreshold: number) {
   return windowThreshold <= 1 ? Infinity : windowThreshold * HOURLY_THRESHOLD_FACTOR;
 }
@@ -207,6 +221,20 @@ export class AntiNukeWindow {
   private readonly hourly = new Map<string, number[]>();
   private readonly lastAlerts = new Map<string, number>();
   private readonly lastActions = new Map<string, number>();
+  private lastPrune = 0;
+
+  /** Drops stale keys so long-running processes don't grow these maps forever. */
+  private prune(now: number, windowMs: number) {
+    const total = this.events.size + this.hourly.size;
+    if (total < MAX_TRACKED_KEYS && now - this.lastPrune < HOUR_MS) return;
+    this.lastPrune = now;
+    for (const [key, times] of this.events) {
+      if (!times.some((time) => now - time < windowMs)) this.events.delete(key);
+    }
+    for (const [key, times] of this.hourly) {
+      if (!times.some((time) => now - time < HOUR_MS)) this.hourly.delete(key);
+    }
+  }
 
   recordEvent(
     guildId: string,
@@ -219,9 +247,20 @@ export class AntiNukeWindow {
   ): AntiNukeDetection {
     const key = guildId + ':' + executorId + ':' + kind;
     const windowMs = settings.windowSeconds * 1000;
+    this.prune(now, windowMs);
     const timestamps = (this.events.get(key) ?? []).filter((time) => now - time < windowMs);
     timestamps.push(now);
     this.events.set(key, timestamps);
+    let compositeCount = 0;
+    if (COMPOSITE_KINDS.has(kind)) {
+      const compositeKey = guildId + ':' + executorId + ':*';
+      const composite = (this.events.get(compositeKey) ?? []).filter(
+        (time) => now - time < windowMs,
+      );
+      composite.push(now);
+      this.events.set(compositeKey, composite);
+      compositeCount = composite.length;
+    }
     const threshold =
       kind === 'channel-delete' || kind === 'channel-update'
         ? settings.channelDeleteThreshold
@@ -233,13 +272,20 @@ export class AntiNukeWindow {
               ? settings.roleCreateThreshold
               : kind === 'ban-kick'
                 ? settings.banKickThreshold
-                : 1;
+                : kind === 'webhook-create'
+                  ? WEBHOOK_CREATE_THRESHOLD
+                  : 1;
     const hour = (this.hourly.get(key) ?? []).filter((time) => now - time < HOUR_MS);
     hour.push(now);
     this.hourly.set(key, hour.slice(-MAX_HOURLY_SAMPLES));
     const perHour = hourlyThreshold(threshold);
     const hourlyHit = !immediate && timestamps.length < threshold && hour.length >= perHour;
-    if (!immediate && timestamps.length < threshold && !hourlyHit) {
+    const compositeHit =
+      !immediate &&
+      timestamps.length < threshold &&
+      !hourlyHit &&
+      compositeCount >= COMPOSITE_THRESHOLD;
+    if (!immediate && timestamps.length < threshold && !hourlyHit && !compositeHit) {
       return { alert: null, qualified: false, event: null };
     }
 
@@ -248,8 +294,8 @@ export class AntiNukeWindow {
       executorId,
       targetId,
       kind,
-      count: hourlyHit ? hour.length : timestamps.length,
-      threshold: hourlyHit ? perHour : threshold,
+      count: hourlyHit ? hour.length : compositeHit ? compositeCount : timestamps.length,
+      threshold: hourlyHit ? perHour : compositeHit ? COMPOSITE_THRESHOLD : threshold,
       windowSeconds: hourlyHit ? HOUR_MS / 1000 : settings.windowSeconds,
       immediate,
     };
