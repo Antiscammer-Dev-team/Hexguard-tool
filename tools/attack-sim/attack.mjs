@@ -89,6 +89,26 @@ export function getScenarioSequence(scenario) {
   return [scenario];
 }
 
+const DEFENCE_ERRORS = ['Missing Access', 'Missing Permissions', 'Unknown Guild'];
+
+/**
+ * Classifies a finished run. Errors that only appear after the first defence-style error
+ * (the attacker lost access because Hexguard kicked/banned it) count as a PASS.
+ */
+export function summarizeRun(events) {
+  const errors = events.filter((entry) => entry.level === 'error');
+  if (!errors.length) return { outcome: 'completed', exitCode: 0, errors: 0 };
+  const isDefence = (entry) =>
+    DEFENCE_ERRORS.some((text) => String(entry.error ?? '').includes(text));
+  const firstDefence = errors.findIndex(isDefence);
+  const unexpected = errors.filter(
+    (entry, index) => firstDefence === -1 || index < firstDefence || !isDefence(entry),
+  );
+  if (!unexpected.length)
+    return { outcome: 'defence_stopped_attack', exitCode: 0, errors: errors.length };
+  return { outcome: 'unexpected_errors', exitCode: 1, errors: unexpected.length };
+}
+
 function createLogger() {
   const events = [];
   const write = (level, action, details = {}) => {
@@ -498,7 +518,11 @@ async function main() {
     if (!client.isReady()) await once(client, Events.ClientReady);
     const logger = createLogger();
     await runAttackSim({ token, ...args, client, log: logger });
-    if (logger.events.some((entry) => entry.level === 'error')) process.exitCode = 1;
+    const summary = summarizeRun(logger.events);
+    console.log(
+      JSON.stringify({ timestamp: new Date().toISOString(), level: 'summary', ...summary }),
+    );
+    process.exitCode = summary.exitCode;
   } finally {
     client.destroy();
   }

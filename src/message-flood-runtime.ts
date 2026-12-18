@@ -20,6 +20,7 @@ import { getAntiNukeTactic } from './tactics.js';
 import { isRaidAutoModContentMatch, ownInviteCodes } from './raid-automod.js';
 import { postRaidLog } from './raid-runtime.js';
 import { StaleSettingsCache } from './stale-settings-cache.js';
+import { runIncidentRollback } from './incident-rollback-runner.js';
 
 const monitor = new MessageFloodMonitor();
 const cooldowns = new Map<string, number>();
@@ -145,11 +146,25 @@ async function antiNukeBotResponse(
         message.guild!,
         'Hexguard Anti-nuke case #' + caseRecord.caseNumber + ': bot-authored message flood',
       );
-      await updateAntiNukeCase(caseRecord.id, {
-        action_status: result.status,
-        action_reason: result.reason,
-        undo_data: result.undoData,
-      });
+      const joinedAt = member.joinedTimestamp ?? null;
+      if (result.status === 'applied' && settings.rollbackMode !== 'off') {
+        // Raid enforcement must also clean up what the bot created (e.g. channels) and restore
+        // what it deleted, attributed strictly to this actor via the audit log.
+        result = await runIncidentRollback(
+          message.guild!,
+          member.id,
+          caseRecord,
+          settings,
+          result,
+          { actorJoinedAt: joinedAt },
+        );
+      } else {
+        await updateAntiNukeCase(caseRecord.id, {
+          action_status: result.status,
+          action_reason: result.reason,
+          undo_data: result.undoData,
+        });
+      }
     }
   }
 

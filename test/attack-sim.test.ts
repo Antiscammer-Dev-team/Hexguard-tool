@@ -7,6 +7,7 @@ import {
   parseArgs,
   RAID_SCENARIOS,
   NUKE_SCENARIOS,
+  summarizeRun,
 } from '../tools/attack-sim/attack.mjs';
 
 const baseArgs = ['--guild-id', ALLOWED_GUILD_ID];
@@ -14,9 +15,9 @@ const baseArgs = ['--guild-id', ALLOWED_GUILD_ID];
 describe('Test Lab attack simulator safety', () => {
   it('hard-codes the Test Lab as the only requested guild', () => {
     expect(ALLOWED_GUILD_ID).toBe('1583030263045431399');
-    expect(() => parseArgs(['--guild-id', '1583030263045431398', '--scenario', 'channel-delete'])).toThrow(
-      /not the approved Hexguard Test Lab/,
-    );
+    expect(() =>
+      parseArgs(['--guild-id', '1583030263045431398', '--scenario', 'channel-delete']),
+    ).toThrow(/not the approved Hexguard Test Lab/);
   });
 
   it('aborts if the bot belongs to any other guild', () => {
@@ -34,9 +35,9 @@ describe('Test Lab attack simulator safety', () => {
       '11111111111111111,22222222222222222,33333333333333333,44444444444444444,55555555555555555,66666666666666666';
     expect(parseArgs([...baseArgs, '--scenario', 'ban', '--ids', ids]).ids).toHaveLength(6);
     expect(() => parseArgs([...baseArgs, '--scenario', 'ban'])).toThrow(/exactly six distinct/);
-    expect(() => parseArgs([...baseArgs, '--scenario', 'ban', '--ids', ids + ',11111111111111111'])).toThrow(
-      /distinct Discord user IDs/,
-    );
+    expect(() =>
+      parseArgs([...baseArgs, '--scenario', 'ban', '--ids', ids + ',11111111111111111']),
+    ).toThrow(/distinct Discord user IDs/);
     expect(parseArgs([...baseArgs, '--scenario', 'all']).ids).toEqual([]);
     expect(parseArgs([...baseArgs, '--scenario', 'nuke']).ids).toEqual([]);
     expect(() =>
@@ -108,5 +109,29 @@ describe('Test Lab attack simulator safety', () => {
     expect(source).toContain("channel.name.startsWith('sim-')");
     expect(source).toContain("role.name === 'sim-admin'");
     expect(source).toContain("'sim-raid-hook'");
+  });
+});
+
+describe('summarizeRun', () => {
+  const ok = { level: 'action', action: 'channel.create' };
+  const err = (error: string) => ({ level: 'error', action: 'x', error });
+
+  it('passes a clean run', () => {
+    expect(summarizeRun([ok]).exitCode).toBe(0);
+  });
+
+  it('treats access loss after a defence as a PASS', () => {
+    const r = summarizeRun([
+      ok,
+      err('Missing Access'),
+      err('Missing Permissions'),
+      err('Unknown Guild'),
+    ]);
+    expect(r).toMatchObject({ outcome: 'defence_stopped_attack', exitCode: 0 });
+  });
+
+  it('fails on unrelated errors', () => {
+    expect(summarizeRun([err('Missing Access'), err('Rate limited')]).exitCode).toBe(1);
+    expect(summarizeRun([err('Invalid Form Body')]).exitCode).toBe(1);
   });
 });
