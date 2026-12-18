@@ -29,6 +29,8 @@ export function getAntiNukeTactic(eventKind: string): SecurityTactic {
     case 'channel-delete':
     case 'role-delete':
       return 'mass-delete';
+    case 'channel-update':
+      return 'other';
     case 'channel-create':
     case 'role-create':
       return 'mass-create';
