@@ -1,6 +1,7 @@
 import { formatScoreSummary } from './audit-localization.js';
 import { handleTicketStaffRoleMenu, TICKET_STAFF_ROLES_ID } from './tickets-interactions.js';
 import { handleInviteAuditComponent, handleNewCommands } from './new-commands.js';
+import { handleUserAppCommand } from './user-app.js';
 import { handleAutocomplete } from './autocomplete.js';
 import {
   handleAppealCommand,
@@ -2442,6 +2443,7 @@ client.on(Events.InteractionCreate, async (i) => {
     }
     return;
   }
+  if (i.isChatInputCommand() && (await handleUserAppCommand(i))) return;
   if (!i.isChatInputCommand() || !i.inGuild() || !i.guild) return;
   if (i.commandName === 'announce') {
     await handleAnnounceCommand(i);

@@ -126,6 +126,8 @@ describe('v0.2 configuration audit', () => {
       'lockdown',
       'whocan',
       'botcheck',
+      'check-link',
+      'check-invite',
       'invites',
       'history',
       'webhooks',

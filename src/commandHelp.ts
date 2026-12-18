@@ -55,6 +55,8 @@ const CATEGORY_INFO: Record<
       'report',
       'whocan',
       'botcheck',
+      'check-link',
+      'check-invite',
       'invites',
       'history',
       'webhooks',
