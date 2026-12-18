@@ -6,6 +6,14 @@ All notable changes to Hexguard are documented here.
 
 ### Added
 
+- Tiered panic lockdown (S1–S4): `/lockdown on level:` sets the auto-revert; exact restore of previous @everyone overwrites; opt-in automatic lockdown for critical Anti-nuke cases.
+- Restore permission model: only the owner or owner-delegated trusted admins (`/antinuke delegate`) can apply restores, undo or change rollback mode; every privileged action is logged.
+- v1.1: `/setup` questionnaire, incident review report with Apply/Undo, similar-name raid signal and `/raidmode announce`, per-server ban-evasion alerts, "Is it safe?" and speed pages.
+
+### Fixed
+
+- Lockdown no longer requires Manage Server; the invite pause is best-effort.
+
 - Automatic release announcements: when a GitHub Release is published, the Hexguard bot posts a branded embed with Hexguard's own emojis in the official server's announcements channel and publishes it to followers. Owner-only `/announce preview` shows the embed privately first; `RELEASE_ANNOUNCE=off` disables it. The webhook release workflow is now a manual fallback, so releases are never posted twice.
 - `hg_partner` and `hg_ticket` emojis.
 - Automatic post-incident Anti-nuke rollback with actor-scoped audit planning, bounded incident journaling, cleanup and targeted snapshot restoration; configurable rollback mode.
