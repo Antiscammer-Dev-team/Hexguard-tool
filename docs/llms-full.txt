@@ -64,6 +64,14 @@ Add Hexguard with the website invite, then run /setup in your server. It asks a 
 
 Yes. Commands, replies and this website are available in English and Spanish.
 
+### Can I use Hexguard in DMs?
+
+Yes. Add Hexguard to your own Discord account (user install, no server needed) and three commands work in any DM, group DM or server: /check-link tells you if a link or message looks like a scam (fake Discord or Steam sites, hidden links, QR login traps, IP loggers), /check-invite checks a server invite before you join, and /botcheck checks a bot before you add it.
+
+Answers are private (only you see them), checks run offline against known scam patterns and nothing you check is stored. A clean result is not a guarantee. Anti-nuke, anti-raid and restore still need Hexguard added to the server.
+
+User install link: https://discord.com/oauth2/authorize?client_id=1582424101820305470&integration_type=1&scope=applications.commands
+
 ## Main commands
 
 - /setup, /setup quick:True: guided or one-step configuration with a preview
@@ -74,7 +82,9 @@ Yes. Commands, replies and this website are available in English and Spanish.
 - /snapshot restore, /snapshot export: structure snapshots
 - /audit, /fix: 31-check security audit and reversible fixes after confirmation
 - /whocan: who can ban, delete channels or manage roles right now
-- /botcheck: check a bot before adding it
+- /botcheck: check a bot before adding it (also works in DMs via user install)
+- /check-link: check if a link or message is a scam (servers and DMs)
+- /check-invite: check a server invite before joining (servers and DMs)
 - /invites audit: find risky invite links
 - /history: Hexguard's past cases for a member
 

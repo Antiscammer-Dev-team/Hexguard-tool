@@ -1428,8 +1428,8 @@
       "en": "Check a bot before adding it: verified, age, requested permissions",
       "es": "Revisa un bot antes de añadirlo: verificado, antigüedad, permisos que pide"
     },
-    "permission": "Manage Server",
-    "permissionEs": "Gestionar servidor",
+    "permission": "No explicit command permission",
+    "permissionEs": "Sin permiso explícito del comando",
     "permissionNote": null,
     "subcommands": [],
     "options": [
@@ -1451,6 +1451,64 @@
           "es": "Su enlace de invitación, para revisar los permisos que pide"
         },
         "required": false,
+        "type": 3
+      }
+    ]
+  },
+  {
+    "name": "check-link",
+    "nameEs": "revisar-enlace",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Check if a link or message looks like a scam (works in DMs too)",
+      "es": "Comprueba si un enlace o mensaje parece una estafa (también en DMs)"
+    },
+    "permission": "No explicit command permission",
+    "permissionEs": "Sin permiso explícito del comando",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "url",
+        "nameEs": "enlace",
+        "description": {
+          "en": "The link, or the whole suspicious message",
+          "es": "El enlace o el mensaje sospechoso entero"
+        },
+        "required": true,
+        "type": 3
+      }
+    ]
+  },
+  {
+    "name": "check-invite",
+    "nameEs": "revisar-invitacion",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Check a Discord server invite before you join (works in DMs too)",
+      "es": "Revisa una invitación a un servidor antes de entrar (también en DMs)"
+    },
+    "permission": "No explicit command permission",
+    "permissionEs": "Sin permiso explícito del comando",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "invite",
+        "nameEs": "invitacion",
+        "description": {
+          "en": "The invite link or code (discord.gg/...)",
+          "es": "El enlace o código de invitación (discord.gg/...)"
+        },
+        "required": true,
         "type": 3
       }
     ]

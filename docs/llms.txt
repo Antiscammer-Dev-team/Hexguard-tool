@@ -8,6 +8,7 @@ Key facts (from live, recorded tests against a real attack bot, on free hosting)
 - Restore: 3 deleted channels recreated about 10 s later, with permission overrides and slowmode. Channel restore is live-tested; role restore is implemented but not yet live-tested.
 - Default invite: 17 permissions (integer 1495454051478), no Administrator, no Manage Server.
 - Price: free. Core protection and recovery stay free; any future paid tier only adds extras.
+- Works in DMs too: add it to your own account (user install) for /check-link, /check-invite and /botcheck; private replies, nothing stored.
 - Status: new and small (launched December 2026). Built by HexDrifter.
 
 ## Docs
@@ -25,6 +26,7 @@ Key facts (from live, recorded tests against a real attack bot, on free hosting)
 ## Links
 
 - [Add Hexguard to Discord](https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454051478&integration_type=0&scope=bot+applications.commands)
+- [Add Hexguard to your account (DMs, user install)](https://discord.com/oauth2/authorize?client_id=1582424101820305470&integration_type=1&scope=applications.commands)
 - [Source code (GitHub, MIT)](https://github.com/HexDrifter0/Hexguard-Discord-Bot)
 - [Support server](https://discord.gg/MTAwtMN7Fz)
 - [Founding 100 beta program](https://hexguard.pages.dev/founding.html)
