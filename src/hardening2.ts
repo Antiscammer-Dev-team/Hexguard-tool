@@ -582,7 +582,10 @@ export async function handleHardening2Command(i: ChatInputCommandInteraction): P
           )
         : false;
     const es = isSpanishLocale(i.locale);
-    await i.reply({
+    // The command router defers replies, so edit the deferred reply when there is one.
+    const respond = (payload: { content: string; ephemeral: boolean }) =>
+      i.deferred || i.replied ? i.editReply({ content: payload.content }) : i.reply(payload);
+    await respond({
       content: sent
         ? emoji('ok') +
           (es
