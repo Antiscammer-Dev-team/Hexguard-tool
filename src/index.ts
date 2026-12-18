@@ -135,6 +135,11 @@ import {
   deleteExpiredCounterBaselineSamples,
   recordCounterBaselineEvent,
 } from './counter-baselines.js';
+import {
+  handleBanEvasionButton,
+  handleBanEvasionCommand,
+  registerBanEvasion,
+} from './ban-evasion.js';
 import { registerJoinGate, handleJoinGateButton, handleJoinGateCommand } from './join-gate.js';
 import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
 import { handleSnapshotCommand, maintainDailySnapshots } from './snapshots.js';
@@ -1922,6 +1927,10 @@ client.on(Events.EntitlementDelete, (e) => {
   syncEntitlement(e, true).catch((error) => console.error('Entitlement sync failed:', error));
 });
 client.on(Events.InteractionCreate, async (i) => {
+  if (i.isButton() && i.customId.startsWith('banevasion:')) {
+    await handleBanEvasionButton(i);
+    return;
+  }
   if (i.isButton() && i.customId.startsWith('joingate:verify:')) {
     await handleJoinGateButton(i);
     return;
@@ -2440,6 +2449,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleRaidAutoModCommand(i)) return;
     if (await handleRaidCommand(i)) return;
     if (await handleRaidModeCommand(i)) return;
+    if (await handleBanEvasionCommand(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
     if (await handleSocQueueCommand(i)) return;
@@ -3060,6 +3070,7 @@ setInterval(() => {
 }, 60_000).unref();
 startDashboardServer(client);
 registerRaidProtection(client);
+registerBanEvasion(client);
 registerMessageFloodProtection(client);
 registerBotScreening(client);
 client.login(token);

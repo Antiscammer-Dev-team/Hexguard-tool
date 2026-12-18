@@ -122,6 +122,7 @@ describe('v0.2 configuration audit', () => {
       'antinuke',
       'raid',
       'raidmode',
+      'banevasion',
       'lockdown',
     ]);
   });
