@@ -16,6 +16,7 @@ Key facts (from live, recorded tests against a real attack bot, on free hosting)
 - [Is it safe?](https://hexguard.pages.dev/is-it-safe.html): every permission, the feature and code that uses it, and the data stored
 - [Trust & permissions](https://hexguard.pages.dev/trust.html): permissions, intents, data retention, test evidence and videos
 - [Speed benchmark](https://hexguard.pages.dev/speed.html): method, numbers and uncut recordings
+- [How the anti-nuke works](https://github.com/HexDrifter0/Hexguard-Discord-Bot/blob/main/docs/how-antinuke-works.md): detection, containment, pre-incident restore point with Undo, live test numbers, and the v1.2 layers
 - [Features](https://hexguard.pages.dev/features.html): the 31 audit checks
 - [Commands](https://hexguard.pages.dev/commands.html): full slash-command reference
 - [Getting started](https://hexguard.pages.dev/guide.html): add the bot and run /setup

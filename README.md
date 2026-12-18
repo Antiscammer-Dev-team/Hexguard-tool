@@ -18,7 +18,7 @@
 
 **Is it safe to add?** The default invite asks for 17 permissions, each tied to a named feature, with links to the code on the [Is it safe?](https://hexguard.pages.dev/is-it-safe) page. The code is MIT-licensed and public.
 
-More: [FAQ](https://hexguard.pages.dev/faq) · [Speed benchmark](https://hexguard.pages.dev/speed) · [Support server](https://discord.gg/MTAwtMN7Fz)
+More: [How the anti-nuke works](docs/how-antinuke-works.md) · [FAQ](https://hexguard.pages.dev/faq) · [Speed benchmark](https://hexguard.pages.dev/speed) · [Support server](https://discord.gg/MTAwtMN7Fz)
 
 ---
 Bot de auditoría de seguridad de Discord con 31 comprobaciones y arreglos reversibles sujetos a confirmación administrativa.
