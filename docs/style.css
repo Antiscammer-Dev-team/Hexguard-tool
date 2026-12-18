@@ -678,3 +678,7 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 @media(max-width:639px){.top.menu-open nav{background:#07101b;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}}
 .footer-links{align-items:center}
 @media(max-width:639px){.footer-links .status-badge{order:-2;flex:0 0 auto;margin-bottom:4px;line-height:1}.footer-links .status-badge>span{line-height:1;display:inline-flex;align-items:center}.footer-links::before{content:"";order:-1;flex-basis:100%;height:0}}
+.demo-video-figure{margin:18px 0 0;max-width:100%}
+.demo-video{display:block;width:360px;max-width:100%;height:auto;border:1px solid var(--line);border-radius:5px;background:#000}
+.demo-video-caption{margin-top:10px;max-width:100%;font-size:12px;line-height:1.5;color:var(--muted,#9fb0bf)}
+.demo-video-fallback{margin-top:6px;font-size:12px}

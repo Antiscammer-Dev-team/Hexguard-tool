@@ -7,6 +7,7 @@ All notable changes to Hexguard are documented here.
 ### Added
 
 - Automatic post-incident Anti-nuke rollback with actor-scoped audit planning, bounded incident journaling, cleanup and targeted snapshot restoration; configurable rollback mode.
+- Publish the bilingual Trust & Safety page with exact permission-bitfield decoding, enabled privileged intents, Supabase data/retention summary, revocation steps, security controls and controlled-test evidence.
 
 ### Fixed
 
