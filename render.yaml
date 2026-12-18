@@ -41,5 +41,13 @@ services:
         sync: false
       - key: ENABLE_PRESENCES
         value: "false"
+      - key: TOPGG_TOKEN
+        sync: false
+      - key: DBL_TOKEN
+        sync: false
+      - key: DBOTSGG_TOKEN
+        sync: false
+      - key: DISCORDFORGE_TOKEN
+        sync: false
       - key: REGISTER_COMMANDS
         value: "true"
