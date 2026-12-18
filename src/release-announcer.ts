@@ -282,7 +282,8 @@ export function pickReleaseAttachment(release: GitHubRelease): ReleaseAsset | nu
 }
 
 export function buildReleaseEmbed(release: GitHubRelease): EmbedBuilder {
-  const name = (release.name || '').trim() || 'Hexguard ' + release.tag_name;
+  const rawName = (release.name || '').trim() || release.tag_name;
+  const name = /hexguard/i.test(rawName) ? rawName : 'Hexguard ' + rawName;
   const title = shorten(emojiOf('shieldOk') + ' ' + name + ' is live', TITLE_LIMIT);
   const bullets = parseReleaseNotes(release.body);
   const shown = bullets.slice(0, MAX_BULLETS);

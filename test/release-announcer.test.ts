@@ -187,6 +187,12 @@ describe('release embed', () => {
     );
   });
 
+  it('prefixes Hexguard when the release name is just a tag', () => {
+    expect(buildReleaseEmbed(release({ name: 'v0.7.0' })).toJSON().title).toBe(
+      '🛡️ Hexguard v0.7.0 is live',
+    );
+  });
+
   it('handles empty notes and a missing name', () => {
     const json = buildReleaseEmbed(release({ name: '', body: null })).toJSON();
     expect(json.title).toBe('🛡️ Hexguard v1.1.0 is live');
