@@ -1,4 +1,12 @@
 # Hexguard
+
+<p align="center"><img src="docs/media/hexguard-demo.gif" alt="Hexguard live test: raid flood detected and attacker kicked, then 3 deleted channels restored automatically" width="300"></p>
+
+**Free, open-source Discord security bot.** Anti-nuke, anti-raid and automatic incident rollback: it kicks the attacker, cleans up what they created and restores deleted channels with their permissions. Tested live against a real attack bot.
+
+[Website](https://hexguard.pages.dev) · [Why trust Hexguard?](https://hexguard.pages.dev/trust) · [Full demo videos](https://hexguard.pages.dev/trust#demo-video)
+
+---
 Bot de auditoría de seguridad de Discord con 31 comprobaciones y arreglos reversibles sujetos a confirmación administrativa.
 
 Requiere Node.js 20+, bot de Discord y Server Members Intent activado. Presence Intent es opcional para la detección offline.

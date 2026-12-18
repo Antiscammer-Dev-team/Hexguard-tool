@@ -683,3 +683,5 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 .demo-video{display:block;width:360px;max-width:100%;height:auto;border:1px solid var(--line);border-radius:5px;background:#000}
 .demo-video-caption{margin-top:10px;max-width:100%;font-size:12px;line-height:1.5;color:var(--muted,#9fb0bf)}
 .demo-video-fallback{margin-top:6px;font-size:12px}
+.demo-video-title{margin:0 0 8px;font-size:15px}
+#demo-cleanup,#demo-restore{margin-top:28px}
