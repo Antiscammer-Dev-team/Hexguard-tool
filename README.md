@@ -18,6 +18,8 @@
 
 **Is it safe to add?** The default invite asks for 17 permissions, each tied to a named feature, with links to the code on the [Is it safe?](https://hexguard.pages.dev/is-it-safe) page. The code is MIT-licensed and public.
 
+**Can I use Hexguard in DMs?** Yes. [Add it to your account](https://discord.com/oauth2/authorize?client_id=1582424101820305470&integration_type=1&scope=applications.commands) (no server needed) and use `/check-link`, `/check-invite` and `/botcheck` in any DM, group DM or server. Replies are private and nothing you check is stored. Full protection still needs Hexguard in the server.
+
 More: [How the anti-nuke works](docs/how-antinuke-works.md) · [FAQ](https://hexguard.pages.dev/faq) · [Speed benchmark](https://hexguard.pages.dev/speed) · [Support server](https://discord.gg/MTAwtMN7Fz)
 
 ---
@@ -82,5 +84,6 @@ All invite links use the `bot` and `applications.commands` OAuth scopes. None re
 - Audit-only: https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=85120&integration_type=0&scope=bot+applications.commands
 - Recommended (default): https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454051478&integration_type=0&scope=bot+applications.commands
 - Full: https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454051510&integration_type=0&scope=bot+applications.commands
+- User install (your account, no server, no permissions): https://discord.com/oauth2/authorize?client_id=1582424101820305470&integration_type=1&scope=applications.commands — only `/check-link`, `/check-invite` and `/botcheck`.
 
 Bitfields are composed from `PermissionFlagsBits` in `src/invite-permissions.ts` and locked by exact-value tests.
