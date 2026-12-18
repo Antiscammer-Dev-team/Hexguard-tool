@@ -147,6 +147,7 @@ import { registerJoinGate, handleJoinGateButton, handleJoinGateCommand } from '.
 import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
 import { handleSnapshotCommand, maintainDailySnapshots } from './snapshots.js';
 import { handleSnapshotRestoreButton } from './snapshot-restore.js';
+import { canRestore, handleDelegateCommand, logPrivilegedAction } from './restore-delegates.js';
 import { restoreIncidentStructure, undoIncidentRollback } from './incident-rollback.js';
 import { getGuildSnapshot } from './dashboard-api.js';
 import { incidentAuditJournal, runIncidentRollback } from './incident-rollback-runner.js';
@@ -2018,13 +2019,14 @@ client.on(Events.InteractionCreate, async (i) => {
       return;
     }
     if (mode === 'rollback-apply') {
-      if (i.user.id !== caseGuild.ownerId) {
+      if (!(await canRestore(caseGuild, i.user.id))) {
         await i.reply({
-          content: 'Only the server owner can apply a restore.',
+          content: 'Only the server owner or a trusted admin can apply a restore.',
           flags: MessageFlags.Ephemeral,
         });
         return;
       }
+      void logPrivilegedAction(caseGuild, i.user.id, 'Applied incident restore for case ' + caseId);
       const undoData = record.undo_data as Record<string, unknown> | null;
       const data = undoData?.incidentRollback as Record<string, unknown> | undefined;
       if (!data?.plan || data.appliedRestoreAt) {
@@ -2081,13 +2083,19 @@ client.on(Events.InteractionCreate, async (i) => {
       return;
     }
     if (mode === 'rollback-undo') {
-      if (i.user.id !== caseGuild.ownerId) {
+      if (!(await canRestore(caseGuild, i.user.id))) {
         await i.reply({
-          content: 'Only the server owner can undo an automatic incident rollback.',
+          content:
+            'Only the server owner or a trusted admin can undo an automatic incident rollback.',
           flags: MessageFlags.Ephemeral,
         });
         return;
       }
+      void logPrivilegedAction(
+        caseGuild,
+        i.user.id,
+        'Undo of incident rollback for case ' + caseId,
+      );
       const undoData = record.undo_data as Record<string, unknown> | null;
       const rollbackData = undoData?.incidentRollback;
       if (!rollbackData || typeof rollbackData !== 'object') {
@@ -2543,6 +2551,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleRaidCommand(i)) return;
     if (await handleRaidModeCommand(i)) return;
     if (await handleBanEvasionCommand(i)) return;
+    if (await handleDelegateCommand(i)) return;
     if (await handleNewCommands(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
@@ -2550,10 +2559,10 @@ client.on(Events.InteractionCreate, async (i) => {
     const commandName = normalizeCommand(i.commandName);
     if (commandName === 'antinuke' && i.options.getSubcommand() === 'rollback-mode') {
       const guild = i.guild;
-      if (!guild || !i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      if (!guild || !(await canRestore(guild, i.user.id))) {
         await replyError(i, {
-          en: 'You need Manage Server to change rollback mode.',
-          es: 'Necesitas Gestionar servidor para cambiar el modo de rollback.',
+          en: 'Only the server owner or a trusted admin can change rollback mode.',
+          es: 'Solo el propietario o un admin de confianza puede cambiar el modo de rollback.',
         });
         return;
       }
@@ -2565,6 +2574,7 @@ client.on(Events.InteractionCreate, async (i) => {
       }[mode];
       try {
         await setAntiNukeRollbackMode(guild.id, mode);
+        await logPrivilegedAction(guild, i.user.id, 'Rollback mode set to ' + mode);
         await replyOk(i, {
           en: 'Automatic post-incident rollback mode set to **' + modeLabel.en + '**.',
           es: 'Modo de rollback automático tras incidentes: **' + modeLabel.es + '**.',
