@@ -1674,6 +1674,35 @@
     "options": []
   },
   {
+    "name": "scam-tips",
+    "nameEs": "consejos-estafas",
+    "category": "general",
+    "categoryLabel": {
+      "en": "General",
+      "es": "General"
+    },
+    "description": {
+      "en": "Post a short guide that teaches members to spot Discord scams",
+      "es": "Publica una guía corta para que los miembros detecten estafas en Discord"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "language",
+        "nameEs": "idioma",
+        "description": {
+          "en": "Language of the guide",
+          "es": "Idioma de la guía"
+        },
+        "required": false,
+        "type": 3
+      }
+    ]
+  },
+  {
     "name": "threatnet",
     "nameEs": "red-amenazas",
     "category": "general",
