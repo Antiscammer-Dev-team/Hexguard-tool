@@ -19,6 +19,7 @@ on:
           - raid-links
           - raid-webhook
           - ghost-ping
+          - restore-test
           - raid
           - nuke
           - cleanup

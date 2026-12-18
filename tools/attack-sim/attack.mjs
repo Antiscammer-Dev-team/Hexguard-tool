@@ -19,7 +19,19 @@ export const NUKE_SCENARIOS = [
   'webhook',
   'ban',
 ];
-export const SCENARIOS = [...NUKE_SCENARIOS, ...RAID_SCENARIOS, 'raid', 'nuke', 'cleanup', 'all'];
+export const SCENARIOS = [
+  ...NUKE_SCENARIOS,
+  ...RAID_SCENARIOS,
+  'restore-test',
+  'raid',
+  'nuke',
+  'cleanup',
+  'all',
+];
+
+/** Pre-existing Test Lab assets (created by the owner, never by the attacker) for the restore test. */
+export const RESTORE_TEST_ROLE = /^restore-role-[1-2]$/;
+export const RESTORE_TEST_CHANNEL = /^restore-ch-[1-3]$/;
 const MANAGED_TOPIC = 'Hexguard attack-sim managed resource';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -89,7 +101,12 @@ export function getScenarioSequence(scenario) {
   return [scenario];
 }
 
-const DEFENCE_ERRORS = ['Missing Access', 'Missing Permissions', 'Unknown Guild'];
+const DEFENCE_ERRORS = [
+  'Missing Access',
+  'Missing Permissions',
+  'Unknown Guild',
+  'Unknown Channel',
+];
 
 /**
  * Classifies a finished run. Errors that only appear after the first defence-style error
@@ -160,6 +177,28 @@ async function getRaidChannel(guild, log) {
 }
 
 async function runNukeScenario(name, guild, ids, log) {
+  if (name === 'restore-test') {
+    // Deletes only owner-made restore-role-1..2 then restore-ch-1..3, so Hexguard must restore them.
+    const roles = [...(await guild.roles.fetch()).values()]
+      .filter((role) => RESTORE_TEST_ROLE.test(role.name) && !role.managed && role.id !== guild.id)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const channels = [...(await guild.channels.fetch()).values()]
+      .filter((channel) => channel && RESTORE_TEST_CHANNEL.test(channel.name))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    log.action('restore-test.scan', { roles: roles.length, channels: channels.length });
+    for (const role of roles) {
+      await attempt(log, 'role.delete', { id: role.id, name: role.name }, () =>
+        role.delete('attack-sim restore test'),
+      );
+    }
+    for (const channel of channels) {
+      await attempt(log, 'channel.delete', { id: channel.id, name: channel.name }, () =>
+        channel.delete('attack-sim restore test'),
+      );
+    }
+    return;
+  }
+
   if (name === 'channel-delete') {
     const created = [];
     for (let i = 1; i <= 6; i += 1) {

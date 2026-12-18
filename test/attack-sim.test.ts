@@ -135,3 +135,20 @@ describe('summarizeRun', () => {
     expect(summarizeRun([err('Invalid Form Body')]).exitCode).toBe(1);
   });
 });
+
+describe('restore-test scenario', () => {
+  it('is selectable and matches only the owner-made restore assets', async () => {
+    const mod = await import('../tools/attack-sim/attack.mjs');
+    expect(mod.SCENARIOS).toContain('restore-test');
+    expect(mod.getScenarioSequence('restore-test')).toEqual(['restore-test']);
+    expect(mod.RESTORE_TEST_CHANNEL.test('restore-ch-2')).toBe(true);
+    expect(mod.RESTORE_TEST_CHANNEL.test('general')).toBe(false);
+    expect(mod.RESTORE_TEST_ROLE.test('restore-role-1')).toBe(true);
+    expect(mod.RESTORE_TEST_ROLE.test('Hexguard')).toBe(false);
+  });
+
+  it('treats Unknown Channel after a defence as a PASS', () => {
+    const r = summarizeRun([{ level: 'error', action: 'x', error: 'Unknown Channel' }]);
+    expect(r.exitCode).toBe(0);
+  });
+});
