@@ -81,3 +81,14 @@ describe('new scam patterns', () => {
     expect(r.verdict).toBe('dangerous');
   });
 });
+
+import { scamTipsEmbed } from '../src/hardening2.js';
+describe('/scam-tips', () => {
+  it('builds EN and ES guides with 7 tips under embed limits', () => {
+    for (const lang of ['en', 'es'] as const) {
+      const e = scamTipsEmbed(lang).toJSON();
+      expect(e.fields).toHaveLength(7);
+      expect(JSON.stringify(e).length).toBeLessThan(6000);
+    }
+  });
+});
