@@ -856,3 +856,19 @@ button:not(:disabled):active,.button:active,[role="button"]:active{transform:sca
 :root{interpolate-size:allow-keywords}
 @supports (interpolate-size:allow-keywords){details::details-content{height:0;overflow:clip;transition:height .28s ease,content-visibility .28s allow-discrete}details[open]::details-content{height:auto}}
 @media(prefers-reduced-motion:reduce){.hg-shake{animation:none}button:not(:disabled):active,.button:active,[role="button"]:active{transform:none}details::details-content{transition:none}.audit-example-meter span{transition:none}}
+
+/* AI-look audit (2026-12-19) */
+/* Content shows at once; only the hero keeps its entrance. Scroll steps highlight, never dim text. */
+[data-reveal]{opacity:1;transform:none;transition:none}
+body.has-scroll-reveals [data-scroll-title]{opacity:1;transform:none;transition:none}
+.process-step,.audit-scroll-step{opacity:1}
+.process-step{transform:none}
+/* Glowing "live" dots only belong next to a real live status. */
+.eyebrow>.pulse,.eyebrow>.eyebrow-dot{display:none}
+/* Read-only facts are labels, not buttons. */
+.process-tag{padding:0;border:0;background:none;border-radius:0;color:#8aeee0;font-size:12px;font-weight:600}
+.process-tag::before{content:"✓ "}
+/* Big numbers get labels you can read. */
+.verified-metrics span{font-size:14px;color:#b4c6d2}
+/* Alignment: dashboard menu headings share the text line of the links and filter below them. */
+.dashboard-sidebar .sidebar-heading{padding-left:13px}
