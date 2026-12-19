@@ -14,7 +14,7 @@ import { isSpanishLocale, replyError, replyInfo, replyOk, replyWarn } from './re
 /**
  * v1.2 #10 Opt-in threat network with appeals.
  * Servers that opt in (share) report users they banned for nukes, raids or scams.
- * Receiving servers get an alert on join (default) or, only if they opt in, an auto-ban,
+ * Receiving is off by default. Servers that opt in get an alert on join or an auto-ban,
  * once a user has reports from at least `min_reports` OTHER servers.
  * Stored: user ID, reporting server ID, category, reporter ID. No messages. 180-day retention.
  */
@@ -29,7 +29,7 @@ export type NetworkSettings = {
 };
 export const DEFAULT_NETWORK: NetworkSettings = {
   shareEnabled: false,
-  receiveMode: 'alert',
+  receiveMode: 'off',
   minReports: 2,
 };
 export const RETENTION_DAYS = 180;
@@ -51,7 +51,7 @@ export function normalizeSettings(row: Record<string, unknown> | undefined): Net
   const mode = row.receive_mode;
   return {
     shareEnabled: row.share_enabled === true,
-    receiveMode: mode === 'off' || mode === 'autoban' ? mode : 'alert',
+    receiveMode: mode === 'alert' || mode === 'autoban' ? mode : 'off',
     minReports:
       typeof row.min_reports === 'number' && row.min_reports >= 1 && row.min_reports <= 10
         ? row.min_reports

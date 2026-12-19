@@ -53,6 +53,8 @@ export type AntiNukeActionResult = {
   reason: string;
   reversible: boolean;
   undoData: Record<string, unknown> | null;
+  /** True when Discord failed for a retryable reason (429, 5xx, network). */
+  transient?: boolean;
 };
 
 function result(
@@ -193,9 +195,9 @@ export async function executeAntiNukeAction(
       }
       case 'quarantine': {
         const roleId = settings.quarantineRoleId!;
-        if (member.roles.cache.has(roleId)) {
-          return result('blocked', plan.action, 'The member already has the quarantine role.');
-        }
+        const alreadyQuarantined = member.roles.cache.has(roleId);
+        // An attacker can pre-assign the quarantine role to themselves; never treat that as
+        // "already contained" while they still hold other roles with dangerous permissions.
         // Discord permissions are additive: strip removable roles first, or the member keeps
         // every dangerous permission while "quarantined".
         const bot = guild.members.me!;
@@ -208,8 +210,11 @@ export async function executeAntiNukeAction(
               bot.roles.highest.comparePositionTo(role) > 0,
           )
           .map((role) => role.id);
+        if (alreadyQuarantined && !removedRoleIds.length) {
+          return result('blocked', plan.action, 'The member already has the quarantine role.');
+        }
         if (removedRoleIds.length) await member.roles.remove(removedRoleIds, reason);
-        await member.roles.add(roleId, reason);
+        if (!alreadyQuarantined) await member.roles.add(roleId, reason);
         return result(
           'applied',
           plan.action,
@@ -217,7 +222,8 @@ export async function executeAntiNukeAction(
             ? 'Removable roles were stripped and the quarantine role was assigned.'
             : 'Quarantine role assigned.',
           true,
-          { roleId, removedRoleIds },
+          // Undo must not remove a quarantine role the member already had before the incident.
+          { roleId: alreadyQuarantined ? null : roleId, removedRoleIds },
         );
       }
       case 'timeout': {
@@ -246,12 +252,26 @@ export async function executeAntiNukeAction(
         return result('disabled', 'none', 'No response action is selected.');
     }
   } catch (error) {
-    return result(
-      'blocked',
-      plan.action,
-      error instanceof Error ? error.message : 'Discord rejected the moderation action.',
-    );
+    return {
+      ...result(
+        'blocked',
+        plan.action,
+        error instanceof Error ? error.message : 'Discord rejected the moderation action.',
+      ),
+      transient: isTransientDiscordError(error),
+    };
   }
+}
+
+/** Rate limits, Discord 5xx and network failures can succeed on retry; permission errors cannot. */
+export function isTransientDiscordError(error: unknown) {
+  if (!error || typeof error !== 'object') return false;
+  const status = (error as { status?: unknown }).status;
+  if (typeof status === 'number') return status === 429 || status >= 500;
+  const code = (error as { code?: unknown }).code;
+  return (
+    typeof code === 'string' && /^(ECONNRESET|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED|UND_ERR)/.test(code)
+  );
 }
 
 export async function undoAntiNukeAction(

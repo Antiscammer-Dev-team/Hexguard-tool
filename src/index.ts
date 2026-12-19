@@ -231,7 +231,11 @@ const ghostPingAlertBatches = new Map<
   }
 >();
 process.on('unhandledRejection', (reason) => console.error('Unhandled promise rejection:', reason));
-process.on('uncaughtException', (error) => console.error('Uncaught exception:', error));
+process.on('uncaughtException', (error) => {
+  // State may be corrupt after an uncaught exception: log, then exit so Render restarts cleanly.
+  console.error('Uncaught exception, exiting for a clean restart:', error);
+  process.exit(1);
+});
 client.on('error', (error) => console.error('Discord client error:', error));
 client.on('shardError', (error) => console.error('Discord shard error:', error));
 client.once(Events.ClientReady, async (c) => {
@@ -602,6 +606,8 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
           guild,
           'Hexguard Anti-nuke (case storage unavailable)',
         );
+        if (actionResult.status === 'blocked' && actionResult.transient)
+          antiNukeWindow.releaseAction(guild.id, executorId);
         actionResult = {
           ...actionResult,
           reason:
@@ -618,6 +624,9 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
           guild,
           'Hexguard Anti-nuke case #' + caseRecord.caseNumber,
         );
+        // A 429/5xx must not burn the cooldown: let the attacker's next event retry containment.
+        if (actionResult.status === 'blocked' && actionResult.transient)
+          antiNukeWindow.releaseAction(guild.id, executorId);
         if (actionResult.status === 'applied' && settings.rollbackMode !== 'off') {
           actionResult = await runIncidentRollback(
             guild,

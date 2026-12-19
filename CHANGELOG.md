@@ -12,6 +12,14 @@ All notable changes to Hexguard are documented here.
 
 ### Fixed
 
+- Anti-nuke quarantine still strips dangerous roles when an attacker pre-assigned the quarantine role to themselves.
+- A failed containment caused by a Discord rate limit, 5xx or network error no longer burns the per-executor cooldown, so the next event retries.
+- Anti-nuke alert/action cooldown maps are pruned, so a long-running process no longer grows them forever.
+- Malformed cookies no longer throw in the dashboard API; the Turnstile retry link points to hexguard.pages.dev.
+- An uncaught exception now exits the process so the host restarts it cleanly instead of running in an unknown state.
+- Threat network receiving is now off by default (opt-in), like sharing.
+- Website: removed the disabled DM assistant section and banner, fixed the slash-command count (34), merged the duplicated v1.0.0 changelog entry; privacy policy v1.7 lists every active data store, marks the DM AI assistant as disabled and fixes untranslated fallback text.
+
 - Lockdown no longer requires Manage Server; the invite pause is best-effort.
 
 - Automatic release announcements: when a GitHub Release is published, the Hexguard bot posts a branded embed with Hexguard's own emojis in the official server's announcements channel and publishes it to followers. Owner-only `/announce preview` shows the embed privately first; `RELEASE_ANNOUNCE=off` disables it. The webhook release workflow is now a manual fallback, so releases are never posted twice.

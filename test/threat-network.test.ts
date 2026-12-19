@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_NETWORK, evaluateReports, normalizeSettings } from '../src/threat-network.js';
 
 describe('threat network', () => {
-  it('defaults to share off and alert only', () => {
-    expect(DEFAULT_NETWORK).toEqual({ shareEnabled: false, receiveMode: 'alert', minReports: 2 });
+  it('defaults to share off and receive off (opt-in)', () => {
+    expect(DEFAULT_NETWORK).toEqual({ shareEnabled: false, receiveMode: 'off', minReports: 2 });
     expect(normalizeSettings(undefined)).toEqual(DEFAULT_NETWORK);
     expect(normalizeSettings({ receive_mode: 'weird', min_reports: 99 })).toEqual(DEFAULT_NETWORK);
   });

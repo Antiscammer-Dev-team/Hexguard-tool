@@ -39,18 +39,19 @@ describe('DM assistant safety policy', () => {
     expect(privacy).not.toContain('18 or over');
     expect(privacy).not.toContain('18 años o más');
   });
-  it('documents the available DM AI assistant and consent-gated Workers AI processing in privacy policy v1.6', () => {
+  it('marks the DM AI assistant as disabled and keeps its consent-gated Workers AI disclosures in privacy policy v1.7', () => {
     const privacy = readFileSync(new URL('../docs/privacy.html', import.meta.url), 'utf8');
     const assistantDisclosures = privacy
       .split(/\r?\n/)
       .filter((line) => /DM AI assistant|DM AI|asistente IA por DM|asistente opcional de IA por DM|asistente opcional por DM|dm_ai_usage|dm_ai_consents/i.test(line))
       .join('\n');
 
-    expect(privacy).toContain('data-en="Version 1.6 · Effective 17 December 2026"');
-    expect(privacy).toContain('data-es="Versión 1.6 · Vigente desde el 17 de diciembre de 2026"');
-    expect(privacy).toContain('Version 1.6, effective 17 December 2026.');
-    expect(privacy).toContain('Versión 1.6, vigente desde el 17 de diciembre de 2026.');
-    expect(assistantDisclosures).not.toMatch(/\bdisabled\b|not offered|desactivado|no se ofrece|\bdormant\b|prior enabled deployment|versión activada/i);
+    expect(privacy).toContain('data-en="Version 1.7 · Effective 19 December 2026"');
+    expect(privacy).toContain('data-es="Versión 1.7 · Vigente desde el 19 de diciembre de 2026"');
+    expect(privacy).toContain('Version 1.7, effective 19 December 2026.');
+    expect(privacy).toContain('Versión 1.7, vigente desde el 19 de diciembre de 2026.');
+    expect(privacy).toContain('The DM AI assistant is currently disabled and not offered.');
+    expect(privacy).toContain('El asistente de IA por DM está desactivado y no se ofrece.');
     expect(assistantDisclosures).toContain('Article 6(1)(a) GDPR');
     expect(assistantDisclosures).toContain('Article 7 LOPDGDD');
     expect(assistantDisclosures).toContain('aged 14 or over');

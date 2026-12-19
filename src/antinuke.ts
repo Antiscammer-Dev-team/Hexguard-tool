@@ -211,6 +211,7 @@ const COMPOSITE_KINDS: ReadonlySet<AntiNukeEventKind> = new Set<AntiNukeEventKin
   'webhook-create',
 ]);
 const MAX_TRACKED_KEYS = 5000;
+const COOLDOWN_RETENTION_MS = 24 * HOUR_MS;
 
 export function hourlyThreshold(windowThreshold: number) {
   return windowThreshold <= 1 ? Infinity : windowThreshold * HOURLY_THRESHOLD_FACTOR;
@@ -225,7 +226,8 @@ export class AntiNukeWindow {
 
   /** Drops stale keys so long-running processes don't grow these maps forever. */
   private prune(now: number, windowMs: number) {
-    const total = this.events.size + this.hourly.size;
+    const total =
+      this.events.size + this.hourly.size + this.lastAlerts.size + this.lastActions.size;
     if (total < MAX_TRACKED_KEYS && now - this.lastPrune < HOUR_MS) return;
     this.lastPrune = now;
     for (const [key, times] of this.events) {
@@ -233,6 +235,12 @@ export class AntiNukeWindow {
     }
     for (const [key, times] of this.hourly) {
       if (!times.some((time) => now - time < HOUR_MS)) this.hourly.delete(key);
+    }
+    // Cooldowns are capped well below a day, so older entries can never block anything.
+    for (const map of [this.lastAlerts, this.lastActions]) {
+      for (const [key, time] of map) {
+        if (now - time >= COOLDOWN_RETENTION_MS) map.delete(key);
+      }
     }
   }
 
@@ -325,6 +333,16 @@ export class AntiNukeWindow {
     if (lastAction !== undefined && now - lastAction < cooldownSeconds * 1000) return false;
     this.lastActions.set(key, now);
     return true;
+  }
+
+  /** Frees a claim when the response failed for a transient reason, so the next event can retry. */
+  releaseAction(guildId: string, executorId: string) {
+    this.lastActions.delete(guildId + ':' + executorId);
+  }
+
+  /** Number of tracked keys across all maps (for tests and diagnostics). */
+  get trackedKeys() {
+    return this.events.size + this.hourly.size + this.lastAlerts.size + this.lastActions.size;
   }
 
   clearGuild(guildId: string) {

@@ -74,8 +74,7 @@ type DashboardSession = {
 };
 const turnstileProofs = new Map<string, number>();
 const TURNSTILE_PROOF_TTL = 5 * 60 * 1000;
-const TURNSTILE_LOGIN_URL =
-  'https://hexdrifter0.github.io/Hexguard-Discord-Bot/dashboard.html?turnstile=required';
+const TURNSTILE_LOGIN_URL = 'https://hexguard.pages.dev/dashboard.html?turnstile=required';
 const defaults = { roles: true, channels: true, settings: true, bots: true, webhooks: true };
 const DASHBOARD_FIX_TTL = 10 * 60 * 1000;
 const MODULE_DISABLED_MESSAGE =
@@ -106,6 +105,14 @@ function json(res: ServerResponse, status: number, data: unknown) {
   });
   res.end(JSON.stringify(data));
 }
+/** A malformed %-sequence in a cookie must not throw and crash the request handler. */
+export function safeDecode(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
 function parseCookies(req: IncomingMessage) {
   return Object.fromEntries(
     (req.headers.cookie ?? '')
@@ -114,7 +121,7 @@ function parseCookies(req: IncomingMessage) {
       .filter(Boolean)
       .map((x) => {
         const i = x.indexOf('=');
-        return i < 0 ? [x, ''] : [x.slice(0, i), decodeURIComponent(x.slice(i + 1))];
+        return i < 0 ? [x, ''] : [x.slice(0, i), safeDecode(x.slice(i + 1))];
       }),
   );
 }
