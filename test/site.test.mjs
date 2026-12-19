@@ -99,7 +99,7 @@ describe("website client JavaScript", () => {
     expect(toggle).not.toBeNull();
     toggle.click();
     expect(document.documentElement.lang).toBe("es");
-    expect(document.querySelector(".hero .eyebrow [data-en][data-es]").textContent).toBe("SEGURIDAD EN DISCORD · PARA ADMINISTRADORES");
+    expect(document.querySelector(".hero .eyebrow [data-en][data-es]").textContent).toBe("ANTI-NUKE Y PROTECCIÓN ANTI-RAID PARA DISCORD");
     expect(storage.get("hexguard-language")).toBe("es");
 
     first.dom.window.close();
