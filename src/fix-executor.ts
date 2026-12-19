@@ -5,7 +5,7 @@ export type AppliedFix =
   | { kind: 'guild-setting'; setting: GuildSetting; before: number; after: number; title: string }
   | { kind: 'role-permissions'; roleId: string; before: string; after: string; title: string };
 
-function getGuildSetting(guild: Guild, setting: GuildSetting): number {
+function getGuildSetting(guild: Guild, _setting: GuildSetting): number {
   return guild.explicitContentFilter;
 }
 async function setGuildSetting(guild: Guild, setting: GuildSetting, value: number, reason: string) {

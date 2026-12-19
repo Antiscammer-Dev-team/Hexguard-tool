@@ -169,7 +169,6 @@ function confirmRow(id: string) {
 
 async function applyRules(guild: Guild, preview: PendingPreview) {
   const saved = await getSaved(guild.id);
-  const existingIds = new Set(saved?.rule_ids ?? []);
   const fetched = await guild.autoModerationRules.fetch();
   const bot = guild.members.me ?? (await guild.members.fetchMe());
   if (!bot.permissions.has(PermissionFlagsBits.ManageGuild)) {

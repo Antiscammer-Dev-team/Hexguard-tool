@@ -29,7 +29,6 @@ import {
 } from 'discord.js';
 import {
   accountAgeDays,
-  DEFAULT_RAID_SETTINGS,
   isBelowMinimumAccountAge,
   isLockdownExpired,
   isRaidThresholdReached,
@@ -855,7 +854,7 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
 }
 
 function queueNewAccountAlert(guild: Guild, settings: RaidSettings, memberId: string) {
-  let entry = newAccountAlertBatches.get(guild.id);
+  const entry = newAccountAlertBatches.get(guild.id);
   if (!entry) {
     const batch = new NewAccountAlertBatch();
     batch.add(memberId);

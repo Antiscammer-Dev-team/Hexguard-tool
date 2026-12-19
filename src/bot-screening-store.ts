@@ -1,4 +1,4 @@
-import { BOT_SCREENING_TACTIC, type SecurityTactic } from './tactics.js';
+import { BOT_SCREENING_TACTIC } from './tactics.js';
 export type BotScreeningSettings = {
   enabled: boolean;
   autoQuarantine: boolean;

@@ -59,11 +59,9 @@ import {
   Client,
   EmbedBuilder,
   Events,
-  GatewayIntentBits,
   MessageFlags,
   Partials,
   PermissionFlagsBits,
-  PermissionsBitField,
   REST,
   StringSelectMenuBuilder,
   type ButtonInteraction,
@@ -1865,7 +1863,7 @@ async function handleDmMessage(message: import('discord.js').Message) {
     }
     return;
   }
-  let session = dmSession(message.author.id);
+  const session = dmSession(message.author.id);
   if (!session) {
     const accept = new ButtonBuilder()
       .setCustomId('dm:consent-accept')

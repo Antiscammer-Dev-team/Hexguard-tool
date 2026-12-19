@@ -16,7 +16,7 @@ import {
   type GuildBasedChannel,
   type GuildMember,
 } from 'discord.js';
-import { getScreenableBotRoles, restoreExactRoles } from './bot-screening.js';
+import { restoreExactRoles } from './bot-screening.js';
 import {
   applyChannelLockdownSnapshots,
   canLockChannel,

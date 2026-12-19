@@ -1967,7 +1967,6 @@ export function startDashboardServer(
             let target: SecurityPresetSnapshot;
             let undo = false;
             let activePresetAfter: SecurityPresetName | null;
-            let previousPreset: SecurityPresetName | null;
             if (requested === 'previous') {
               if (!state.previousSnapshot) {
                 json(res, 409, {
@@ -1979,7 +1978,6 @@ export function startDashboardServer(
               target = state.previousSnapshot;
               undo = true;
               activePresetAfter = state.previousPreset;
-              previousPreset = state.previousPreset;
             } else if (isSecurityPresetName(requested)) {
               const logChannelId =
                 typeof data.logChannelId === 'string'
@@ -1994,7 +1992,6 @@ export function startDashboardServer(
                 quarantineRoleId,
               });
               activePresetAfter = requested;
-              previousPreset = state.activePreset;
             } else {
               json(res, 400, {
                 error: 'Choose Vigilar, Proteger, Búnker or the previous configuration.',
