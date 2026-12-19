@@ -393,7 +393,11 @@ export async function cleanupIncidentMessages(
   });
   const channels = [...guild.channels.cache.values()].filter((channel) => {
     if (!channel.isTextBased() || !('messages' in channel)) return false;
-    const last = snowflakeTime((channel as { lastMessageId?: string | null }).lastMessageId);
+    const lastId = (channel as { lastMessageId?: string | null }).lastMessageId;
+    // Channels created during/after the incident (e.g. restored copies) with no message yet are
+    // empty: sweeping them would only burn the time budget.
+    if (!lastId && (channel.createdTimestamp ?? 0) >= plan.startAt) return false;
+    const last = snowflakeTime(lastId);
     // Unknown last message: keep it (safe). Quiet since before the incident: nothing to delete.
     return last === null || last >= plan.startAt;
   });

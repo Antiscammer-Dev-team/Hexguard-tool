@@ -6,7 +6,7 @@ const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789?!
 const raf=window.requestAnimationFrame?window.requestAnimationFrame.bind(window):(callback=>window.setTimeout(()=>callback(window.performance.now()),16));
 const caf=window.cancelAnimationFrame?window.cancelAnimationFrame.bind(window):window.clearTimeout.bind(window);
 let lang="en";try{lang=localStorage.getItem(key)==="es"?"es":"en"}catch{}
-const syncTableLabels=()=>{const headers=[...document.querySelectorAll(".comparison thead th")].map(el=>el.textContent.trim());document.querySelectorAll(".comparison tbody tr").forEach(row=>[...row.cells].forEach((cell,i)=>{if(headers[i])cell.dataset.label=headers[i]}))};
+const syncTableLabels=()=>{document.querySelectorAll("table.comparison,table.data-table").forEach(table=>{const headers=[...table.querySelectorAll("thead th")].map(el=>el.textContent.trim());table.querySelectorAll("tbody tr").forEach(row=>[...row.cells].forEach((cell,i)=>{if(headers[i])cell.dataset.label=headers[i]}))})};
 const isExcluded=el=>["INPUT","TEXTAREA","SELECT","OPTION","TITLE"].includes(el.tagName)||!!el.closest('a[href^="mailto:"]');
 const isVisible=el=>{const rect=el.getBoundingClientRect();const style=window.getComputedStyle(el);return rect.width>0&&rect.height>0&&rect.bottom>=0&&rect.top<=window.innerHeight&&rect.right>=0&&rect.left<=window.innerWidth&&style.visibility!=="hidden"&&style.display!=="none"};
 const measureText=(el,text,inline)=>{

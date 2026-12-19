@@ -687,11 +687,18 @@ export async function purgeDepartedGuilds(
   isStillMember: (guildId: string) => boolean,
   now = Date.now(),
 ) {
-  const rows = (await db(
-    'guild_departures?left_at=lt.' +
-      encodeURIComponent(isoDaysAgo(GUILD_DEPARTURE_GRACE_DAYS, now)) +
-      '&select=guild_id&limit=200',
-  )) as { guild_id: string }[] | null;
+  let rows: { guild_id: string }[] | null;
+  try {
+    rows = (await db(
+      'guild_departures?left_at=lt.' +
+        encodeURIComponent(isoDaysAgo(GUILD_DEPARTURE_GRACE_DAYS, now)) +
+        '&select=guild_id&limit=200',
+    )) as { guild_id: string }[] | null;
+  } catch (error) {
+    // Migration not applied yet: nothing to purge, and the scheduler must keep running.
+    if (isMissingGuildDataTableError(error)) return [];
+    throw error;
+  }
   const purged: string[] = [];
   for (const row of rows ?? []) {
     if (isStillMember(row.guild_id)) {
@@ -724,6 +731,30 @@ export async function purgeExpiredRetentionData(now = Date.now()) {
     } catch (error) {
       if (!isMissingGuildDataTableError(error)) throw error;
     }
+  }
+  // Guilds that chose the shorter 30-day audit history: delete their older rows too, not just hide them.
+  try {
+    const shortGuilds = (await db(
+      'guild_settings?audit_history_retention_days=eq.30&select=guild_id&limit=1000',
+    )) as { guild_id: string }[] | null;
+    const ids = (shortGuilds ?? []).map((row) => row.guild_id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids
+        .slice(i, i + 100)
+        .map(encodeURIComponent)
+        .join(',');
+      await db(
+        'audit_history?guild_id=in.(' +
+          chunk +
+          ')&created_at=lt.' +
+          encodeURIComponent(isoDaysAgo(30, now)),
+        { method: 'DELETE', headers: { Prefer: 'return=minimal' } },
+      );
+    }
+    if (ids.length) purged.push('audit_history:30d');
+  } catch (error) {
+    if (!isMissingGuildDataTableError(error) && !isMissingAuditHistoryRetentionColumnError(error))
+      throw error;
   }
   return purged;
 }

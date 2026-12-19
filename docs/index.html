@@ -37,51 +37,51 @@
 </div>
 </section>
 <section class="drill-section wrap" id="drill" aria-labelledby="drill-title">
-<p class="eyebrow"><span class="eyebrow-dot"></span><span>SIMULATION · RUNS IN YOUR BROWSER</span></p>
-<h2 id="drill-title">Run the drill</h2>
-<p class="drill-lead">A compromised admin account starts deleting channels. Watch what Hexguard does, then undo it like a server owner would. This is an animation, not a live server. Timings follow our <a href="speed.html">recorded tests</a>: the attacker is stopped in about 1 to 2.5 s and channels come back in about 10 s.</p>
+<p class="eyebrow"><span class="eyebrow-dot"></span><span data-en="SIMULATION · RUNS IN YOUR BROWSER" data-es="SIMULACIÓN · SE EJECUTA EN TU NAVEGADOR">SIMULATION · RUNS IN YOUR BROWSER</span></p>
+<h2 id="drill-title" data-en="Run the drill" data-es="Haz el simulacro">Run the drill</h2>
+<p class="drill-lead" data-lang="en">A compromised admin account starts deleting channels. Watch what Hexguard does, then undo it like a server owner would. This is an animation, not a live server. Timings follow our <a href="speed.html">recorded tests</a>: the attacker is stopped in about 1 to 2.5 s and channels come back in about 10 s.</p><p class="drill-lead" data-lang="es" hidden>Una cuenta de admin comprometida empieza a borrar canales. Mira qué hace Hexguard y luego deshazlo como lo haría el dueño del servidor. Es una animación, no un servidor real. Los tiempos siguen nuestras <a href="speed.html">pruebas grabadas</a>: el atacante se frena en 1 a 2,5 s aprox. y los canales vuelven en unos 10 s.</p>
 <div class="drill" data-drill>
 <div class="drill-panel">
-<div class="drill-head"><span class="drill-server">⬡ Test Server</span><span class="drill-clock" data-drill-clock aria-live="off">t = 0.0 s</span></div>
+<div class="drill-head"><span class="drill-server" data-en="⬡ Test Server" data-es="⬡ Servidor de prueba">⬡ Test Server</span><span class="drill-clock" data-drill-clock aria-live="off">t = 0.0 s</span></div>
 <ul class="drill-channels" data-drill-channels aria-label="Simulated channel list">
-<li data-ch="announcements"># announcements <small>staff-only · slowmode 10s</small></li>
-<li data-ch="rules"># rules <small>read-only</small></li>
+<li data-ch="announcements"># announcements <small data-en="staff-only · slowmode 10s" data-es="solo staff · slowmode 10s">staff-only · slowmode 10s</small></li>
+<li data-ch="rules"># rules <small data-en="read-only" data-es="solo lectura">read-only</small></li>
 <li data-ch="general"># general</li>
-<li data-ch="hex-logs"># hex-logs <small>staff-only</small></li>
+<li data-ch="hex-logs"># hex-logs <small data-en="staff-only" data-es="solo staff">staff-only</small></li>
 </ul>
 <div class="drill-actor" data-drill-actor><span class="drill-avatar">A</span><span><b>alex_mod</b> <small data-drill-actor-state>Admin role</small></span></div>
 </div>
 <div class="drill-panel">
-<div class="drill-head"><span>#hex-logs</span><span class="drill-tag">SIMULATED</span></div>
+<div class="drill-head"><span>#hex-logs</span><span class="drill-tag" data-en="SIMULATED" data-es="SIMULADO">SIMULATED</span></div>
 <ol class="drill-log" data-drill-log aria-live="polite"></ol>
 </div>
 <div class="drill-controls">
-<button class="button button-primary" type="button" data-drill-run>▶ Run the drill</button>
-<button class="button" type="button" data-drill-undo disabled>↶ Undo (owner)</button>
-<button class="button" type="button" data-drill-reset hidden>Reset</button>
+<button class="button button-primary" type="button" data-drill-run data-en="▶ Run the drill" data-es="▶ Iniciar simulacro">▶ Run the drill</button>
+<button class="button" type="button" data-drill-undo disabled data-en="↶ Undo (owner)" data-es="↶ Deshacer (dueño)">↶ Undo (owner)</button>
+<button class="button" type="button" data-drill-reset hidden data-en="Reset" data-es="Reiniciar">Reset</button>
 </div>
 </div>
-<p class="drill-note">In the real bot this case appears in your log channel with “Yes, it was me”, “No, not me” and Undo buttons. The response (alert, quarantine, timeout, kick or ban) is your choice; this drill uses quarantine, because Undo can give roles back, while a kick or ban cannot be reversed through Discord. Restored channels are new copies, so they get new IDs.</p>
+<p class="drill-note" data-en="In the real bot this case appears in your log channel with “Yes, it was me”, “No, not me” and Undo buttons. The response (alert, quarantine, timeout, kick or ban) is your choice. This drill uses quarantine because Undo gives the roles back and the member never leaves. A ban can be undone too, but that only lifts the ban: the member has to rejoin and gets their roles back by hand. A kick cannot be undone. Restored channels are new copies, so they get new IDs." data-es="En el bot real este caso aparece en tu canal de logs con los botones “Sí, fui yo”, “No fui yo” y Deshacer. La respuesta (alerta, cuarentena, timeout, kick o ban) la eliges tú. Este simulacro usa cuarentena porque Deshacer devuelve los roles y el miembro nunca sale. Un ban también se puede deshacer, pero solo quita el ban: el miembro tiene que volver a entrar y sus roles se devuelven a mano. Un kick no se puede deshacer. Los canales restaurados son copias nuevas, así que tienen IDs nuevos.">In the real bot this case appears in your log channel with “Yes, it was me”, “No, not me” and Undo buttons. The response (alert, quarantine, timeout, kick or ban) is your choice. This drill uses quarantine because Undo gives the roles back and the member never leaves. A ban can be undone too, but that only lifts the ban: the member has to rejoin and gets their roles back by hand. A kick cannot be undone. Restored channels are new copies, so they get new IDs.</p>
 </section>
 <section class="contract-section wrap" id="contract" aria-labelledby="contract-title">
-<h2 id="contract-title">The contract</h2>
+<h2 id="contract-title" data-en="The contract" data-es="El contrato">The contract</h2>
 <div class="contract-grid">
 <article class="contract-card">
-<h3>What Hexguard will never do</h3>
-<ul>
-<li><b>Ask for Administrator.</b> It runs on a fixed list of 17 permissions you can check before adding it.</li>
+<h3 data-en="What Hexguard will never do" data-es="Lo que Hexguard nunca hará">What Hexguard will never do</h3>
+<ul data-lang="en"><li><b>Ask for Administrator.</b> It runs on a fixed list of 17 permissions you can check before adding it.</li>
 <li><b>Keep your server's chat.</b> Messages are checked in real time for spam and raids, and their text is not stored. The only message text kept is in tickets people open, deleted 90 days after closing.</li>
 <li><b>Profile people across servers.</b> Data from one server is never used to judge members in another.</li>
-<li><b>Sell your data.</b> No selling, no advertising, and no sharing beyond the hosting providers listed in the <a href="privacy.html">privacy policy</a>.</li>
-</ul>
+<li><b>Sell your data.</b> No selling, no advertising, and no sharing beyond the hosting providers listed in the <a href="privacy.html">privacy policy</a>.</li></ul><ul data-lang="es" hidden><li><b>Pedir Administrador.</b> Funciona con una lista fija de 17 permisos que puedes revisar antes de añadirlo.</li>
+<li><b>Guardar el chat de tu servidor.</b> Los mensajes se revisan en tiempo real contra spam y raids, y su texto no se guarda. El único texto que se conserva es el de los tickets que abre la gente, y se borra 90 días después de cerrarlos.</li>
+<li><b>Hacer perfiles de gente entre servidores.</b> Los datos de un servidor nunca se usan para juzgar a miembros de otro.</li>
+<li><b>Vender tus datos.</b> Ni venta, ni publicidad, ni se comparten fuera de los proveedores de alojamiento de la <a href="privacy.html">política de privacidad</a>.</li></ul>
 </article>
 <article class="contract-card">
-<h3>What Discord won't let anyone restore</h3>
-<ul>
-<li><b>Deleted messages.</b> Once deleted, they are gone for every bot, including Hexguard.</li>
-<li><b>Original IDs.</b> Recreated channels and roles get new IDs, so links and other bots' settings that point to the old ones need updating.</li>
-</ul>
-<p class="contract-foot">Any bot that promises otherwise is guessing. We would rather tell you up front.</p>
+<h3 data-en="What Discord won't let anyone restore" data-es="Lo que Discord no deja restaurar a nadie">What Discord won't let anyone restore</h3>
+<ul data-lang="en"><li><b>Deleted messages.</b> Once deleted, they are gone for every bot, including Hexguard.</li>
+<li><b>Original IDs.</b> Recreated channels and roles get new IDs, so links and other bots' settings that point to the old ones need updating.</li></ul><ul data-lang="es" hidden><li><b>Mensajes borrados.</b> Una vez borrados, desaparecen para cualquier bot, Hexguard incluido.</li>
+<li><b>IDs originales.</b> Los canales y roles recreados tienen IDs nuevos, así que los enlaces y los ajustes de otros bots que apuntan a los antiguos hay que actualizarlos.</li></ul>
+<p class="contract-foot" data-en="Any bot that promises otherwise is guessing. We would rather tell you up front." data-es="Cualquier bot que prometa otra cosa está adivinando. Preferimos decírtelo desde el principio.">Any bot that promises otherwise is guessing. We would rather tell you up front.</p>
 </article>
 </div>
 </section>
@@ -211,5 +211,5 @@
 <div class="footer-column"><b data-en="Trust &amp; Safety" data-es="Confianza y seguridad">Trust &amp; Safety</b><a href="trust.html" data-en="Trust &amp; permissions" data-es="Confianza y permisos">Trust &amp; permissions</a><a href="security.html" data-en="Security" data-es="Seguridad">Security</a><a href="privacy.html" data-en="Privacy" data-es="Privacidad">Privacy</a><a href="status.html" data-en="Status" data-es="Estado">Status</a></div>
 <div class="footer-column"><b data-en="Legal" data-es="Legal">Legal</b><a href="privacy.html" data-en="Privacy" data-es="Privacidad">Privacy</a><a href="terms.html" data-en="Terms" data-es="Términos">Terms</a><a href="legal.html" data-en="Legal notice" data-es="Aviso legal">Legal notice</a><a href="mailto:hexguard.bot@gmail.com" data-en="Contact" data-es="Contacto">Contact</a><a href="commands.html" data-en="Commands" data-es="Comandos">Commands</a><a href="changelog.html" data-en="Changelog" data-es="Novedades">Changelog</a></div>
 <div class="footer-bottom"><span>© 2026 Hexguard · HexDrifter0</span><span data-en="Not affiliated with Discord Inc." data-es="No afiliado a Discord Inc.">Not affiliated with Discord Inc.</span><span>EN / ES</span></div></footer>
-<script src="site.js?v=20261216" defer></script><script src="audit-demo.js?v=20261216" defer></script><script src="home.js?v=20261216" defer></script><script src="drill.js?v=20261219" defer></script><script src="motion.js?v=20261218d" defer></script><script src="founding.js?v=20261218c" defer></script>
+<script src="site.js?v=20261219" defer></script><script src="audit-demo.js?v=20261216" defer></script><script src="home.js?v=20261216" defer></script><script src="drill.js?v=20261219b" defer></script><script src="motion.js?v=20261218d" defer></script><script src="founding.js?v=20261218c" defer></script>
 </body></html>

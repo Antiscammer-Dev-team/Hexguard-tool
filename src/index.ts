@@ -90,6 +90,7 @@ import {
   classifyAntiNukeEntry,
   isAntiNukeTrusted,
   isSelfAction,
+  type AntiNukeAlert,
 } from './antinuke.js';
 import { filterFindings, runAudit } from './audit.js';
 import { buildAuditPages } from './embed.js';
@@ -429,6 +430,66 @@ const OWNER_REMINDER_MS =
     : 30 * 60_000;
 const ownerReminderTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+/**
+ * Contains one extra actor from a multi-actor guild burst with the guild's configured response.
+ * Each accomplice gets its own case (so Undo works per member) and its own rollback.
+ */
+async function containBurstAccomplice(
+  guild: Guild,
+  actorId: string,
+  settings: Awaited<ReturnType<typeof getAntiNukeSettings>>,
+  actionSettings: Parameters<typeof planAntiNukeAction>[0],
+  alert: AntiNukeAlert,
+) {
+  if (
+    isAntiNukeTrusted(actorId, guild.ownerId, settings.trustedUserIds, true, guild.client.user?.id)
+  )
+    return false;
+  const member = await guild.members.fetch(actorId).catch(() => null);
+  if (member && isAntiNukeMemberTrusted(member, guild.ownerId, settings.trustedRoleIds, true))
+    return false;
+  const plan = planAntiNukeAction(actionSettings, member, guild);
+  if (plan.status !== 'applied') return false;
+  if (!antiNukeWindow.claimAction(guild.id, actorId, settings.cooldownSeconds)) return false;
+  const caseRecord = await createAntiNukeCase({
+    guildId: guild.id,
+    executorId: actorId,
+    targetId: null,
+    eventKind: alert.kind,
+    tactic: getAntiNukeTactic(alert.kind),
+    eventCount: alert.count,
+    threshold: alert.threshold,
+    windowSeconds: alert.windowSeconds,
+    severity: getAntiNukeSeverity(alert),
+    action: plan.action,
+    actionStatus: 'pending',
+    actionReason: 'Part of a multi-actor deletion burst. ' + plan.reason,
+    dryRun: false,
+    undoData: null,
+  });
+  let result = await executeAntiNukeAction(
+    actionSettings,
+    member,
+    guild,
+    'Hexguard Anti-nuke multi-actor burst' + (caseRecord ? ' case #' + caseRecord.caseNumber : ''),
+  );
+  if (result.status === 'blocked' && result.transient)
+    antiNukeWindow.releaseAction(guild.id, actorId);
+  if (!caseRecord) return result.status === 'applied';
+  if (result.status === 'applied' && settings.rollbackMode !== 'off') {
+    result = await runIncidentRollback(guild, actorId, caseRecord, settings, result, {
+      actorJoinedAt: member?.joinedTimestamp ?? null,
+    });
+  } else {
+    await updateAntiNukeCase(caseRecord.id, {
+      action_status: result.status,
+      action_reason: result.reason,
+      undo_data: result.undoData,
+    });
+  }
+  return result.status === 'applied';
+}
+
 function scheduleAntiNukeOwnerReminder(
   caseId: string,
   guildId: string,
@@ -657,6 +718,25 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       }
     }
 
+    // Multi-actor burst: contain every other non-trusted contributor, not only the last one.
+    const accomplices: string[] = [];
+    if (detection.qualified && !testMode && alert.burstActorIds?.length) {
+      for (const actorId of alert.burstActorIds) {
+        if (actorId === executorId) continue;
+        const contained = await containBurstAccomplice(
+          guild,
+          actorId,
+          settings,
+          actionSettings,
+          alert,
+        ).catch((error) => {
+          console.warn('Burst accomplice containment failed in ' + guild.id + ':', error);
+          return false;
+        });
+        if (contained) accomplices.push(actorId);
+      }
+    }
+
     const locale = guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
     const timestamp = new Date();
     const embed = new EmbedBuilder()
@@ -689,7 +769,17 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         },
         {
           name: 'Actor',
-          value: '<@' + executorId + '> (' + executorId + ')',
+          value:
+            '<@' +
+            executorId +
+            '> (' +
+            executorId +
+            ')' +
+            (accomplices.length
+              ? '\n' +
+                (locale === 'es' ? 'También contenidos: ' : 'Also contained: ') +
+                accomplices.map((id) => '<@' + id + '>').join(', ')
+              : ''),
           inline: false,
         },
         {

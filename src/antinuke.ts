@@ -52,6 +52,8 @@ export type AntiNukeAlert = {
   threshold: number;
   windowSeconds: number;
   immediate: boolean;
+  /** Guild-burst only: every non-trusted actor that contributed deletions in the window. */
+  burstActorIds?: string[];
 };
 
 // Critical permissions can wreck a server on their own; granting them is treated as an
@@ -215,6 +217,15 @@ const COMPOSITE_KINDS: ReadonlySet<AntiNukeEventKind> = new Set<AntiNukeEventKin
  * Only destructive kinds count (not creates/edits) so normal setup work never trips it.
  */
 export const HOURLY_COMPOSITE_THRESHOLD = 16;
+/**
+ * Scales with the guild's own limits so servers that raised thresholds (big mod teams, ban
+ * waves after raids) are not tripped, while defaults (3/3/5) keep exactly 16 per hour.
+ */
+export function hourlyCompositeThreshold(settings: AntiNukeSettings) {
+  const sum =
+    settings.channelDeleteThreshold + settings.roleDeleteThreshold + settings.banKickThreshold;
+  return Math.max(HOURLY_COMPOSITE_THRESHOLD, Math.floor((sum * HOURLY_THRESHOLD_FACTOR) / 2));
+}
 const HOURLY_COMPOSITE_KINDS: ReadonlySet<AntiNukeEventKind> = new Set<AntiNukeEventKind>([
   'channel-delete',
   'role-delete',
@@ -226,6 +237,13 @@ const HOURLY_COMPOSITE_KINDS: ReadonlySet<AntiNukeEventKind> = new Set<AntiNukeE
  * only fires when at least 2 different actors contributed (one actor is already covered above).
  */
 export const GUILD_BURST_THRESHOLD = 6;
+/** Two actors each at their own per-kind limit; never lower than 6. Bans never count here. */
+export function guildBurstThreshold(settings: AntiNukeSettings) {
+  return Math.max(
+    GUILD_BURST_THRESHOLD,
+    2 * Math.max(settings.channelDeleteThreshold, settings.roleDeleteThreshold),
+  );
+}
 const GUILD_BURST_KINDS: ReadonlySet<AntiNukeEventKind> = new Set<AntiNukeEventKind>([
   'channel-delete',
   'role-delete',
@@ -325,6 +343,7 @@ export class AntiNukeWindow {
     }
     let burstCount = 0;
     let burstActors = 0;
+    let burstActorIds: string[] = [];
     if (GUILD_BURST_KINDS.has(kind)) {
       const burst = (this.guildBursts.get(guildId) ?? []).filter(
         (sample) => now - sample.time < windowMs,
@@ -332,7 +351,8 @@ export class AntiNukeWindow {
       burst.push({ time: now, executorId });
       this.guildBursts.set(guildId, burst.slice(-MAX_HOURLY_SAMPLES));
       burstCount = burst.length;
-      burstActors = new Set(burst.map((sample) => sample.executorId)).size;
+      burstActorIds = [...new Set(burst.map((sample) => sample.executorId))];
+      burstActors = burstActorIds.length;
     }
     const underWindow = !immediate && timestamps.length < threshold;
     const hourlyHit = underWindow && hour.length >= perHour;
@@ -341,14 +361,14 @@ export class AntiNukeWindow {
       underWindow &&
       !hourlyHit &&
       !compositeHit &&
-      hourlyCompositeCount >= HOURLY_COMPOSITE_THRESHOLD;
+      hourlyCompositeCount >= hourlyCompositeThreshold(settings);
     const guildBurstHit =
       underWindow &&
       !hourlyHit &&
       !compositeHit &&
       !hourlyCompositeHit &&
       burstActors >= 2 &&
-      burstCount >= GUILD_BURST_THRESHOLD;
+      burstCount >= guildBurstThreshold(settings);
     if (underWindow && !hourlyHit && !compositeHit && !hourlyCompositeHit && !guildBurstHit) {
       return { alert: null, qualified: false, event: null };
     }
@@ -372,12 +392,13 @@ export class AntiNukeWindow {
         : compositeHit
           ? COMPOSITE_THRESHOLD
           : hourlyCompositeHit
-            ? HOURLY_COMPOSITE_THRESHOLD
+            ? hourlyCompositeThreshold(settings)
             : guildBurstHit
-              ? GUILD_BURST_THRESHOLD
+              ? guildBurstThreshold(settings)
               : threshold,
       windowSeconds: hourlyHit || hourlyCompositeHit ? HOUR_MS / 1000 : settings.windowSeconds,
       immediate,
+      ...(guildBurstHit ? { burstActorIds } : {}),
     };
     const lastAlert = this.lastAlerts.get(key);
     if (lastAlert !== undefined && now - lastAlert < settings.cooldownSeconds * 1000) {

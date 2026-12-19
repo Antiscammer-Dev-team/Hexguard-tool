@@ -744,3 +744,5 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 .contract-card ul{margin:0;padding-left:18px;display:grid;gap:10px;line-height:1.55;color:#cbd7df}
 @media (max-width:760px){.drill,.contract-grid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.drill-channels li,.drill-actor{transition:none}}
+.eyebrow{align-items:flex-start}.eyebrow>.pulse,.eyebrow>.live-dot,.eyebrow>.eyebrow-dot{flex:none;margin-top:.45em}
+@media(max-width:640px){.data-table td{font-size:13px;line-height:1.6}.data-table td:first-child{font-size:14px}.data-table td::before{font-size:9px}.data-table td code{font-size:12px}}
