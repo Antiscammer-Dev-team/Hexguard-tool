@@ -31,7 +31,7 @@ describe('playbook apply and undo UX', () => {
 
 describe('/playbook undo command', () => {
   it('exposes an undo subcommand and resolves a stored run ID', () => {
-    const commands = readFileSync(new URL('../src/commands.ts', import.meta.url), 'utf8');
+    const commands = readFileSync(new URL('../src/commands/setup.ts', import.meta.url), 'utf8');
     const source = readFileSync(new URL('../src/playbooks.ts', import.meta.url), 'utf8');
     expect(commands).toContain(".setName('undo')");
     expect(commands).toContain(".setName('run_id')");
