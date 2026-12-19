@@ -36,6 +36,19 @@ export const banCommand = new SlashCommandBuilder()
   .setContexts(InteractionContextType.Guild)
   .addUserOption((o) => member(o, 'Who to ban', 'A quién banear'))
   .addStringOption((o) => reason(o))
+  .addStringOption((o) =>
+    o
+      .setName('duration')
+      .setNameLocalizations(names('duracion'))
+      .setDescription('Temporary ban, e.g. 1d, 7d, 2w (empty = permanent)')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Temporary ban, e.g. 1d, 7d, 2w (empty = permanent)',
+          'Baneo temporal, p. ej. 1d, 7d, 2w (vacío = permanente)',
+        ),
+      )
+      .setMaxLength(12),
+  )
   .addIntegerOption((o) =>
     o
       .setName('delete_days')

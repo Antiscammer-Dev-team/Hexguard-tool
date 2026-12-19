@@ -1686,6 +1686,16 @@
         "type": 3
       },
       {
+        "name": "duration",
+        "nameEs": "duracion",
+        "description": {
+          "en": "Temporary ban, e.g. 1d, 7d, 2w (empty = permanent)",
+          "es": "Baneo temporal, p. ej. 1d, 7d, 2w (vacío = permanente)"
+        },
+        "required": false,
+        "type": 3
+      },
+      {
         "name": "delete_days",
         "nameEs": "borrar_dias",
         "description": {

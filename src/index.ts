@@ -1,5 +1,6 @@
 import { handleModerationCommand, takeBotActionAttribution } from './moderation.js';
 import { deleteExpiredModCases } from './moderation-store.js';
+import { startModerationExpirySweeper } from './moderation-expiry.js';
 import { handleModAppealInteraction, installModerationNotices } from './moderation-notices.js';
 import { startPhishingListRefresh } from './phishing-list.js';
 import { isLowTrust, preNukeChain } from './prenuke-chain.js';
@@ -286,6 +287,7 @@ client.once(Events.ClientReady, async (c) => {
   };
   purgeExpiredModCases();
   installModerationNotices();
+  startModerationExpirySweeper(client);
   setInterval(purgeExpiredModCases, 60 * 60 * 1000).unref();
   setInterval(purgeExpiredAntiNukeCases, 60 * 60 * 1000).unref();
   const purgeExpiredCounterSamples = () => {

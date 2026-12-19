@@ -36,6 +36,8 @@ import {
 
 export const MODERATION_COMMANDS = ['ban', 'kick', 'timeout', 'unban', 'case', 'modroles'] as const;
 export const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1000;
+export const MAX_TEMP_BAN_MS = 365 * 24 * 60 * 60 * 1000;
+export const MIN_TEMP_BAN_MS = 60 * 1000;
 
 // ---------- Anti-nuke attribution ----------
 
@@ -362,6 +364,25 @@ async function handleAction(i: ChatInputCommandInteraction, guild: Guild, es: bo
     durationMs = parsed;
   }
 
+  let banMs = 0;
+  if (command === 'ban') {
+    const raw = i.options.getString('duration');
+    if (raw && raw.trim()) {
+      const parsed = parseDuration(raw);
+      if (parsed === null || parsed < MIN_TEMP_BAN_MS || parsed > MAX_TEMP_BAN_MS) {
+        await reply(
+          i,
+          emoji('no') +
+            (es
+              ? ' Duración no válida. Usa por ejemplo 1d, 7d o 2w, de 1 minuto a 365 días, o déjalo vacío para un baneo permanente.'
+              : ' Invalid duration. Use e.g. 1d, 7d or 2w, from 1 minute to 365 days, or leave it empty for a permanent ban.'),
+        );
+        return;
+      }
+      banMs = parsed;
+    }
+  }
+
   const failure = checkModeration(
     {
       actorId: i.user.id,
@@ -389,7 +410,11 @@ async function handleAction(i: ChatInputCommandInteraction, guild: Guild, es: bo
   const kind: ModCaseKind =
     command === 'timeout' && durationMs === 0 ? 'untimeout' : (command as ModCaseKind);
   const expiresAt =
-    command === 'timeout' && durationMs > 0 ? new Date(Date.now() + durationMs) : null;
+    command === 'timeout' && durationMs > 0
+      ? new Date(Date.now() + durationMs)
+      : command === 'ban' && banMs > 0
+        ? new Date(Date.now() + banMs)
+        : null;
 
   if (command === 'unban') {
     const ban = await guild.bans.fetch(targetId).catch(() => null);
@@ -475,6 +500,10 @@ async function handleAction(i: ChatInputCommandInteraction, guild: Guild, es: bo
     return;
   }
 
+  // A new ban or timeout replaces any earlier temporary one, so an old expiry can't lift it.
+  if (modCase && (kind === 'ban' || kind === 'timeout'))
+    await closeOpenCases(guild.id, targetId, kind, fetch, modCase.id).catch(() => undefined);
+
   let saved = modCase;
   if (modCase && dmStatus)
     saved = (await updateModCase(modCase, { dm_status: dmStatus }).catch(() => null)) ?? modCase;
@@ -482,7 +511,12 @@ async function handleAction(i: ChatInputCommandInteraction, guild: Guild, es: bo
 
   const who = '<@' + targetId + '>';
   const done: Record<ModCaseKind, [string, string]> = {
-    ban: ['Banned ' + who, 'Baneado ' + who],
+    ban: banMs
+      ? [
+          'Banned ' + who + ' for ' + formatDuration(banMs, false),
+          'Baneado ' + who + ' durante ' + formatDuration(banMs, true),
+        ]
+      : ['Banned ' + who, 'Baneado ' + who],
     kick: ['Kicked ' + who, 'Expulsado ' + who],
     timeout: [
       'Timed out ' + who + ' for ' + formatDuration(durationMs, false),

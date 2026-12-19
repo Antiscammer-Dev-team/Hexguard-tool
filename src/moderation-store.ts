@@ -289,6 +289,7 @@ export async function closeOpenCases(
   targetId: string,
   kind: 'ban' | 'timeout',
   fetcher: Fetcher = fetch,
+  exceptId?: string,
 ): Promise<void> {
   await db(
     'mod_cases?guild_id=eq.' +
@@ -297,7 +298,8 @@ export async function closeOpenCases(
       enc(targetId) +
       '&kind=eq.' +
       kind +
-      '&expired_at=is.null&expires_at=not.is.null',
+      '&expired_at=is.null&expires_at=not.is.null' +
+      (exceptId ? '&id=neq.' + enc(exceptId) : ''),
     {
       method: 'PATCH',
       headers: { Prefer: 'return=minimal' },
