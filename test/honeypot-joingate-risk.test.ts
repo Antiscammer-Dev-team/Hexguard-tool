@@ -121,7 +121,7 @@ describe('risk-gated join gate', () => {
 describe('commands', () => {
   it('adds honeypot to /raid as subcommands', () => {
     const json = commands.map((c) => c.toJSON());
-    expect(json).toHaveLength(35);
+    expect(json).toHaveLength(41);
     const raid = json.find((c) => c.name === 'raid')!;
     const subs = (raid.options ?? []).map((o) => o.name);
     expect(subs).toEqual(

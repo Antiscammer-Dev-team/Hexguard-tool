@@ -240,7 +240,7 @@ export function endButton(guildId: string, kind: TempModeKind, es: boolean) {
   );
 }
 
-async function logChannel(guild: Guild) {
+export async function logChannel(guild: Guild) {
   const anti = await getAntiNukeSettings(guild.id).catch(() => null);
   const id = anti?.logChannelId ?? (await raidLogChannelId(guild).catch(() => null));
   const channel = id ? await guild.channels.fetch(id).catch(() => null) : null;

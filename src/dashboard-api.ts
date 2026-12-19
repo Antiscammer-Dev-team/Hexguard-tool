@@ -626,6 +626,8 @@ const GUILD_DATA_TABLES = [
   'guild_temp_modes',
   'honeypot_settings',
   'founding_guilds',
+  'mod_cases',
+  'mod_roles',
   'join_gate_settings',
   'join_gate_pending',
   'automod_phishing_settings',

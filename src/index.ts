@@ -1,3 +1,5 @@
+import { handleModerationCommand, takeBotActionAttribution } from './moderation.js';
+import { deleteExpiredModCases } from './moderation-store.js';
 import { startPhishingListRefresh } from './phishing-list.js';
 import { isLowTrust, preNukeChain } from './prenuke-chain.js';
 import { handleSecurityCommand } from './security-status.js';
@@ -276,6 +278,13 @@ client.once(Events.ClientReady, async (c) => {
     });
   };
   purgeExpiredAntiNukeCases();
+  const purgeExpiredModCases = () => {
+    void deleteExpiredModCases().catch((error) => {
+      console.error('Expired moderation case cleanup failed:', error);
+    });
+  };
+  purgeExpiredModCases();
+  setInterval(purgeExpiredModCases, 60 * 60 * 1000).unref();
   setInterval(purgeExpiredAntiNukeCases, 60 * 60 * 1000).unref();
   const purgeExpiredCounterSamples = () => {
     void deleteExpiredCounterBaselineSamples().catch((error) => {
@@ -778,7 +787,12 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         new: change.new,
       })),
     });
-    if (isSelfAction(entry.executorId, guild.client.user?.id)) return;
+    // The bot's own actions are skipped, except moderation it ran for a mod: those count
+    // against that mod, so a hijacked mod account can't mass-ban through Hexguard.
+    const attributedModId = isSelfAction(entry.executorId, guild.client.user?.id)
+      ? takeBotActionAttribution(guild.id, entry.action, entry.targetId)
+      : null;
+    if (isSelfAction(entry.executorId, guild.client.user?.id) && !attributedModId) return;
     const classification = classifyAntiNukeEntry(entry, guild);
     if (!classification) return;
     void recordCounterBaselineEvent(guild.id, classification.kind).catch((error) => {
@@ -807,7 +821,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         );
     }
     const testMode = antiNukeTestMode.isActive(guild.id);
-    const executorId = entry.executorId;
+    const executorId = attributedModId ?? entry.executorId;
     if (
       !executorId ||
       isAntiNukeTrusted(
@@ -3014,6 +3028,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handlePanicCommand(i)) return;
     if (await handleDrillCommand(i)) return;
     if (await handleFoundingClaimCommand(i)) return;
+    if (await handleModerationCommand(i)) return;
     if (await handleRaidAutoModCommand(i)) return;
     if (await handleRaidCommand(i)) return;
     if (await handleRaidModeCommand(i)) return;

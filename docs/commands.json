@@ -1649,6 +1649,369 @@
     "options": []
   },
   {
+    "name": "ban",
+    "nameEs": "banear",
+    "category": "moderation",
+    "categoryLabel": {
+      "en": "Moderation",
+      "es": "Moderación"
+    },
+    "description": {
+      "en": "Ban a member through Hexguard (mods need no Ban permission)",
+      "es": "Banea a un miembro con Hexguard (los mods no necesitan el permiso de banear)"
+    },
+    "permission": "No explicit command permission",
+    "permissionEs": "Sin permiso explícito del comando",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "user",
+        "nameEs": "usuario",
+        "description": {
+          "en": "Who to ban",
+          "es": "A quién banear"
+        },
+        "required": true,
+        "type": 6
+      },
+      {
+        "name": "reason",
+        "nameEs": "motivo",
+        "description": {
+          "en": "Why (shown in the case and the audit log)",
+          "es": "Por qué (se guarda en el caso y en el registro de auditoría)"
+        },
+        "required": false,
+        "type": 3
+      },
+      {
+        "name": "delete_days",
+        "nameEs": "borrar_dias",
+        "description": {
+          "en": "Delete their messages from the last 0-7 days",
+          "es": "Borra sus mensajes de los últimos 0-7 días"
+        },
+        "required": false,
+        "type": 4
+      }
+    ]
+  },
+  {
+    "name": "kick",
+    "nameEs": "expulsar",
+    "category": "moderation",
+    "categoryLabel": {
+      "en": "Moderation",
+      "es": "Moderación"
+    },
+    "description": {
+      "en": "Kick a member through Hexguard (mods need no Kick permission)",
+      "es": "Expulsa a un miembro con Hexguard (los mods no necesitan el permiso de expulsar)"
+    },
+    "permission": "No explicit command permission",
+    "permissionEs": "Sin permiso explícito del comando",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "user",
+        "nameEs": "usuario",
+        "description": {
+          "en": "Who to kick",
+          "es": "A quién expulsar"
+        },
+        "required": true,
+        "type": 6
+      },
+      {
+        "name": "reason",
+        "nameEs": "motivo",
+        "description": {
+          "en": "Why (shown in the case and the audit log)",
+          "es": "Por qué (se guarda en el caso y en el registro de auditoría)"
+        },
+        "required": false,
+        "type": 3
+      }
+    ]
+  },
+  {
+    "name": "timeout",
+    "nameEs": "aislar",
+    "category": "moderation",
+    "categoryLabel": {
+      "en": "Moderation",
+      "es": "Moderación"
+    },
+    "description": {
+      "en": "Time out a member through Hexguard, up to 28 days",
+      "es": "Aísla temporalmente a un miembro con Hexguard, hasta 28 días"
+    },
+    "permission": "No explicit command permission",
+    "permissionEs": "Sin permiso explícito del comando",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "user",
+        "nameEs": "usuario",
+        "description": {
+          "en": "Who to time out",
+          "es": "A quién aislar"
+        },
+        "required": true,
+        "type": 6
+      },
+      {
+        "name": "duration",
+        "nameEs": "duracion",
+        "description": {
+          "en": "For how long, e.g. 10m, 2h, 3d (0 removes the timeout)",
+          "es": "Cuánto tiempo, p. ej. 10m, 2h, 3d (0 quita el aislamiento)"
+        },
+        "required": true,
+        "type": 3
+      },
+      {
+        "name": "reason",
+        "nameEs": "motivo",
+        "description": {
+          "en": "Why (shown in the case and the audit log)",
+          "es": "Por qué (se guarda en el caso y en el registro de auditoría)"
+        },
+        "required": false,
+        "type": 3
+      }
+    ]
+  },
+  {
+    "name": "unban",
+    "nameEs": "desbanear",
+    "category": "moderation",
+    "categoryLabel": {
+      "en": "Moderation",
+      "es": "Moderación"
+    },
+    "description": {
+      "en": "Lift a ban through Hexguard",
+      "es": "Quita un baneo con Hexguard"
+    },
+    "permission": "No explicit command permission",
+    "permissionEs": "Sin permiso explícito del comando",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": [
+      {
+        "name": "user_id",
+        "nameEs": "id_usuario",
+        "description": {
+          "en": "The banned user ID",
+          "es": "El ID del usuario baneado"
+        },
+        "required": true,
+        "type": 3
+      },
+      {
+        "name": "reason",
+        "nameEs": "motivo",
+        "description": {
+          "en": "Why (shown in the case and the audit log)",
+          "es": "Por qué (se guarda en el caso y en el registro de auditoría)"
+        },
+        "required": false,
+        "type": 3
+      }
+    ]
+  },
+  {
+    "name": "case",
+    "nameEs": "caso",
+    "category": "moderation",
+    "categoryLabel": {
+      "en": "Moderation",
+      "es": "Moderación"
+    },
+    "description": {
+      "en": "Look up and annotate moderation cases",
+      "es": "Consulta y anota casos de moderación"
+    },
+    "permission": "No explicit command permission",
+    "permissionEs": "Sin permiso explícito del comando",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "view",
+        "nameEs": "ver",
+        "description": {
+          "en": "Show one case",
+          "es": "Muestra un caso"
+        },
+        "options": [
+          {
+            "name": "number",
+            "nameEs": "numero",
+            "description": {
+              "en": "Case number",
+              "es": "Número del caso"
+            },
+            "required": true,
+            "type": 4
+          }
+        ]
+      },
+      {
+        "name": "history",
+        "nameEs": "historial",
+        "description": {
+          "en": "A member's latest cases",
+          "es": "Los últimos casos de un miembro"
+        },
+        "options": [
+          {
+            "name": "user",
+            "nameEs": "usuario",
+            "description": {
+              "en": "Whose cases",
+              "es": "De quién"
+            },
+            "required": true,
+            "type": 6
+          }
+        ]
+      },
+      {
+        "name": "note",
+        "nameEs": "nota",
+        "description": {
+          "en": "Add a private staff note to a case",
+          "es": "Añade una nota interna a un caso"
+        },
+        "options": [
+          {
+            "name": "number",
+            "nameEs": "numero",
+            "description": {
+              "en": "Case number",
+              "es": "Número del caso"
+            },
+            "required": true,
+            "type": 4
+          },
+          {
+            "name": "text",
+            "nameEs": "texto",
+            "description": {
+              "en": "The note",
+              "es": "La nota"
+            },
+            "required": true,
+            "type": 3
+          }
+        ]
+      },
+      {
+        "name": "reason",
+        "nameEs": "motivo",
+        "description": {
+          "en": "Change a case's reason",
+          "es": "Cambia el motivo de un caso"
+        },
+        "options": [
+          {
+            "name": "number",
+            "nameEs": "numero",
+            "description": {
+              "en": "Case number",
+              "es": "Número del caso"
+            },
+            "required": true,
+            "type": 4
+          },
+          {
+            "name": "reason",
+            "nameEs": "motivo",
+            "description": {
+              "en": "Why (shown in the case and the audit log)",
+              "es": "Por qué (se guarda en el caso y en el registro de auditoría)"
+            },
+            "required": true,
+            "type": 3
+          }
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "modroles",
+    "nameEs": "rolesmod",
+    "category": "moderation",
+    "categoryLabel": {
+      "en": "Moderation",
+      "es": "Moderación"
+    },
+    "description": {
+      "en": "Choose which roles can moderate through Hexguard",
+      "es": "Elige qué roles pueden moderar con Hexguard"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "add",
+        "nameEs": "anadir",
+        "description": {
+          "en": "Let a role moderate through Hexguard",
+          "es": "Deja que un rol modere con Hexguard"
+        },
+        "options": [
+          {
+            "name": "role",
+            "nameEs": "rol",
+            "description": {
+              "en": "The role",
+              "es": "El rol"
+            },
+            "required": true,
+            "type": 8
+          }
+        ]
+      },
+      {
+        "name": "remove",
+        "nameEs": "quitar",
+        "description": {
+          "en": "Stop a role from moderating",
+          "es": "Quita a un rol la moderación"
+        },
+        "options": [
+          {
+            "name": "role",
+            "nameEs": "rol",
+            "description": {
+              "en": "The role",
+              "es": "El rol"
+            },
+            "required": true,
+            "type": 8
+          }
+        ]
+      },
+      {
+        "name": "list",
+        "nameEs": "lista",
+        "description": {
+          "en": "Show the mod roles",
+          "es": "Muestra los roles de mod"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
     "name": "whocan",
     "nameEs": "quienpuede",
     "category": "general",

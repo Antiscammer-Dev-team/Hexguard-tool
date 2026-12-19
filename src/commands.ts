@@ -11,6 +11,14 @@ import {
 } from './commands/audit.js';
 import { ticketsCommand } from './commands/tickets.js';
 import {
+  banCommand,
+  kickCommand,
+  timeoutCommand,
+  unbanCommand,
+  caseCommand,
+  modRolesCommand,
+} from './commands/moderation.js';
+import {
   antiNukeCommand,
   raidModeCommand,
   banEvasionCommand,
@@ -49,6 +57,7 @@ export * from './commands/tickets.js';
 export * from './commands/protection.js';
 export * from './commands/setup.js';
 export * from './commands/user-app.js';
+export * from './commands/moderation.js';
 
 export const commands = [
   joinGateCommand,
@@ -75,6 +84,12 @@ export const commands = [
   panicCommand,
   drillCommand,
   foundingClaimCommand,
+  banCommand,
+  kickCommand,
+  timeoutCommand,
+  unbanCommand,
+  caseCommand,
+  modRolesCommand,
   whoCanCommand,
   botCheckCommand,
   checkLinkCommand,

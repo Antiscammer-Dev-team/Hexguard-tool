@@ -17,6 +17,12 @@ const categoryNames = {
   'founding-claim': { en: 'Settings', es: 'Ajustes', key: 'settings' },
   botscreening: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   playbook: { en: 'Settings', es: 'Ajustes', key: 'settings' },
+  ban: { en: 'Moderation', es: 'Moderación', key: 'moderation' },
+  kick: { en: 'Moderation', es: 'Moderación', key: 'moderation' },
+  timeout: { en: 'Moderation', es: 'Moderación', key: 'moderation' },
+  unban: { en: 'Moderation', es: 'Moderación', key: 'moderation' },
+  case: { en: 'Moderation', es: 'Moderación', key: 'moderation' },
+  modroles: { en: 'Moderation', es: 'Moderación', key: 'moderation' },
   help: { en: 'General', es: 'General', key: 'general' },
 };
 const local = (values, locale, fallback) => values?.[locale] ?? fallback;
