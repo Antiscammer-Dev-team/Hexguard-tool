@@ -36,6 +36,55 @@
 <div class="sentinel-aura"></div><div class="sentinel-ring"></div><figure class="hero-proof demo-video-figure"><video class="demo-video" controls muted playsinline preload="none" width="360" height="640" poster="media/hexguard-auto-restore-poster.jpg" src="media/hexguard-auto-restore.mp4" aria-label="Uncut test: an attack bot deletes channels, Hexguard kicks it and the channels come back" data-aria-label-en="Uncut test: an attack bot deletes channels, Hexguard kicks it and the channels come back" data-aria-label-es="Prueba sin cortes: un bot atacante borra canales, Hexguard lo expulsa y los canales vuelven"></video><figcaption class="demo-video-caption" data-en="Real test, uncut (26 s): a bot with Administrator deletes 3 channels in a private test server. Hexguard kicks it and the channels come back with their permissions and slowmode about 10 seconds later. More tests on the speed page. Music: Cyborg Ninja by Kevin MacLeod (incompetech.com), CC BY 4.0." data-es="Prueba real, sin cortes (26 s): un bot con Administrador borra 3 canales en un servidor de pruebas privado. Hexguard lo expulsa y los canales vuelven con sus permisos y slowmode unos 10 segundos después. Más pruebas en la página de velocidad. Música: Cyborg Ninja de Kevin MacLeod (incompetech.com), CC BY 4.0.">Real test, uncut (26 s): a bot with Administrator deletes 3 channels in a private test server. Hexguard kicks it and the channels come back with their permissions and slowmode about 10 seconds later. More tests on the speed page. Music: Cyborg Ninja by Kevin MacLeod (incompetech.com), CC BY 4.0.</figcaption></figure><img src="centinel-transparent.webp" alt="Hexguard Sentinel mascot" data-alt-en="Hexguard Sentinel mascot" data-alt-es="Mascota Centinel de Hexguard" width="560" height="560" fetchpriority="high"><div class="float-tag tag-a"><span class="tag-icon">✓</span><span data-en="Admin in control" data-es="El admin decide">Admin in control</span></div><div class="float-tag tag-b"><span class="tag-icon">↶</span><span data-en="Reversible fixes" data-es="Arreglos reversibles">Reversible fixes</span></div>
 </div>
 </section>
+<section class="drill-section wrap" id="drill" aria-labelledby="drill-title">
+<p class="eyebrow"><span class="eyebrow-dot"></span><span>SIMULATION · RUNS IN YOUR BROWSER</span></p>
+<h2 id="drill-title">Run the drill</h2>
+<p class="drill-lead">A compromised admin account starts deleting channels. Watch what Hexguard does, then undo it like a server owner would. This is an animation, not a live server. Timings follow our <a href="speed.html">recorded tests</a>: the attacker is stopped in about 1 to 2.5 s and channels come back in about 10 s.</p>
+<div class="drill" data-drill>
+<div class="drill-panel">
+<div class="drill-head"><span class="drill-server">⬡ Test Server</span><span class="drill-clock" data-drill-clock aria-live="off">t = 0.0 s</span></div>
+<ul class="drill-channels" data-drill-channels aria-label="Simulated channel list">
+<li data-ch="announcements"># announcements <small>staff-only · slowmode 10s</small></li>
+<li data-ch="rules"># rules <small>read-only</small></li>
+<li data-ch="general"># general</li>
+<li data-ch="hex-logs"># hex-logs <small>staff-only</small></li>
+</ul>
+<div class="drill-actor" data-drill-actor><span class="drill-avatar">A</span><span><b>alex_mod</b> <small data-drill-actor-state>Admin role</small></span></div>
+</div>
+<div class="drill-panel">
+<div class="drill-head"><span>#hex-logs</span><span class="drill-tag">SIMULATED</span></div>
+<ol class="drill-log" data-drill-log aria-live="polite"></ol>
+</div>
+<div class="drill-controls">
+<button class="button button-primary" type="button" data-drill-run>▶ Run the drill</button>
+<button class="button" type="button" data-drill-undo disabled>↶ Undo (owner)</button>
+<button class="button" type="button" data-drill-reset hidden>Reset</button>
+</div>
+</div>
+<p class="drill-note">In the real bot this case appears in your log channel with “Yes, it was me”, “No, not me” and Undo buttons. The response (alert, quarantine, timeout, kick or ban) is your choice; this drill uses quarantine, because Undo can give roles back, while a kick or ban cannot be reversed through Discord. Restored channels are new copies, so they get new IDs.</p>
+</section>
+<section class="contract-section wrap" id="contract" aria-labelledby="contract-title">
+<h2 id="contract-title">The contract</h2>
+<div class="contract-grid">
+<article class="contract-card">
+<h3>What Hexguard will never do</h3>
+<ul>
+<li><b>Ask for Administrator.</b> It runs on a fixed list of 17 permissions you can check before adding it.</li>
+<li><b>Keep your server's chat.</b> Messages are checked in real time for spam and raids, and their text is not stored. The only message text kept is in tickets people open, deleted 90 days after closing.</li>
+<li><b>Profile people across servers.</b> Data from one server is never used to judge members in another.</li>
+<li><b>Sell your data.</b> No selling, no advertising, and no sharing beyond the hosting providers listed in the <a href="privacy.html">privacy policy</a>.</li>
+</ul>
+</article>
+<article class="contract-card">
+<h3>What Discord won't let anyone restore</h3>
+<ul>
+<li><b>Deleted messages.</b> Once deleted, they are gone for every bot, including Hexguard.</li>
+<li><b>Original IDs.</b> Recreated channels and roles get new IDs, so links and other bots' settings that point to the old ones need updating.</li>
+</ul>
+<p class="contract-foot">Any bot that promises otherwise is guessing. We would rather tell you up front.</p>
+</article>
+</div>
+</section>
 <section class="trust-strip" aria-label="Principles"><span>⌘ <b data-en="Open source" data-es="Código abierto">Open source</b></span><span>◎ <b data-en="Free" data-es="Gratis">Free</b></span><span>◉ <b data-en="Real-time raid protection" data-es="Protección anti-raid en tiempo real">Real-time raid protection</b></span><span>✓ <b data-en="Confirm before changes" data-es="Confirmar antes de cambiar">Confirm before changes</b></span><span>↶ <b data-en="Undo" data-es="Deshacer">Undo</b></span></section>
 
 <section class="process-scroll scroll-tone-section" id="como-funciona" aria-labelledby="process-title">
@@ -162,5 +211,5 @@
 <div class="footer-column"><b data-en="Trust &amp; Safety" data-es="Confianza y seguridad">Trust &amp; Safety</b><a href="trust.html" data-en="Trust &amp; permissions" data-es="Confianza y permisos">Trust &amp; permissions</a><a href="security.html" data-en="Security" data-es="Seguridad">Security</a><a href="privacy.html" data-en="Privacy" data-es="Privacidad">Privacy</a><a href="status.html" data-en="Status" data-es="Estado">Status</a></div>
 <div class="footer-column"><b data-en="Legal" data-es="Legal">Legal</b><a href="privacy.html" data-en="Privacy" data-es="Privacidad">Privacy</a><a href="terms.html" data-en="Terms" data-es="Términos">Terms</a><a href="legal.html" data-en="Legal notice" data-es="Aviso legal">Legal notice</a><a href="mailto:hexguard.bot@gmail.com" data-en="Contact" data-es="Contacto">Contact</a><a href="commands.html" data-en="Commands" data-es="Comandos">Commands</a><a href="changelog.html" data-en="Changelog" data-es="Novedades">Changelog</a></div>
 <div class="footer-bottom"><span>© 2026 Hexguard · HexDrifter0</span><span data-en="Not affiliated with Discord Inc." data-es="No afiliado a Discord Inc.">Not affiliated with Discord Inc.</span><span>EN / ES</span></div></footer>
-<script src="site.js?v=20261216" defer></script><script src="audit-demo.js?v=20261216" defer></script><script src="home.js?v=20261216" defer></script><script src="motion.js?v=20261218d" defer></script><script src="founding.js?v=20261218c" defer></script>
+<script src="site.js?v=20261216" defer></script><script src="audit-demo.js?v=20261216" defer></script><script src="home.js?v=20261216" defer></script><script src="drill.js?v=20261219" defer></script><script src="motion.js?v=20261218d" defer></script><script src="founding.js?v=20261218c" defer></script>
 </body></html>
