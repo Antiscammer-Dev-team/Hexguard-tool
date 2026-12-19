@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import vm from "node:vm";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { describe, expect, it } from "vitest";
 
@@ -9,6 +10,7 @@ const siteJs = await readFile(path.join(docs, "site.js"), "utf8");
 const homeJs = await readFile(path.join(docs, "home.js"), "utf8");
 const siteCss = await readFile(path.join(docs, "style.css"), "utf8");
 const homepageHtml = await readFile(path.join(docs, "index.html"), "utf8");
+const telemetryJs = await readFile(path.join(docs, "telemetry.js"), "utf8");
 const storage = new Map();
 const localStorage = {
   getItem: (key) => storage.has(key) ? storage.get(key) : null,
@@ -70,6 +72,27 @@ describe("website client JavaScript", () => {
       expect(dom.window.document.documentElement.lang, page).toBe("en");
       dom.window.close();
     }
+  });
+
+  it("parses the telemetry bootstrap and contains no literal backslash-n", () => {
+    expect(telemetryJs).not.toContain("\\n");
+    expect(() => new vm.Script(telemetryJs, { filename: "docs/telemetry.js" })).not.toThrow();
+    expect(telemetryJs).toContain(String.raw`const TOKEN = /\b(?:mfa\.[\w-]{20,}`);
+  });
+
+  it("loads the external privacy-safe telemetry bootstrap on canonical pages", async () => {
+    for (const page of pages) {
+      const html = await readFile(path.join(docs, page), "utf8");
+      expect(html, page).toContain("telemetry.js");
+    }
+    const privacy = await readFile(path.join(docs, "privacy.html"), "utf8");
+    expect(privacy).toContain("Version 1.14");
+    expect(privacy).toContain("PostHog (EU) and Sentry (EU)");
+    expect(privacy).toContain("PostHog utiliza persistencia en memoria");
+    expect(telemetryJs).toContain("persistence: 'memory'");
+    expect(telemetryJs).toContain("disable_session_recording: true");
+    expect(telemetryJs).toContain("respect_dnt: true");
+    expect(telemetryJs).toContain("beforeSend: (event) => scrub(event)");
   });
 
   it("keeps one proof on the homepage and moves the drill to the speed page", async () => {

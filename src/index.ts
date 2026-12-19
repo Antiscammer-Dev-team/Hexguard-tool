@@ -28,6 +28,7 @@ import {
 } from './community-roles.js';
 import { INVITE_LINKS } from './invite-permissions.js';
 import 'dotenv/config';
+import { flushTelemetry, initializeSentry } from './telemetry.js';
 import {
   startDashboardServer,
   saveAuditHistory,
@@ -219,6 +220,8 @@ import {
   postDiscordForgeHeartbeat,
 } from './bot-list-stats.js';
 
+initializeSentry();
+
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Falta DISCORD_TOKEN en .env');
 // Global commands are synchronised on every start (a hash check skips unchanged sets).
@@ -252,9 +255,9 @@ const ghostPingAlertBatches = new Map<
 >();
 process.on('unhandledRejection', (reason) => console.error('Unhandled promise rejection:', reason));
 process.on('uncaughtException', (error) => {
-  // State may be corrupt after an uncaught exception: log, then exit so Render restarts cleanly.
+  // State may be corrupt after an uncaught exception: log, flush telemetry, then restart cleanly.
   console.error('Uncaught exception, exiting for a clean restart:', error);
-  process.exit(1);
+  void flushTelemetry(2_000).finally(() => process.exit(1));
 });
 client.on('error', (error) => console.error('Discord client error:', error));
 client.on('shardError', (error) => console.error('Discord shard error:', error));

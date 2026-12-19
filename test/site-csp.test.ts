@@ -47,6 +47,12 @@ describe('site Content-Security-Policy', () => {
       expect(/\son[a-z]+="/.test(html), file).toBe(false);
     }
   });
+  it('allows the Sentry and PostHog browser endpoints', () => {
+    expect(directive('script-src')).toContain('https://browser.sentry-cdn.com');
+    expect(directive('script-src')).toContain('https://eu-assets.i.posthog.com');
+    expect(directive('connect-src')).toContain('https://*.ingest.de.sentry.io');
+    expect(directive('connect-src')).toContain('https://eu.i.posthog.com');
+  });
   it('sends COOP same-origin', () => {
     expect(headers).toContain('Cross-Origin-Opener-Policy: same-origin');
   });

@@ -11,6 +11,8 @@ services:
         value: production
       - key: DISCORD_TOKEN
         sync: false
+      - key: SENTRY_DSN
+        sync: false
       - key: CLIENT_ID
         sync: false
       - key: DISCORD_CLIENT_SECRET
