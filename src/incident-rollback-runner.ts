@@ -98,7 +98,37 @@ export function resolveIncidentStartAt(input: {
  * Runs the automatic post-incident rollback for one actor after an applied response and
  * returns the updated action result (case already persisted).
  */
-export async function runIncidentRollback(
+const guildRollbackLocks = new Map<string, Promise<unknown>>();
+
+/**
+ * Serializes work per guild: two rollbacks in the same server (e.g. several actors from one
+ * burst) must never rebuild or delete channels at the same time.
+ */
+export function withGuildRollbackLock<T>(guildId: string, task: () => Promise<T>): Promise<T> {
+  const previous = guildRollbackLocks.get(guildId) ?? Promise.resolve();
+  const run = previous.then(task, task);
+  const tail = run.catch(() => undefined);
+  guildRollbackLocks.set(guildId, tail);
+  void tail.then(() => {
+    if (guildRollbackLocks.get(guildId) === tail) guildRollbackLocks.delete(guildId);
+  });
+  return run;
+}
+
+export function runIncidentRollback(
+  guild: Guild,
+  executorId: string,
+  caseRecord: { id: string },
+  settings: AntiNukeSettings,
+  inputResult: AntiNukeActionResult,
+  options: { actorJoinedAt?: number | null } = {},
+): Promise<AntiNukeActionResult> {
+  return withGuildRollbackLock(guild.id, () =>
+    runIncidentRollbackUnlocked(guild, executorId, caseRecord, settings, inputResult, options),
+  );
+}
+
+async function runIncidentRollbackUnlocked(
   guild: Guild,
   executorId: string,
   caseRecord: { id: string },

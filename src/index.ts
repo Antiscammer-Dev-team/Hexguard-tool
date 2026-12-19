@@ -68,6 +68,7 @@ import {
   StringSelectMenuBuilder,
   type ButtonInteraction,
   type Guild,
+  type GuildMember,
 } from 'discord.js';
 import { collect } from './collect.js';
 import {
@@ -76,6 +77,7 @@ import {
   undoAntiNukeAction,
   isAntiNukeMemberTrusted,
   type AntiNukeResponseAction,
+  type AntiNukeActionResult,
 } from './antinuke-actions.js';
 import {
   AntiNukeTestModeManager,
@@ -430,9 +432,17 @@ const OWNER_REMINDER_MS =
     : 30 * 60_000;
 const ownerReminderTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+type BurstAccomplice = {
+  actorId: string;
+  member: GuildMember | null;
+  caseRecord: Awaited<ReturnType<typeof createAntiNukeCase>>;
+  result: AntiNukeActionResult;
+};
+
 /**
  * Contains one extra actor from a multi-actor guild burst with the guild's configured response.
- * Each accomplice gets its own case (so Undo works per member) and its own rollback.
+ * Containment only: rollback runs later (after every actor is stopped) via rollbackBurstAccomplice.
+ * Each accomplice gets its own case so Confirm/Deny/Undo work per member.
  */
 async function containBurstAccomplice(
   guild: Guild,
@@ -440,17 +450,26 @@ async function containBurstAccomplice(
   settings: Awaited<ReturnType<typeof getAntiNukeSettings>>,
   actionSettings: Parameters<typeof planAntiNukeAction>[0],
   alert: AntiNukeAlert,
-) {
+): Promise<BurstAccomplice | null> {
   if (
     isAntiNukeTrusted(actorId, guild.ownerId, settings.trustedUserIds, true, guild.client.user?.id)
   )
-    return false;
+    return null;
   const member = await guild.members.fetch(actorId).catch(() => null);
   if (member && isAntiNukeMemberTrusted(member, guild.ownerId, settings.trustedRoleIds, true))
-    return false;
+    return null;
   const plan = planAntiNukeAction(actionSettings, member, guild);
-  if (plan.status !== 'applied') return false;
-  if (!antiNukeWindow.claimAction(guild.id, actorId, settings.cooldownSeconds)) return false;
+  if (plan.status !== 'applied') return null;
+  if (!antiNukeWindow.claimAction(guild.id, actorId, settings.cooldownSeconds)) return null;
+  // Act before writing the case: storage latency must never delay containment.
+  const result = await executeAntiNukeAction(
+    actionSettings,
+    member,
+    guild,
+    'Hexguard Anti-nuke multi-actor burst',
+  );
+  if (result.status === 'blocked' && result.transient)
+    antiNukeWindow.releaseAction(guild.id, actorId);
   const caseRecord = await createAntiNukeCase({
     guildId: guild.id,
     executorId: actorId,
@@ -461,33 +480,103 @@ async function containBurstAccomplice(
     threshold: alert.threshold,
     windowSeconds: alert.windowSeconds,
     severity: getAntiNukeSeverity(alert),
-    action: plan.action,
-    actionStatus: 'pending',
-    actionReason: 'Part of a multi-actor deletion burst. ' + plan.reason,
+    action: result.action,
+    actionStatus: result.status,
+    actionReason: 'Part of a multi-actor deletion burst. ' + result.reason,
     dryRun: false,
-    undoData: null,
-  });
-  let result = await executeAntiNukeAction(
-    actionSettings,
-    member,
-    guild,
-    'Hexguard Anti-nuke multi-actor burst' + (caseRecord ? ' case #' + caseRecord.caseNumber : ''),
+    undoData: result.undoData ?? null,
+  }).catch(() => null);
+  return { actorId, member, caseRecord, result };
+}
+
+/** Contains every other actor listed in a guild-burst alert, in parallel. */
+async function containBurstAccomplices(
+  guild: Guild,
+  settings: Awaited<ReturnType<typeof getAntiNukeSettings>>,
+  actionSettings: Parameters<typeof planAntiNukeAction>[0],
+  alert: AntiNukeAlert,
+  primaryActorId: string,
+): Promise<BurstAccomplice[]> {
+  const ids = (alert.burstActorIds ?? []).filter((id) => id !== primaryActorId);
+  if (!ids.length) return [];
+  const results = await Promise.all(
+    ids.map((id) =>
+      containBurstAccomplice(guild, id, settings, actionSettings, alert).catch((error) => {
+        console.warn('Burst accomplice containment failed in ' + guild.id + ':', error);
+        return null;
+      }),
+    ),
   );
-  if (result.status === 'blocked' && result.transient)
-    antiNukeWindow.releaseAction(guild.id, actorId);
-  if (!caseRecord) return result.status === 'applied';
-  if (result.status === 'applied' && settings.rollbackMode !== 'off') {
-    result = await runIncidentRollback(guild, actorId, caseRecord, settings, result, {
-      actorJoinedAt: member?.joinedTimestamp ?? null,
-    });
-  } else {
-    await updateAntiNukeCase(caseRecord.id, {
-      action_status: result.status,
-      action_reason: result.reason,
-      undo_data: result.undoData,
+  return results.filter((item): item is BurstAccomplice => item !== null);
+}
+
+/** Runs the accomplice's rollback (serialized per guild by the runner) and DMs the owner its case. */
+async function rollbackBurstAccomplice(
+  guild: Guild,
+  settings: Awaited<ReturnType<typeof getAntiNukeSettings>>,
+  accomplice: BurstAccomplice,
+  primaryCaseNumber: number | null,
+) {
+  let result = accomplice.result;
+  const { caseRecord } = accomplice;
+  if (caseRecord && result.status === 'applied' && settings.rollbackMode !== 'off') {
+    result = await runIncidentRollback(guild, accomplice.actorId, caseRecord, settings, result, {
+      actorJoinedAt: accomplice.member?.joinedTimestamp ?? null,
     });
   }
-  return result.status === 'applied';
+  if (!caseRecord) return result;
+  const locale = guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
+  const embed = new EmbedBuilder()
+    .setColor(0xe67e22)
+    .setTitle(
+      locale === 'es'
+        ? 'Hexguard · caso #' + caseRecord.caseNumber + ' (ataque con varias cuentas)'
+        : 'Hexguard · case #' + caseRecord.caseNumber + ' (multi-actor attack)',
+    )
+    .setDescription(
+      (locale === 'es' ? 'Actor: ' : 'Actor: ') +
+        '<@' +
+        accomplice.actorId +
+        '> (' +
+        accomplice.actorId +
+        ')\n' +
+        (locale === 'es' ? 'Acción: ' : 'Action: ') +
+        result.status +
+        ' · ' +
+        result.action +
+        (primaryCaseNumber !== null
+          ? '\n' + (locale === 'es' ? 'Caso principal: #' : 'Main case: #') + primaryCaseNumber
+          : ''),
+    )
+    .setTimestamp(new Date());
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId('antinuke:confirm:' + caseRecord.id)
+      .setLabel(locale === 'es' ? 'Sí, fui yo' : 'Yes, it was me')
+      .setEmoji(buttonEmoji('ok'))
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('antinuke:deny:' + caseRecord.id)
+      .setLabel(locale === 'es' ? 'No fui yo' : 'No, not me')
+      .setEmoji(buttonEmoji('siren'))
+      .setStyle(ButtonStyle.Danger),
+  );
+  if (result.status === 'applied' && result.reversible)
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId('antinuke:undo:' + caseRecord.id)
+        .setLabel(locale === 'es' ? 'Deshacer' : 'Undo')
+        .setEmoji(buttonEmoji('undo'))
+        .setStyle(ButtonStyle.Secondary),
+    );
+  const logChannel = settings.logChannelId ? guild.channels.cache.get(settings.logChannelId) : null;
+  if (logChannel?.isTextBased() && 'send' in logChannel)
+    await logChannel.send({ embeds: [embed] }).catch(() => undefined);
+  await guild
+    .fetchOwner()
+    .then((owner) => owner.send({ embeds: [embed], components: [row] }))
+    .catch(() => undefined);
+  return result;
 }
 
 function scheduleAntiNukeOwnerReminder(
@@ -665,6 +754,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
           scheduleAnalysisReport(guild, policy, event);
         });
     }
+    let burstAccomplices: BurstAccomplice[] = [];
     let actionResult = actionPlan;
     if (actionPlan.status === 'applied' && !testMode) {
       if (!caseRecord) {
@@ -678,6 +768,13 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         );
         if (actionResult.status === 'blocked' && actionResult.transient)
           antiNukeWindow.releaseAction(guild.id, executorId);
+        burstAccomplices = await containBurstAccomplices(
+          guild,
+          settings,
+          actionSettings,
+          alert,
+          executorId,
+        );
         actionResult = {
           ...actionResult,
           reason:
@@ -697,6 +794,14 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         // A 429/5xx must not burn the cooldown: let the attacker's next event retry containment.
         if (actionResult.status === 'blocked' && actionResult.transient)
           antiNukeWindow.releaseAction(guild.id, executorId);
+        // Stop every burst actor before any (slow) rollback starts.
+        burstAccomplices = await containBurstAccomplices(
+          guild,
+          settings,
+          actionSettings,
+          alert,
+          executorId,
+        );
         if (actionResult.status === 'applied' && settings.rollbackMode !== 'off') {
           actionResult = await runIncidentRollback(
             guild,
@@ -718,25 +823,20 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       }
     }
 
-    // Multi-actor burst: contain every other non-trusted contributor, not only the last one.
-    const accomplices: string[] = [];
-    if (detection.qualified && !testMode && alert.burstActorIds?.length) {
-      for (const actorId of alert.burstActorIds) {
-        if (actorId === executorId) continue;
-        const contained = await containBurstAccomplice(
-          guild,
-          actorId,
-          settings,
-          actionSettings,
-          alert,
-        ).catch((error) => {
-          console.warn('Burst accomplice containment failed in ' + guild.id + ':', error);
-          return false;
-        });
-        if (contained) accomplices.push(actorId);
-      }
-    }
-
+    // Accomplice rollbacks run after the main one (the runner serializes rollbacks per guild).
+    const accomplices = burstAccomplices.map((item) => item.actorId);
+    if (burstAccomplices.length)
+      void (async () => {
+        for (const item of burstAccomplices)
+          await rollbackBurstAccomplice(
+            guild,
+            settings,
+            item,
+            caseRecord?.caseNumber ?? null,
+          ).catch((error) =>
+            console.warn('Burst accomplice rollback failed in ' + guild.id + ':', error),
+          );
+      })();
     const locale = guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
     const timestamp = new Date();
     const embed = new EmbedBuilder()
