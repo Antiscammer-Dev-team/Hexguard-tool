@@ -9,7 +9,6 @@ const siteJs = await readFile(path.join(docs, "site.js"), "utf8");
 const homeJs = await readFile(path.join(docs, "home.js"), "utf8");
 const siteCss = await readFile(path.join(docs, "style.css"), "utf8");
 const homepageHtml = await readFile(path.join(docs, "index.html"), "utf8");
-const auditDemoJs = await readFile(path.join(docs, "audit-demo.js"), "utf8");
 const storage = new Map();
 const localStorage = {
   getItem: (key) => storage.has(key) ? storage.get(key) : null,
@@ -39,7 +38,6 @@ async function loadPage(page) {
   });
   dom.window.eval(siteJs);
   dom.window.eval(homeJs);
-  dom.window.eval(auditDemoJs);
   return { dom, errors };
 }
 
@@ -74,19 +72,23 @@ describe("website client JavaScript", () => {
     }
   });
 
-  it("runs the audit, previews a fix, confirms it, and supports undo", async () => {
-    const { dom } = await loadPage("index.html");
-    const root = dom.window.document.querySelector("[data-audit-demo]");
-    root.querySelector("[data-demo-start]").click();
-    expect(root.querySelector("[data-demo-audit]").hidden).toBe(false);
-    root.querySelector("[data-demo-next]").click();
-    expect(root.querySelector("[data-demo-preview]").hidden).toBe(false);
-    root.querySelector("[data-demo-confirm]").click();
-    expect(root.querySelector("[data-demo-applied]").hidden).toBe(false);
-    root.querySelector("[data-demo-undo]").click();
-    expect(root.querySelector("[data-demo-applied]").hidden).toBe(false);
-    expect(root.querySelector("[data-demo-status]").textContent).toContain("undone");
-    dom.window.close();
+  it("keeps one proof on the homepage and moves the drill to the speed page", async () => {
+    const speed = await readFile(path.join(docs, "speed.html"), "utf8");
+    expect(homepageHtml.match(/<video/g)?.length).toBe(1);
+    expect(homepageHtml).not.toContain("data-drill");
+    expect(homepageHtml).not.toContain("data-audit-demo");
+    expect(homepageHtml).not.toContain('id="audit-walkthrough"');
+    expect(speed).toContain("data-drill");
+    expect(speed).toContain("drill.js");
+  });
+
+  it("keeps the Centinel chibis decorative", () => {
+    const chibis = homepageHtml.match(/<img class="chibi [^>]*>/g) ?? [];
+    expect(chibis.length).toBeGreaterThanOrEqual(4);
+    for (const tag of chibis) {
+      expect(tag).toContain('alt=""');
+      expect(tag).toContain('aria-hidden="true"');
+    }
   });
 
   it("switches to Spanish, persists across navigation, and opens the mobile menu", async () => {

@@ -14,7 +14,7 @@
   <title>Speed benchmark — Hexguard</title>
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=20261218-trust-mobile-polish">
+  <link rel="stylesheet" href="style.css?v=20261219-layout">
   <link rel="stylesheet" href="motion.css?v=20261218d">
   <link rel="canonical" href="https://hexguard.pages.dev/speed.html">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Hexguard speed benchmark","description":"Live, reproducible numbers: raid kick in about 0.5 s, nuke kick in 1 to 2.5 s, channel restore in about 10 s.","url":"https://hexguard.pages.dev/speed.html","inLanguage":["en","es"],"isPartOf":{"@type":"WebSite","@id":"https://hexguard.pages.dev/#site","url":"https://hexguard.pages.dev/"},"about":{"@type":"SoftwareApplication","@id":"https://hexguard.pages.dev/#app","name":"Hexguard"}}</script>
@@ -41,7 +41,7 @@
       </div>
     </nav>
   </header>
-  <main class="page wrap">
+  <main class="page wrap"><img class="chibi chibi-page chibi-page-peek" src="chibi/chibi-peek.webp" alt="" aria-hidden="true" width="140" height="140" loading="lazy" decoding="async">
     <p class="eyebrow"><span class="pulse"></span><span data-en="HEXGUARD / SPEED" data-es="HEXGUARD / VELOCIDAD">HEXGUARD / SPEED</span></p>
     <h1 class="page-title"><span data-lang="en">How fast is<br><em>Hexguard?</em></span><span data-lang="es" hidden>¿Qué tan rápido<br><em>es Hexguard?</em></span></h1>
     <p class="lead" data-en="Measured in live tests against a real attack bot, on the free hosting Hexguard runs on today. Recovery shouldn&#x27;t be a premium feature: everything below is free." data-es="Medido en pruebas reales contra un bot atacante, en el hosting gratuito en el que funciona Hexguard hoy. Recuperarse no debería ser de pago: todo lo de abajo es gratis.">Measured in live tests against a real attack bot, on the free hosting Hexguard runs on today. Recovery shouldn&#x27;t be a premium feature: everything below is free.</p>
@@ -72,6 +72,33 @@
       <figure class="demo-video-figure"><video class="demo-video" controls muted playsinline preload="none" width="360" src="media/hexguard-auto-restore.mp4"></video><figcaption class="demo-video-caption" data-en="Auto-restore: 3 deleted channels come back about 10 seconds later. Music: Cyborg Ninja by Kevin MacLeod (incompetech.com), CC BY 4.0." data-es="Restauración automática: 3 canales borrados vuelven unos 10 segundos después. Música: Cyborg Ninja de Kevin MacLeod (incompetech.com), CC BY 4.0.">Auto-restore: 3 deleted channels come back about 10 seconds later. Music: Cyborg Ninja by Kevin MacLeod (incompetech.com), CC BY 4.0.</figcaption></figure>
       <p><a href="is-it-safe.html" data-en="Is it safe? →" data-es="¿Es seguro? →">Is it safe? →</a> · <a href="trust.html" data-en="Trust page →" data-es="Página de confianza →">Trust page →</a></p>
     </section>
+<section class="drill-section page-section" id="drill" aria-labelledby="drill-title">
+<p class="eyebrow"><span class="eyebrow-dot"></span><span data-en="SIMULATION · RUNS IN YOUR BROWSER" data-es="SIMULACIÓN · SE EJECUTA EN TU NAVEGADOR">SIMULATION · RUNS IN YOUR BROWSER</span></p>
+<h2 id="drill-title" data-en="Run the drill" data-es="Haz el simulacro">Run the drill</h2>
+<p class="drill-lead" data-lang="en">A compromised admin account starts deleting channels. Watch what Hexguard does, then undo it like a server owner would. This is an animation, not a live server. Timings follow our <a href="speed.html">recorded tests</a>: the attacker is stopped in about 1 to 2.5 s and channels come back in about 10 s.</p><p class="drill-lead" data-lang="es" hidden>Una cuenta de admin comprometida empieza a borrar canales. Mira qué hace Hexguard y luego deshazlo como lo haría el dueño del servidor. Es una animación, no un servidor real. Los tiempos siguen nuestras <a href="speed.html">pruebas grabadas</a>: el atacante se frena en 1 a 2,5 s aprox. y los canales vuelven en unos 10 s.</p>
+<div class="drill" data-drill>
+<div class="drill-panel">
+<div class="drill-head"><span class="drill-server" data-en="⬡ Test Server" data-es="⬡ Servidor de prueba">⬡ Test Server</span><span class="drill-clock" data-drill-clock aria-live="off">t = 0.0 s</span></div>
+<ul class="drill-channels" data-drill-channels aria-label="Simulated channel list">
+<li data-ch="announcements"># announcements <small data-en="staff-only · slowmode 10s" data-es="solo staff · slowmode 10s">staff-only · slowmode 10s</small></li>
+<li data-ch="rules"># rules <small data-en="read-only" data-es="solo lectura">read-only</small></li>
+<li data-ch="general"># general</li>
+<li data-ch="hex-logs"># hex-logs <small data-en="staff-only" data-es="solo staff">staff-only</small></li>
+</ul>
+<div class="drill-actor" data-drill-actor><span class="drill-avatar">A</span><span><b>alex_mod</b> <small data-drill-actor-state>Admin role</small></span></div>
+</div>
+<div class="drill-panel">
+<div class="drill-head"><span>#hex-logs</span><span class="drill-tag" data-en="SIMULATED" data-es="SIMULADO">SIMULATED</span></div>
+<ol class="drill-log" data-drill-log aria-live="polite"></ol>
+</div>
+<div class="drill-controls">
+<button class="button button-primary" type="button" data-drill-run data-en="▶ Run the drill" data-es="▶ Iniciar simulacro">▶ Run the drill</button>
+<button class="button" type="button" data-drill-undo disabled data-en="↶ Undo (owner)" data-es="↶ Deshacer (dueño)">↶ Undo (owner)</button>
+<button class="button" type="button" data-drill-reset hidden data-en="Reset" data-es="Reiniciar">Reset</button>
+</div>
+</div>
+<p class="drill-note" data-en="In the real bot this case is posted in your log channel, and the server owner gets it by DM with “Yes, it was me”, “No, not me” and Undo buttons. The response (alert, quarantine, timeout, kick or ban) is your choice. This drill uses quarantine because Undo gives the roles back and the member never leaves. A ban can be undone too, but that only lifts the ban: the member has to rejoin and gets their roles back by hand. A kick cannot be undone. Restored channels are new copies, so they get new IDs." data-es="En el bot real este caso se publica en tu canal de logs, y el dueño del servidor lo recibe por DM con los botones “Sí, fui yo”, “No fui yo” y Deshacer. La respuesta (alerta, cuarentena, timeout, kick o ban) la eliges tú. Este simulacro usa cuarentena porque Deshacer devuelve los roles y el miembro nunca sale. Un ban también se puede deshacer, pero solo quita el ban: el miembro tiene que volver a entrar y sus roles se devuelven a mano. Un kick no se puede deshacer. Los canales restaurados son copias nuevas, así que tienen IDs nuevos.">In the real bot this case is posted in your log channel, and the server owner gets it by DM with “Yes, it was me”, “No, not me” and Undo buttons. The response (alert, quarantine, timeout, kick or ban) is your choice. This drill uses quarantine because Undo gives the roles back and the member never leaves. A ban can be undone too, but that only lifts the ban: the member has to rejoin and gets their roles back by hand. A kick cannot be undone. Restored channels are new copies, so they get new IDs.</p>
+</section>
   </main>
   <footer class="site-footer wrap">
     <div class="footer-main">
@@ -108,5 +135,6 @@
   <script src="motion.js?v=20261218d" defer></script>
   <script src="site.js?v=20261219"></script>
   <script src="home.js?v=20261216"></script>
+  <script src="drill.js?v=20261219b" defer></script>
 </body>
 </html>

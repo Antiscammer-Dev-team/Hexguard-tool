@@ -746,3 +746,38 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 @media (prefers-reduced-motion:reduce){.drill-channels li,.drill-actor{transition:none}}
 .eyebrow{align-items:flex-start}.eyebrow>.pulse,.eyebrow>.live-dot,.eyebrow>.eyebrow-dot{flex:none;margin-top:.45em}
 @media(max-width:640px){.data-table td{font-size:13px;line-height:1.6}.data-table td:first-child{font-size:14px}.data-table td::before{font-size:9px}.data-table td code{font-size:12px}}
+
+/* Centinel chibis: decorative, spread across the site (2026-12-19 layout pass). */
+.chibi{position:absolute;pointer-events:none;user-select:none;height:auto;filter:drop-shadow(0 14px 22px rgba(0,0,0,.45));z-index:0}
+.chibi-anchor{position:relative;min-width:0}
+.chibi-anchor>.mockup{position:relative;z-index:1}
+.chibi-hide-top{width:96px;top:-62px;right:34px;animation:chibi-peek-up 6s ease-in-out infinite}
+.chibi-hide-left{width:96px;left:-58px;top:38%;animation:chibi-peek-side 7s ease-in-out infinite}
+.contract-grid,.verified-metrics{position:relative}
+.contract-grid>.contract-card,.verified-metrics>div{position:relative;z-index:1}
+.chibi-perch{z-index:2}
+.chibi-perch-contract{width:84px;top:-74px;right:22px;animation:chibi-bob 4.8s ease-in-out infinite}
+.chibi-perch-metrics{width:80px;top:-70px;right:26px;animation:chibi-bob 5.4s ease-in-out infinite .6s}
+.faq-section-home{position:relative}
+.chibi-faq{width:170px;right:4%;top:46%;animation:chibi-float 7s ease-in-out infinite}
+main.page{position:relative}
+.chibi-page{width:140px;top:46px;right:0;opacity:.95;animation:chibi-float 7.5s ease-in-out infinite}
+.chibi-page-peek{width:120px;top:70px;animation:chibi-peek-up 6.5s ease-in-out infinite;-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
+@keyframes chibi-float{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-14px) rotate(2deg)}}
+@keyframes chibi-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes chibi-peek-up{0%,100%{transform:translateY(26px)}35%,70%{transform:translateY(0)}}
+@keyframes chibi-peek-side{0%,100%{transform:translateX(44px) rotate(-8deg)}35%,70%{transform:translateX(0) rotate(-8deg)}}
+@media(max-width:1180px){.chibi-faq{display:none}}
+@media(max-width:900px){.chibi-page{width:96px;top:30px}.chibi-hide-left{display:none}}
+@media(max-width:720px){
+ .chibi-perch,.chibi-page:not(.chibi-page-peek){display:none}
+ .chibi-page-peek{width:64px;top:0}
+ .chibi-hide-top{width:64px;top:-40px;right:18px}
+}
+@media(prefers-reduced-motion:reduce){.chibi{animation:none!important}}
+html.reduce-motion .chibi{animation:none!important}
+.chibi-perch-contract{top:-64px}.chibi-perch-metrics{top:-60px}
+.mascot-card{min-height:0}
+.process-guide-link{text-align:center;margin:36px 0 0}
+.chibi-page{top:120px}.chibi-page-peek{top:140px}@media(max-width:720px){.chibi-page-peek{top:0}}
+.chibi-page-point{top:200px}
