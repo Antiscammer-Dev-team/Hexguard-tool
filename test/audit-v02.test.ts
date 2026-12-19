@@ -126,6 +126,7 @@ describe('v0.2 configuration audit', () => {
       'lockdown',
       'panic',
       'drill',
+      'founding-claim',
       'whocan',
       'botcheck',
       'check-link',

@@ -49,6 +49,7 @@ import { securityFingerprint, securityPresetConflict } from './security-preset-f
 import { signDashboardPresetToken, verifyDashboardPresetToken } from './security-preset-token.js';
 import { getHealthStatus } from './health.js';
 import { getFoundingStatus } from './founding.js';
+import { messageContentEnabled } from './intents.js';
 import { DEFAULT_RAID_SETTINGS, type RaidSettings } from './raid.js';
 import { getRaidSettings, invalidateRaidSettingsCache, saveRaidSettings } from './raid-store.js';
 import {
@@ -624,6 +625,7 @@ const GUILD_DATA_TABLES = [
   'antinuke_settings',
   'guild_temp_modes',
   'honeypot_settings',
+  'founding_guilds',
   'join_gate_settings',
   'join_gate_pending',
   'automod_phishing_settings',
@@ -1560,7 +1562,11 @@ export function startDashboardServer(
         return;
       }
       if (req.method === 'GET' && url.pathname === '/version') {
-        json(res, 200, { ...BUILD_INFO, commands: runtimeStatus.commands });
+        json(res, 200, {
+          ...BUILD_INFO,
+          commands: runtimeStatus.commands,
+          messageContent: messageContentEnabled(),
+        });
         return;
       }
       if (req.method === 'OPTIONS' && url.pathname === '/auth/turnstile') {

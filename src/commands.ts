@@ -1037,6 +1037,19 @@ export const panicCommand = new SlashCommandBuilder()
       ),
   );
 
+export const foundingClaimCommand = new SlashCommandBuilder()
+  .setName('founding-claim')
+  .setNameLocalizations(names('reclamar-founding'))
+  .setDescription('Claim a Founding 100 spot for this server (owner only)')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Claim a Founding 100 spot for this server (owner only)',
+      'Reclama una plaza Founding 100 para este servidor (solo dueño)',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild);
+
 export const drillCommand = new SlashCommandBuilder()
   .setName('drill')
   .setNameLocalizations(names('simulacro'))
@@ -2102,6 +2115,7 @@ export const commands = [
   lockdownCommand,
   panicCommand,
   drillCommand,
+  foundingClaimCommand,
   whoCanCommand,
   botCheckCommand,
   checkLinkCommand,

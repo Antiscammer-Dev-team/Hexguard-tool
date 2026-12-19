@@ -1,30 +1,35 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FOUNDING_TOTAL,
+  claimFounding,
   computeStatus,
-  foundingKey,
+  foundingPerks,
   getFoundingStatus,
   grantFounding,
-  guildIdFromKey,
   isSnowflake,
   resetFoundingCache,
   revokeFounding,
 } from '../src/founding.js';
+import { buildFoundingEmbed } from '../src/founding.js';
 
 const id = '1582433462713847818';
+const owner = '1582433462713847000';
+const row = (guild_id: string) => ({ guild_id, claimed_at: '2026-12-19T10:00:00Z' });
 function res(body: unknown, ok = true) {
   return { ok, status: ok ? 200 : 500, text: async () => JSON.stringify(body) } as Response;
 }
+const env = () => {
+  vi.stubEnv('SUPABASE_URL', 'https://x.supabase.co');
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k');
+};
 
 describe('founding', () => {
   afterEach(() => {
     resetFoundingCache();
     vi.unstubAllEnvs();
   });
-  it('keys and ids round-trip, rejects junk', () => {
-    expect(guildIdFromKey(foundingKey(id))).toBe(id);
-    expect(guildIdFromKey('founding:abc')).toBeNull();
-    expect(guildIdFromKey('early_supporter')).toBeNull();
+  it('rejects junk ids', () => {
+    expect(isSnowflake(id)).toBe(true);
     expect(isSnowflake('123')).toBe(false);
   });
   it('clamps the counter', () => {
@@ -37,39 +42,57 @@ describe('founding', () => {
     expect(s.available).toBe(false);
     expect(s.total).toBe(FOUNDING_TOTAL);
   });
-  it('counts only valid founding rows', async () => {
-    vi.stubEnv('SUPABASE_URL', 'https://x.supabase.co');
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k');
-    const f = vi.fn(async () =>
-      res([
-        { counter_key: foundingKey(id), counter_value: 1 },
-        { counter_key: 'founding:bad', counter_value: 2 },
-      ]),
-    );
+  it('counts only valid rows from founding_guilds', async () => {
+    env();
+    const f = vi.fn(async () => res([row(id), row('bad')]));
     const s = await getFoundingStatus(f as unknown as typeof fetch);
     expect(s).toMatchObject({ taken: 1, left: 99, available: true });
+    expect(String(f.mock.calls[0]?.[0])).toContain('founding_guilds');
   });
-  it('grant: already, full, granted', async () => {
-    vi.stubEnv('SUPABASE_URL', 'https://x.supabase.co');
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k');
-    const one = vi.fn(async () => res([{ counter_key: foundingKey(id), counter_value: 1 }]));
+  it('grant: already, full, granted, lost race', async () => {
+    env();
+    const one = vi.fn(async () => res([row(id)]));
     expect(await grantFounding(id, one as unknown as typeof fetch)).toBe('already');
-    const full = Array.from({ length: 100 }, (_, n) => ({
-      counter_key: foundingKey(String(10n ** 17n + BigInt(n))),
-      counter_value: n,
-    }));
-    const f2 = vi.fn(async () => res(full));
-    expect(await grantFounding(id, f2 as unknown as typeof fetch)).toBe('full');
-    const f3 = vi.fn(async (_u: string, init?: RequestInit) =>
-      init?.method === 'POST' ? res(null) : res([]),
+    const full = Array.from({ length: 100 }, (_, n) => row(String(10n ** 17n + BigInt(n))));
+    expect(await grantFounding(id, (async () => res(full)) as unknown as typeof fetch)).toBe(
+      'full',
     );
-    expect(await grantFounding(id, f3 as unknown as typeof fetch)).toBe('granted');
-    expect(f3).toHaveBeenCalledTimes(2);
+    const f3 = vi.fn(async (_u: string, init?: RequestInit) =>
+      init?.method === 'POST' ? res([row(id)]) : res([]),
+    );
+    expect(await grantFounding(id, f3 as unknown as typeof fetch, owner, 'claim')).toBe('granted');
+    const body = JSON.parse(String((f3.mock.calls[1]?.[1] as RequestInit).body));
+    expect(body).toEqual({ guild_id: id, owner_id: owner, source: 'claim' });
+    const race = vi.fn(async (_u: string, init?: RequestInit) =>
+      init?.method === 'POST' ? res([]) : res([]),
+    );
+    expect(await grantFounding(id, race as unknown as typeof fetch)).toBe('already');
+  });
+  it('claim: only the server owner, once', async () => {
+    env();
+    const g = { id, ownerId: owner };
+    expect(await claimFounding(g, '1582433462713847111')).toBe('not-owner');
+    const f = vi.fn(async (_u: string, init?: RequestInit) =>
+      init?.method === 'POST' ? res([row(id)]) : res([]),
+    );
+    expect(await claimFounding(g, owner, f as unknown as typeof fetch)).toBe('granted');
+    const again = vi.fn(async () => res([row(id)]));
+    expect(await claimFounding(g, owner, again as unknown as typeof fetch)).toBe('already');
+    const down = vi.fn(async () => res(null, false));
+    expect(await claimFounding(g, owner, down as unknown as typeof fetch)).toBe('unavailable');
+  });
+  it('promises only what /founding lists', () => {
+    const text = foundingPerks(false).join(' ') + foundingPerks(true).join(' ');
+    expect(foundingPerks(false)).toHaveLength(3);
+    expect(text).not.toMatch(/7 days|7 días|deadline|direct channel|canal directo|hold/i);
+  });
+  it('embed hides the count below 10 claims', () => {
+    expect(buildFoundingEmbed(computeStatus(9)).data.description).not.toContain('spots left');
+    expect(buildFoundingEmbed(computeStatus(10)).data.description).toContain('90/100 spots left');
   });
   it('revoke reports whether a row was removed', async () => {
-    vi.stubEnv('SUPABASE_URL', 'https://x.supabase.co');
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k');
-    const f = vi.fn(async () => res([{ counter_key: foundingKey(id), counter_value: 1 }]));
+    env();
+    const f = vi.fn(async () => res([row(id)]));
     expect(await revokeFounding(id, f as unknown as typeof fetch)).toBe(true);
     const g = vi.fn(async () => res([]));
     expect(await revokeFounding(id, g as unknown as typeof fetch)).toBe(false);

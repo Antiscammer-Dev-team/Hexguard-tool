@@ -13,6 +13,7 @@ import {
   type Guild,
   type TextChannel,
 } from 'discord.js';
+import { disableAllButtons } from './button-utils.js';
 import { getAntiNukeSettings } from './dashboard-api.js';
 import { buildPostMortem } from './postmortem.js';
 import { raidLogChannelId } from './raid-runtime.js';
@@ -314,7 +315,9 @@ export async function handleDrillButton(i: ButtonInteraction) {
       ? '[DRILL] En un incidente real, No libera al miembro y marca el caso como falsa alarma.'
       : '[DRILL] In a real incident, No releases the member and marks the case as a false alarm.';
   }
-  await i.reply({ content: text });
+  // Answer once: the DM's Yes/No/Undo buttons are disabled after the first press.
+  await i.update({ components: disableAllButtons(i.message.components) });
+  await i.followUp({ content: text });
 }
 
 /** After a restart, delete any drill channel left behind. */

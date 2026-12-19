@@ -14,6 +14,7 @@ const categoryNames = {
   lockdown: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   panic: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   drill: { en: 'Settings', es: 'Ajustes', key: 'settings' },
+  'founding-claim': { en: 'Settings', es: 'Ajustes', key: 'settings' },
   botscreening: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   playbook: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   help: { en: 'General', es: 'General', key: 'general' },

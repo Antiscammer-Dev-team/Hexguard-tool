@@ -1631,6 +1631,24 @@
     "options": []
   },
   {
+    "name": "founding-claim",
+    "nameEs": "reclamar-founding",
+    "category": "settings",
+    "categoryLabel": {
+      "en": "Settings",
+      "es": "Ajustes"
+    },
+    "description": {
+      "en": "Claim a Founding 100 spot for this server (owner only)",
+      "es": "Reclama una plaza Founding 100 para este servidor (solo dueño)"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": []
+  },
+  {
     "name": "whocan",
     "nameEs": "quienpuede",
     "category": "general",

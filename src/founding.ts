@@ -12,13 +12,11 @@ import { isAppOwner, readAnnouncerConfig } from './release-announcer.js';
 /**
  * Founding 100: the first 100 servers that help shape Hexguard.
  *
- * Storage needs no migration: each founding server is one row in the existing
- * `community_counters` table (service_role only, RLS on), keyed `founding:<guildId>`,
- * with the grant time (unix seconds) as the value. Revoking deletes the row.
- * supabase/founding.sql drafts a dedicated table for later; it is NOT applied.
+ * Storage: table `founding_guilds` (service_role only, RLS on), one row per server with the
+ * owner ID and claim time (supabase/founding-claims.sql). Server owners claim with /founding-claim;
+ * the Hexguard owner can still grant or revoke. Rows are deleted with the rest of a server's data.
  */
 export const FOUNDING_TOTAL = 100;
-export const FOUNDING_KEY_PREFIX = 'founding:';
 /** The public counter stays hidden until this many spots are taken (a visible 0/100 reads as empty). */
 export const FOUNDING_COUNTER_MIN_TAKEN = 10;
 export const DEFAULT_FOUNDING_CHANNEL_NAME = 'founding-servers';
@@ -26,7 +24,8 @@ const CACHE_MS = 60 * 1000;
 const EMBED_TITLE = 'Founding 100';
 const SNOWFLAKE = /^\d{17,20}$/;
 
-export type FoundingRow = { counter_key: string; counter_value: number | string };
+export type FoundingRow = { guild_id: string; owner_id?: string | null; claimed_at: string };
+export type FoundingSource = 'claim' | 'grant';
 export type FoundingStatus = {
   total: number;
   taken: number;
@@ -37,16 +36,6 @@ export type FoundingStatus = {
 
 export function isSnowflake(value: string): boolean {
   return SNOWFLAKE.test(value.trim());
-}
-
-export function foundingKey(guildId: string): string {
-  return FOUNDING_KEY_PREFIX + guildId;
-}
-
-export function guildIdFromKey(key: string): string | null {
-  if (!key.startsWith(FOUNDING_KEY_PREFIX)) return null;
-  const id = key.slice(FOUNDING_KEY_PREFIX.length);
-  return isSnowflake(id) ? id : null;
 }
 
 export function computeStatus(
@@ -88,18 +77,16 @@ export async function listFounding(
   fetcher: Fetcher = fetch,
 ): Promise<{ guildId: string; grantedAt: number }[]> {
   const rows = ((await db(
-    'community_counters?counter_key=like.' +
-      encodeURIComponent(FOUNDING_KEY_PREFIX + '*') +
-      '&select=counter_key,counter_value&order=counter_value.asc',
+    'founding_guilds?select=guild_id,claimed_at&order=claimed_at.asc',
     {},
     fetcher,
   )) ?? []) as FoundingRow[];
   return rows
+    .filter((row) => isSnowflake(row.guild_id))
     .map((row) => ({
-      guildId: guildIdFromKey(row.counter_key),
-      grantedAt: Number(row.counter_value),
-    }))
-    .filter((row): row is { guildId: string; grantedAt: number } => row.guildId !== null);
+      guildId: row.guild_id,
+      grantedAt: Math.floor((Date.parse(row.claimed_at) || 0) / 1000),
+    }));
 }
 
 let cached: { status: FoundingStatus; expiresAt: number } | null = null;
@@ -128,29 +115,29 @@ export type GrantResult = 'granted' | 'already' | 'full';
 export async function grantFounding(
   guildId: string,
   fetcher: Fetcher = fetch,
+  ownerId: string | null = null,
+  source: FoundingSource = 'grant',
 ): Promise<GrantResult> {
   const current = await listFounding(fetcher);
   if (current.some((row) => row.guildId === guildId)) return 'already';
   if (current.length >= FOUNDING_TOTAL) return 'full';
-  await db(
-    'community_counters?on_conflict=counter_key',
+  const inserted = (await db(
+    'founding_guilds?on_conflict=guild_id',
     {
       method: 'POST',
-      headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
-      body: JSON.stringify({
-        counter_key: foundingKey(guildId),
-        counter_value: Math.floor(Date.now() / 1000),
-      }),
+      headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+      body: JSON.stringify({ guild_id: guildId, owner_id: ownerId, source }),
     },
     fetcher,
-  );
+  )) as FoundingRow[] | null;
   resetFoundingCache();
-  return 'granted';
+  // A concurrent claim for the same server wins the primary key; this one is then a duplicate.
+  return Array.isArray(inserted) && inserted.length === 0 ? 'already' : 'granted';
 }
 
 export async function revokeFounding(guildId: string, fetcher: Fetcher = fetch): Promise<boolean> {
   const removed = (await db(
-    'community_counters?counter_key=eq.' + encodeURIComponent(foundingKey(guildId)),
+    'founding_guilds?guild_id=eq.' + encodeURIComponent(guildId),
     { method: 'DELETE', headers: { Prefer: 'return=representation' } },
     fetcher,
   )) as FoundingRow[] | null;
@@ -218,7 +205,7 @@ export function buildFoundingEmbed(status: FoundingStatus): EmbedBuilder {
         'Hexguard stays free and open source. Premium will only add extras on top.',
         'Spots are real: each one is a server running Hexguard. There is no deadline.',
         '',
-        'How to join: open a ticket in #🛟┃support or see https://hexguard.pages.dev/founding',
+        'How to join: the server owner runs /founding-claim in their server. Details: https://hexguard.pages.dev/founding',
       ].join('\n'),
     )
     .setFooter({ text: 'Hexguard · Founding 100' })
@@ -335,4 +322,81 @@ export async function handleFoundingCommand(i: ChatInputCommandInteraction): Pro
     console.error('Founding command failed:', error);
     await i.editReply(emoji('no') + ' Could not reach founding storage. Try again later.');
   }
+}
+
+/** What a Founding Server gets: only what hexguard.pages.dev/founding lists. */
+export function foundingPerks(es: boolean): string[] {
+  return es
+    ? [
+        'Insignia de "Founding Server"',
+        'Un voto en las próximas funciones',
+        'Premium gratis 1 año cuando lleguen los planes de pago',
+      ]
+    : [
+        '"Founding Server" badge',
+        'A vote on upcoming features',
+        'Free Premium for 1 year when paid tiers launch',
+      ];
+}
+
+export type ClaimResult = GrantResult | 'not-owner' | 'unavailable';
+
+/** /founding-claim: the server owner claims a spot for this server, once. */
+export async function claimFounding(
+  guild: { id: string; ownerId: string },
+  userId: string,
+  fetcher: Fetcher = fetch,
+): Promise<ClaimResult> {
+  if (userId !== guild.ownerId) return 'not-owner';
+  try {
+    return await grantFounding(guild.id, fetcher, userId, 'claim');
+  } catch (error) {
+    console.warn('Founding claim failed for ' + guild.id + ':', error);
+    return 'unavailable';
+  }
+}
+
+export async function handleFoundingClaimCommand(i: ChatInputCommandInteraction): Promise<boolean> {
+  if (i.commandName !== 'founding-claim' || !i.guild) return false;
+  const es = i.locale.toLowerCase().startsWith('es');
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  const result = await claimFounding(i.guild, i.user.id);
+  const perks = foundingPerks(es)
+    .map((p) => '• ' + p)
+    .join('\n');
+  const text: Record<ClaimResult, string> = es
+    ? {
+        granted:
+          emoji('ok') +
+          ' **' +
+          i.guild.name +
+          ' ya es un Founding Server.** Gracias por ayudar a dar forma a Hexguard.\n' +
+          perks +
+          '\nHexguard sigue siendo gratis y de código abierto.',
+        already:
+          emoji('info') + ' Este servidor ya es un Founding Server. Solo se reclama una vez.',
+        full: emoji('warning') + ' Las ' + FOUNDING_TOTAL + ' plazas están ocupadas.',
+        'not-owner': emoji('no') + ' Solo el dueño del servidor puede reclamar la plaza.',
+        unavailable: emoji('warning') + ' No se pudo guardar ahora. Prueba en un rato.',
+      }
+    : {
+        granted:
+          emoji('ok') +
+          ' **' +
+          i.guild.name +
+          ' is now a Founding Server.** Thanks for helping shape Hexguard.\n' +
+          perks +
+          '\nHexguard stays free and open source.',
+        already:
+          emoji('info') + ' This server is already a Founding Server. It can claim only once.',
+        full: emoji('warning') + ' All ' + FOUNDING_TOTAL + ' spots are taken.',
+        'not-owner': emoji('no') + ' Only the server owner can claim a spot.',
+        unavailable: emoji('warning') + ' Could not save it right now. Try again later.',
+      };
+  await i.editReply({ content: text[result], allowedMentions: { parse: [] } });
+  if (result === 'granted')
+    await refreshFoundingPost(i.client).catch((error) =>
+      console.warn('Founding counter post could not be refreshed:', error),
+    );
+  return true;
 }

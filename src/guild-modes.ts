@@ -24,6 +24,7 @@ import {
 } from './raid-runtime.js';
 import type { RaidOverwriteSnapshot } from './raid-store.js';
 import { replyError } from './reply.js';
+import { disableAllButtons } from './button-utils.js';
 
 /**
  * Temporary guild-wide modes that always end on their own:
@@ -45,6 +46,8 @@ export type TempMode = {
   joinStrict: boolean;
   zeroTolerance: boolean;
   reason: string;
+  /** The log post with the End button, disabled when the mode ends. */
+  logMessage?: { channelId: string; messageId: string };
 };
 
 export const PANIC_DURATIONS = [15, 30, 60] as const;
@@ -130,6 +133,7 @@ type Row = {
     joinStrict?: boolean;
     zeroTolerance?: boolean;
     reason?: string;
+    logMessage?: { channelId: string; messageId: string };
   } | null;
 };
 
@@ -174,6 +178,12 @@ export function rowToMode(row: Row): TempMode | null {
     joinStrict: row.state?.joinStrict === true,
     zeroTolerance: row.state?.zeroTolerance === true,
     reason: typeof row.state?.reason === 'string' ? row.state.reason : '',
+    logMessage:
+      row.state?.logMessage &&
+      typeof row.state.logMessage.channelId === 'string' &&
+      typeof row.state.logMessage.messageId === 'string'
+        ? row.state.logMessage
+        : undefined,
   };
 }
 
@@ -193,6 +203,7 @@ async function persist(mode: TempMode) {
         joinStrict: mode.joinStrict,
         zeroTolerance: mode.zeroTolerance,
         reason: mode.reason.slice(0, 200),
+        ...(mode.logMessage ? { logMessage: mode.logMessage } : {}),
       },
     }),
   });
@@ -238,15 +249,24 @@ async function logChannel(guild: Guild) {
 
 async function postLog(guild: Guild, embed: EmbedBuilder, withButton?: TempModeKind) {
   const channel = await logChannel(guild);
-  if (!channel) return false;
-  await channel
+  if (!channel) return null;
+  const sent = await channel
     .send({
       embeds: [embed],
       components: withButton ? [endButton(guild.id, withButton, guildEs(guild))] : [],
       allowedMentions: { parse: [] },
     })
     .catch(() => undefined);
-  return true;
+  return sent ? { channelId: sent.channelId, messageId: sent.id } : null;
+}
+
+/** Disables the End button on the log post once the mode is over. */
+async function disableLogButton(guild: Guild, ref: { channelId: string; messageId: string }) {
+  const channel = await guild.channels.fetch(ref.channelId).catch(() => null);
+  if (!channel || !channel.isTextBased()) return;
+  const message = await channel.messages.fetch(ref.messageId).catch(() => null);
+  if (!message || !message.editable) return;
+  await message.edit({ components: disableAllButtons(message.components) }).catch(() => undefined);
 }
 
 // ---------- lifecycle ----------
@@ -306,6 +326,7 @@ export async function endTempMode(guild: Guild, kind: TempModeKind, actor: strin
     }
   }
   modes.delete(k);
+  if (mode.logMessage) await disableLogButton(guild, mode.logMessage);
   const timer = timers.get(k);
   if (timer) clearTimeout(timer);
   timers.delete(k);
@@ -547,10 +568,13 @@ export async function handlePanicCommand(i: ChatInputCommandInteraction): Promis
     { minutes, channels: snapshots.length, joinStrict, zeroTolerance },
   ).catch(() => undefined);
   const until = Math.floor(mode.expiresAt / 1000);
+  const named = snapshots.length
+    ? ' (' + snapshots.map((snap) => '<#' + snap.channelId + '>').join(', ') + ')'
+    : '';
   const lines = es
     ? [
         'Pánico activo hasta <t:' + until + ':t> (<t:' + until + ':R>). Todo se restaura solo.',
-        '• Canales bloqueados: ' + snapshots.length + (lockAll ? ' (todos)' : ''),
+        '• Canales bloqueados: ' + snapshots.length + (lockAll ? ' (todos)' : named),
         '• Join Gate estricto: ' +
           (joinStrict ? 'sí, todos los nuevos pasan la verificación' : 'no'),
         '• Anti-nuke tolerancia cero: ' +
@@ -562,7 +586,7 @@ export async function handlePanicCommand(i: ChatInputCommandInteraction): Promis
           ':t> (<t:' +
           until +
           ':R>). Everything restores on its own.',
-        '• Channels locked: ' + snapshots.length + (lockAll ? ' (all)' : ''),
+        '• Channels locked: ' + snapshots.length + (lockAll ? ' (all)' : named),
         '• Join Gate strict: ' + (joinStrict ? 'yes, every new member is verified' : 'no'),
         '• Anti-nuke zero tolerance: ' +
           (zeroTolerance ? 'yes, one destructive action is enough' : 'no'),
@@ -578,7 +602,7 @@ export async function handlePanicCommand(i: ChatInputCommandInteraction): Promis
         ? '⚠️ No se pudo guardar el estado: si el bot se reinicia antes, usa /panic end o revisa los canales.'
         : '⚠️ State could not be saved: if the bot restarts first, run /panic end or check the channels.',
     );
-  await postLog(
+  const logRef = await postLog(
     guild,
     new EmbedBuilder()
       .setColor(0xe74c3c)
@@ -589,6 +613,10 @@ export async function handlePanicCommand(i: ChatInputCommandInteraction): Promis
       .setTimestamp(),
     'panic',
   );
+  if (logRef) {
+    mode.logMessage = logRef;
+    await persist(mode).catch(() => undefined);
+  }
   await i.editReply({
     content: lines.join('\n'),
     components: [endButton(guild.id, 'panic', es)],
@@ -620,10 +648,12 @@ export async function handleTempModeButton(i: ButtonInteraction) {
     });
     return;
   }
-  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  await i.deferUpdate();
   const ended = await endTempMode(guild, kind, i.user.id);
-  await i.editReply(
-    ended
+  await i.editReply({ components: disableAllButtons(i.message.components) }).catch(() => undefined);
+  await i.followUp({
+    flags: MessageFlags.Ephemeral,
+    content: ended
       ? es
         ? 'Terminado y restaurado' +
           (ended.failures.length ? ' salvo: ' + ended.failures.join('; ') : '.')
@@ -632,7 +662,7 @@ export async function handleTempModeButton(i: ButtonInteraction) {
       : es
         ? 'Ya había terminado.'
         : 'It had already ended.',
-  );
+  });
 }
 
 export function registerTempModes(client: Client) {

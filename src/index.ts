@@ -203,7 +203,12 @@ import {
   registerAnnounceCommand,
   startReleaseAnnouncer,
 } from './release-announcer.js';
-import { handleFoundingCommand, registerFoundingCommand } from './founding.js';
+import { baseIntents, loginWithOptionalContent } from './intents.js';
+import {
+  handleFoundingClaimCommand,
+  handleFoundingCommand,
+  registerFoundingCommand,
+} from './founding.js';
 import {
   BOT_LIST_STATS_INTERVAL_MS,
   DISCORDFORGE_HEARTBEAT_INTERVAL_MS,
@@ -226,15 +231,7 @@ if (process.env.REGISTER_COMMANDS !== 'never') {
 }
 console.log('Hexguard build ' + BUILD_INFO.version + ' (' + BUILD_INFO.commit + ')');
 const presences = process.env.ENABLE_PRESENCES === 'true';
-const intents = [
-  GatewayIntentBits.Guilds,
-  GatewayIntentBits.GuildMembers,
-  GatewayIntentBits.GuildModeration,
-  GatewayIntentBits.GuildMessages,
-  GatewayIntentBits.MessageContent,
-  GatewayIntentBits.DirectMessages,
-];
-if (presences) intents.push(GatewayIntentBits.GuildPresences);
+const intents = baseIntents(presences);
 const client = new Client({ intents, partials: [Partials.Channel, Partials.Message] });
 registerJoinGate(client);
 registerHoneypot(client);
@@ -3018,6 +3015,7 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleHoneypotCommand(i)) return;
     if (await handlePanicCommand(i)) return;
     if (await handleDrillCommand(i)) return;
+    if (await handleFoundingClaimCommand(i)) return;
     if (await handleRaidAutoModCommand(i)) return;
     if (await handleRaidCommand(i)) return;
     if (await handleRaidModeCommand(i)) return;
@@ -3684,4 +3682,7 @@ client.on(Events.GuildDelete, (guild) => {
 client.on(Events.GuildCreate, (guild) => {
   void clearGuildDeparture(guild.id).catch(() => undefined);
 });
-client.login(token);
+void loginWithOptionalContent(client, token).catch((error) => {
+  console.error('Discord login failed:', error);
+  process.exit(1);
+});

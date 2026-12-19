@@ -42,7 +42,7 @@ const CATEGORY_INFO: Record<
     en: 'Setup',
     es: 'Configuración',
     emoji: 'key',
-    commands: ['setup', 'settings', 'soc-queue', 'help'],
+    commands: ['setup', 'settings', 'soc-queue', 'founding-claim', 'help'],
   },
   audit: {
     en: 'Audit',
