@@ -796,3 +796,15 @@ html.reduce-motion .chibi{animation:none!important}
 .drill-controls [data-drill-run].is-progress:disabled{opacity:1;cursor:progress}
 @media (max-width:640px){.drill-controls [data-drill-run].is-progress{min-width:0;flex:1 1 100%}}
 @media (prefers-reduced-motion:reduce){.is-magnetic,.is-magnetic .magnetic-label{transition:none;transform:none!important}.drill-controls [data-drill-run].is-progress{transition:none}}
+
+/* Squint pass (2026-12-19): calm base (ink, slate, soft teal text) + ONE loud accent, the primary CTA gradient. */
+.hero h1{font-size:clamp(44px,5.2vw,74px)}
+.hero h1 em,.story-copy h2 em,.section-heading h2 em,.final-cta-home h2 em,.section-intro h2 em,.page h1 em,.page h2 em,.home-hero h1 em{background:none;-webkit-text-fill-color:currentColor;color:#a8d8d2;text-shadow:none}
+.section-kicker,.eyebrow,.section-intro>.eyebrow{color:#7fa8a6}
+.eyebrow-dot{background:#7fa8a6!important;box-shadow:none!important}
+.new-pill{border-color:#2a3d4a;background:rgba(255,255,255,.03);color:#c9d6dd}
+.announcement a{color:#dbe7ee;text-decoration:underline;text-underline-offset:3px}
+.chips span{border-color:#24384a;color:#aab9c3}
+.button.button-primary{box-shadow:0 0 0 1px rgba(120,230,240,.35),0 10px 34px rgba(60,200,230,.34);font-weight:800}
+.hero-actions .button.button-primary{min-height:54px;padding:0 28px;font-size:15px}
+.button.button-primary:focus-visible{outline:3px solid #fff;outline-offset:3px}
