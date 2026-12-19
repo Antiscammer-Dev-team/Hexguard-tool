@@ -166,7 +166,13 @@ import {
   handleBanEvasionCommand,
   registerBanEvasion,
 } from './ban-evasion.js';
-import { registerJoinGate, handleJoinGateButton, handleJoinGateCommand } from './join-gate.js';
+import {
+  registerJoinGate,
+  handleJoinGateButton,
+  handleJoinGateCommand,
+  handleJoinGateModal,
+} from './join-gate.js';
+import { registerHoneypot, handleHoneypotCommand } from './honeypot.js';
 import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
 import { handleSnapshotCommand, maintainDailySnapshots } from './snapshots.js';
 import { handleSnapshotRestoreButton } from './snapshot-restore.js';
@@ -221,6 +227,7 @@ const intents = [
 if (presences) intents.push(GatewayIntentBits.GuildPresences);
 const client = new Client({ intents, partials: [Partials.Channel, Partials.Message] });
 registerJoinGate(client);
+registerHoneypot(client);
 registerHierarchyMonitor(client, {
   getLogChannelId: async (guildId) => (await getAntiNukeSettings(guildId)).logChannelId ?? null,
 });
@@ -2300,6 +2307,10 @@ client.on(Events.InteractionCreate, async (i) => {
     await handleBanEvasionButton(i);
     return;
   }
+  if (i.isModalSubmit() && i.customId.startsWith('joingate:challenge:')) {
+    await handleJoinGateModal(i);
+    return;
+  }
   if (i.isButton() && i.customId.startsWith('joingate:verify:')) {
     await handleJoinGateButton(i);
     return;
@@ -2909,6 +2920,7 @@ client.on(Events.InteractionCreate, async (i) => {
     }
     if (await handleJoinGateCommand(i)) return;
     if (await handleAutoModPhishingCommand(i)) return;
+    if (await handleHoneypotCommand(i)) return;
     if (await handleRaidAutoModCommand(i)) return;
     if (await handleRaidCommand(i)) return;
     if (await handleRaidModeCommand(i)) return;

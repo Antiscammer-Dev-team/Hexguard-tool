@@ -141,6 +141,7 @@ describe('server self-service privacy deletion', () => {
     await deleteGuildData('guild-123');
 
     for (const table of [
+      'honeypot_settings',
       'join_gate_settings',
       'join_gate_pending',
       'automod_phishing_settings',

@@ -3,10 +3,14 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
   Events,
   MessageFlags,
   PermissionFlagsBits,
   type ButtonInteraction,
+  type ModalSubmitInteraction,
   type ChatInputCommandInteraction,
   type Client,
   type GuildMember,
@@ -23,6 +27,9 @@ type Settings = {
   verification_channel_id: string;
   timeout_minutes: number;
   kick_on_timeout: boolean;
+  risk_only?: boolean;
+  risk_threshold?: number;
+  modal_challenge?: boolean;
   updated_by: string;
 };
 type Pending = {
@@ -33,6 +40,77 @@ type Pending = {
 };
 
 export const JOIN_GATE_PENDING_RETENTION_DAYS = 7;
+export const JOIN_GATE_DEFAULT_RISK_THRESHOLD = 3;
+export const JOIN_GATE_MAX_CHALLENGE_FAILS = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Risk points for a join, computed in memory and never stored:
+ * account < 1 day = 3, < 7 days = 2, < 30 days = 1; default avatar = 1; join burst = 2.
+ */
+export function joinRiskScore(input: {
+  accountCreatedAt: number;
+  hasCustomAvatar: boolean;
+  recentJoins: number;
+  now?: number;
+}) {
+  const age = (input.now ?? Date.now()) - input.accountCreatedAt;
+  let score = 0;
+  if (age < DAY_MS) score += 3;
+  else if (age < 7 * DAY_MS) score += 2;
+  else if (age < 30 * DAY_MS) score += 1;
+  if (!input.hasCustomAvatar) score += 1;
+  if (input.recentJoins >= JOIN_BURST_COUNT) score += 2;
+  return score;
+}
+
+export function shouldGateJoin(
+  settings: Pick<Settings, 'risk_only' | 'risk_threshold'>,
+  score: number,
+) {
+  if (!settings.risk_only) return true;
+  return score >= (settings.risk_threshold ?? JOIN_GATE_DEFAULT_RISK_THRESHOLD);
+}
+
+/** In-memory join counter per guild (IDs are not kept, only timestamps). */
+export const JOIN_BURST_COUNT = 5;
+export const JOIN_BURST_WINDOW_MS = 60_000;
+const joinTimes = new Map<string, number[]>();
+export function recordJoin(guildId: string, now = Date.now()) {
+  const list = (joinTimes.get(guildId) ?? []).filter((t) => now - t < JOIN_BURST_WINDOW_MS);
+  list.push(now);
+  joinTimes.set(guildId, list);
+  return list.length;
+}
+
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const WORDS_ES = [
+  'cero',
+  'uno',
+  'dos',
+  'tres',
+  'cuatro',
+  'cinco',
+  'seis',
+  'siete',
+  'ocho',
+  'nueve',
+];
+/** A tiny sum written in words, so copy-paste scripts can't just read a number. */
+export function makeChallenge(random = Math.random) {
+  const a = 1 + Math.floor(random() * 9);
+  const b = 1 + Math.floor(random() * 9);
+  return {
+    en: 'What is ' + WORDS[a] + ' plus ' + WORDS[b] + '?',
+    es: '¿Cuánto es ' + WORDS_ES[a] + ' más ' + WORDS_ES[b] + '?',
+    answer: String(a + b),
+  };
+}
+export function isChallengeAnswerCorrect(expected: string, given: string) {
+  return given.trim().replace(/\s+/g, '') === expected;
+}
+/** Expected answers live only in memory for 10 minutes, keyed by server and member. */
+const challenges = new Map<string, { answer: string; fails: number; expiresAt: number }>();
 
 export function shouldKickOnJoinGateTimeout(settings: Pick<Settings, 'kick_on_timeout'>) {
   return settings.kick_on_timeout === true;
@@ -216,6 +294,13 @@ export function registerJoinGate(client: Client) {
     try {
       const settings = await getSettings(member.guild.id);
       if (!settings?.enabled) return;
+      const recentJoins = recordJoin(member.guild.id);
+      const score = joinRiskScore({
+        accountCreatedAt: member.user.createdTimestamp,
+        hasCustomAvatar: member.user.avatar !== null,
+        recentJoins,
+      });
+      if (!shouldGateJoin(settings, score)) return;
       const role = await member.guild.roles.fetch(settings.pending_role_id).catch(() => null);
       const channel = await member.guild.channels
         .fetch(settings.verification_channel_id)
@@ -235,7 +320,9 @@ export function registerJoinGate(client: Client) {
       await addPending(member.guild.id, member.id);
       await channel.send({
         content:
-          '<@' + member.id + '> — welcome. Press the button below to verify your membership.',
+          '<@' +
+          member.id +
+          '> welcome! Press the button below to verify. / ¡Bienvenido! Pulsa el botón para verificarte.',
         components: [verificationRow(member.guild.id)],
         allowedMentions: { users: [member.id] },
       });
@@ -250,6 +337,8 @@ export function registerJoinGate(client: Client) {
   });
   client.once(Events.ClientReady, () => {
     const sweep = async () => {
+      const now = Date.now();
+      for (const [key, value] of challenges) if (value.expiresAt < now) challenges.delete(key);
       await purgeExpiredJoinGatePending().catch((error) =>
         console.error('Join Gate retention cleanup failed:', error),
       );
@@ -287,12 +376,111 @@ export async function handleJoinGateButton(i: ButtonInteraction) {
     });
     return;
   }
-  await member.roles.remove(
-    settings.pending_role_id,
-    'Join Gate: member completed button verification',
-  );
-  await removePending(i.guild.id, member.id);
+  if (settings.modal_challenge) {
+    const key = i.guild.id + ':' + member.id;
+    const challenge = makeChallenge();
+    const previous = challenges.get(key);
+    challenges.set(key, {
+      answer: challenge.answer,
+      fails: previous && previous.expiresAt > Date.now() ? previous.fails : 0,
+      expiresAt: Date.now() + 10 * 60_000,
+    });
+    const es = i.locale.toLowerCase().startsWith('es');
+    await i.showModal(
+      new ModalBuilder()
+        .setCustomId('joingate:challenge:' + i.guild.id)
+        .setTitle(es ? 'Verificación' : 'Verification')
+        .addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder()
+              .setCustomId('answer')
+              .setLabel((es ? challenge.es : challenge.en).slice(0, 45))
+              .setStyle(TextInputStyle.Short)
+              .setPlaceholder(es ? 'Con números, p. ej. 12' : 'Digits, e.g. 12')
+              .setMinLength(1)
+              .setMaxLength(3)
+              .setRequired(true),
+          ),
+        ),
+    );
+    return;
+  }
+  await completeVerification(member, settings);
   await i.reply({ content: 'Verification complete. Welcome!', flags: MessageFlags.Ephemeral });
+}
+
+async function completeVerification(member: GuildMember, settings: Settings) {
+  await member.roles.remove(settings.pending_role_id, 'Join Gate: member completed verification');
+  await removePending(member.guild.id, member.id);
+}
+
+export async function handleJoinGateModal(i: ModalSubmitInteraction) {
+  if (!i.guild || !i.customId.startsWith('joingate:challenge:')) return;
+  const es = i.locale.toLowerCase().startsWith('es');
+  const settings = await getSettings(i.guild.id);
+  const member = await i.guild.members.fetch(i.user.id).catch(() => null);
+  if (!settings?.enabled || !member || !member.roles.cache.has(settings.pending_role_id)) {
+    await i.reply({
+      content: es ? 'No hay nada que verificar.' : 'There is nothing to verify.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  const key = i.guild.id + ':' + member.id;
+  const entry = challenges.get(key);
+  if (!entry || entry.expiresAt < Date.now()) {
+    await i.reply({
+      content: es
+        ? 'La pregunta ha caducado. Pulsa el botón otra vez.'
+        : 'The question expired. Press the button again.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  if (isChallengeAnswerCorrect(entry.answer, i.fields.getTextInputValue('answer'))) {
+    challenges.delete(key);
+    await completeVerification(member, settings);
+    await i.reply({
+      content: es ? 'Verificado. ¡Bienvenido!' : 'Verification complete. Welcome!',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  entry.fails += 1;
+  if (entry.fails < JOIN_GATE_MAX_CHALLENGE_FAILS) {
+    await i.reply({
+      content:
+        (es ? 'Respuesta incorrecta. Intentos restantes: ' : 'Wrong answer. Attempts left: ') +
+        (JOIN_GATE_MAX_CHALLENGE_FAILS - entry.fails) +
+        (es ? '. Pulsa el botón otra vez.' : '. Press the button again.'),
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  challenges.delete(key);
+  const kick = shouldKickOnJoinGateTimeout(settings) && member.id !== i.guild.ownerId;
+  await i.reply({
+    content: es ? 'Has fallado la verificación.' : 'Verification failed.',
+    flags: MessageFlags.Ephemeral,
+  });
+  if (kick && member.kickable) {
+    await member.kick('Join Gate: failed the verification question 3 times').catch(() => undefined);
+    await removePending(i.guild.id, member.id).catch(() => undefined);
+  }
+  const channel = await i.guild.channels.fetch(settings.verification_channel_id).catch(() => null);
+  if (isTextChannel(channel))
+    await channel
+      .send({
+        content:
+          'Join Gate: <@' +
+          member.id +
+          '> failed the verification question 3 times. ' +
+          (kick
+            ? 'The configured opt-in kick action was attempted.'
+            : 'Moderator review is required.'),
+        allowedMentions: { users: [] },
+      })
+      .catch(() => undefined);
 }
 
 export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Promise<boolean> {
@@ -370,6 +558,12 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
       }
       const timeout = i.options.getInteger('timeout_minutes') ?? 30;
       const kick = i.options.getBoolean('kick_on_timeout') ?? false;
+      const riskOnly = i.options.getBoolean('risk_only') ?? existing?.risk_only ?? false;
+      const riskThreshold =
+        i.options.getInteger('risk_threshold') ??
+        existing?.risk_threshold ??
+        JOIN_GATE_DEFAULT_RISK_THRESHOLD;
+      const challenge = i.options.getBoolean('challenge') ?? existing?.modal_challenge ?? true;
       if (kick && !bot.permissions.has(PermissionFlagsBits.KickMembers)) {
         await replyError(i, {
           en: 'Kick opt-in requires Hexguard to have Kick Members.',
@@ -392,6 +586,9 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
         verification_channel_id: channel.id,
         timeout_minutes: timeout,
         kick_on_timeout: kick,
+        risk_only: riskOnly,
+        risk_threshold: riskThreshold,
+        modal_challenge: challenge,
         updated_by: i.user.id,
       });
       await recordDashboardChange(
@@ -404,6 +601,9 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
           pendingRoleId: role.id,
           timeoutMinutes: timeout,
           kickOnTimeout: kick,
+          riskOnly,
+          riskThreshold,
+          challenge,
         },
       );
       await i.editReply(
@@ -415,7 +615,13 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
           '>\nTimeout: ' +
           timeout +
           ' min\n' +
-          (kick ? 'Kick: opt-in enabled.' : 'Timeout action: alert only.'),
+          (kick ? 'Kick: opt-in enabled.' : 'Timeout action: alert only.') +
+          '\n' +
+          (riskOnly
+            ? 'Gate: risky joins only (score ≥ ' + riskThreshold + ')'
+            : 'Gate: every new member') +
+          '\nChallenge: ' +
+          (challenge ? 'on' : 'off'),
       );
       return true;
     }
@@ -476,7 +682,15 @@ export async function handleJoinGateCommand(i: ChatInputCommandInteraction): Pro
             '>\nTimeout: ' +
             settings.timeout_minutes +
             ' min\nKick on timeout: ' +
-            (settings.kick_on_timeout ? 'opt-in enabled' : 'off')
+            (settings.kick_on_timeout ? 'opt-in enabled' : 'off') +
+            '\nGate: ' +
+            (settings.risk_only
+              ? 'risky joins only (score ≥ ' +
+                (settings.risk_threshold ?? JOIN_GATE_DEFAULT_RISK_THRESHOLD) +
+                ')'
+              : 'every new member') +
+            '\nChallenge: ' +
+            (settings.modal_challenge ? 'on' : 'off')
         : 'Join Gate is not configured (default: off).',
     );
   } catch (error) {

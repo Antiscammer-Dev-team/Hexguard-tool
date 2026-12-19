@@ -57,8 +57,38 @@
             "name": "kick_on_timeout",
             "nameEs": "expulsar_tras_limite",
             "description": {
-              "en": "Opt in to kicking members after timeout (default false)",
-              "es": "Permite expulsar tras el límite (desactivado por defecto)"
+              "en": "Kick members who fail the check or time out (default false)",
+              "es": "Expulsa a quien falle la prueba o agote el tiempo (desactivado por defecto)"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "risk_only",
+            "nameEs": "solo_riesgo",
+            "description": {
+              "en": "Only gate risky joins (new account, default avatar, join burst)",
+              "es": "Solo filtra entradas de riesgo (cuenta nueva, avatar por defecto, oleada)"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "risk_threshold",
+            "nameEs": "umbral_riesgo",
+            "description": {
+              "en": "Risk points needed to gate a join (1–6; default 3)",
+              "es": "Puntos de riesgo para filtrar una entrada (1–6; por defecto 3)"
+            },
+            "required": false,
+            "type": 4
+          },
+          {
+            "name": "challenge",
+            "nameEs": "reto",
+            "description": {
+              "en": "Ask a short question in a pop-up before verifying (default on)",
+              "es": "Hace una pregunta corta en una ventana antes de verificar (activado por defecto)"
             },
             "required": false,
             "type": 5
@@ -1237,6 +1267,64 @@
         "description": {
           "en": "Show Raid Mode status",
           "es": "Muestra el estado de Raid Mode"
+        },
+        "options": []
+      },
+      {
+        "name": "honeypot-on",
+        "nameEs": "trampa-activar",
+        "description": {
+          "en": "Turn a channel into a spam-bot trap (off by default)",
+          "es": "Convierte un canal en trampa para bots de spam (desactivado por defecto)"
+        },
+        "options": [
+          {
+            "name": "channel",
+            "nameEs": "canal",
+            "description": {
+              "en": "Trap channel (nobody should post here)",
+              "es": "Canal trampa (nadie debería escribir aquí)"
+            },
+            "required": true,
+            "type": 7
+          },
+          {
+            "name": "action",
+            "nameEs": "accion",
+            "description": {
+              "en": "What happens to whoever posts (default timeout)",
+              "es": "Qué pasa con quien escriba (por defecto timeout)"
+            },
+            "required": false,
+            "type": 3
+          },
+          {
+            "name": "timeout_minutes",
+            "nameEs": "minutos_timeout",
+            "description": {
+              "en": "Timeout length in minutes (1–10080; default 60)",
+              "es": "Duración del timeout en minutos (1–10080; por defecto 60)"
+            },
+            "required": false,
+            "type": 4
+          }
+        ]
+      },
+      {
+        "name": "honeypot-off",
+        "nameEs": "trampa-desactivar",
+        "description": {
+          "en": "Turn the trap channel off",
+          "es": "Desactiva el canal trampa"
+        },
+        "options": []
+      },
+      {
+        "name": "honeypot-status",
+        "nameEs": "trampa-estado",
+        "description": {
+          "en": "Show the trap channel settings",
+          "es": "Muestra la configuración del canal trampa"
         },
         "options": []
       }

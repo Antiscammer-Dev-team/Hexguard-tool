@@ -851,6 +851,84 @@ export const raidCommand = new SlashCommandBuilder()
       .setDescriptionLocalizations(
         descriptions('Show Raid Mode status', 'Muestra el estado de Raid Mode'),
       ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('honeypot-on')
+      .setNameLocalizations(names('trampa-activar'))
+      .setDescription('Turn a channel into a spam-bot trap (off by default)')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Turn a channel into a spam-bot trap (off by default)',
+          'Convierte un canal en trampa para bots de spam (desactivado por defecto)',
+        ),
+      )
+      .addChannelOption((o) =>
+        o
+          .setName('channel')
+          .setNameLocalizations(names('canal'))
+          .setDescription('Trap channel (nobody should post here)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Trap channel (nobody should post here)',
+              'Canal trampa (nadie debería escribir aquí)',
+            ),
+          )
+          .addChannelTypes(ChannelType.GuildText)
+          .setRequired(true),
+      )
+      .addStringOption((o) =>
+        o
+          .setName('action')
+          .setNameLocalizations(names('accion'))
+          .setDescription('What happens to whoever posts (default timeout)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'What happens to whoever posts (default timeout)',
+              'Qué pasa con quien escriba (por defecto timeout)',
+            ),
+          )
+          .addChoices(
+            { name: 'Timeout', value: 'timeout', name_localizations: { 'es-ES': 'Timeout' } },
+            {
+              name: 'Softban (ban + unban, purges last hour)',
+              value: 'softban',
+              name_localizations: { 'es-ES': 'Softban (ban + unban, borra la última hora)' },
+            },
+          ),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('timeout_minutes')
+          .setNameLocalizations(names('minutos_timeout'))
+          .setDescription('Timeout length in minutes (1–10080; default 60)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Timeout length in minutes (1–10080; default 60)',
+              'Duración del timeout en minutos (1–10080; por defecto 60)',
+            ),
+          )
+          .setMinValue(1)
+          .setMaxValue(10080),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('honeypot-off')
+      .setNameLocalizations(names('trampa-desactivar'))
+      .setDescription('Turn the trap channel off')
+      .setDescriptionLocalizations(
+        descriptions('Turn the trap channel off', 'Desactiva el canal trampa'),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('honeypot-status')
+      .setNameLocalizations(names('trampa-estado'))
+      .setDescription('Show the trap channel settings')
+      .setDescriptionLocalizations(
+        descriptions('Show the trap channel settings', 'Muestra la configuración del canal trampa'),
+      ),
   );
 export const lockdownCommand = new SlashCommandBuilder()
   .setName('lockdown')
@@ -1235,11 +1313,49 @@ export const joinGateCommand = new SlashCommandBuilder()
         o
           .setName('kick_on_timeout')
           .setNameLocalizations(names('expulsar_tras_limite'))
-          .setDescription('Opt in to kicking members after timeout (default false)')
+          .setDescription('Kick members who fail the check or time out (default false)')
           .setDescriptionLocalizations(
             descriptions(
-              'Opt in to kicking members after timeout (default false)',
-              'Permite expulsar tras el límite (desactivado por defecto)',
+              'Kick members who fail the check or time out (default false)',
+              'Expulsa a quien falle la prueba o agote el tiempo (desactivado por defecto)',
+            ),
+          ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('risk_only')
+          .setNameLocalizations(names('solo_riesgo'))
+          .setDescription('Only gate risky joins (new account, default avatar, join burst)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Only gate risky joins (new account, default avatar, join burst)',
+              'Solo filtra entradas de riesgo (cuenta nueva, avatar por defecto, oleada)',
+            ),
+          ),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('risk_threshold')
+          .setNameLocalizations(names('umbral_riesgo'))
+          .setDescription('Risk points needed to gate a join (1–6; default 3)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Risk points needed to gate a join (1–6; default 3)',
+              'Puntos de riesgo para filtrar una entrada (1–6; por defecto 3)',
+            ),
+          )
+          .setMinValue(1)
+          .setMaxValue(6),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('challenge')
+          .setNameLocalizations(names('reto'))
+          .setDescription('Ask a short question in a pop-up before verifying (default on)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Ask a short question in a pop-up before verifying (default on)',
+              'Hace una pregunta corta en una ventana antes de verificar (activado por defecto)',
             ),
           ),
       ),
