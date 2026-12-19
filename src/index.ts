@@ -1,5 +1,6 @@
 import { handleModerationCommand, takeBotActionAttribution } from './moderation.js';
 import { deleteExpiredModCases } from './moderation-store.js';
+import { handleModAppealInteraction, installModerationNotices } from './moderation-notices.js';
 import { startPhishingListRefresh } from './phishing-list.js';
 import { isLowTrust, preNukeChain } from './prenuke-chain.js';
 import { handleSecurityCommand } from './security-status.js';
@@ -284,6 +285,7 @@ client.once(Events.ClientReady, async (c) => {
     });
   };
   purgeExpiredModCases();
+  installModerationNotices();
   setInterval(purgeExpiredModCases, 60 * 60 * 1000).unref();
   setInterval(purgeExpiredAntiNukeCases, 60 * 60 * 1000).unref();
   const purgeExpiredCounterSamples = () => {
@@ -2385,6 +2387,10 @@ client.on(Events.EntitlementDelete, (e) => {
 client.on(Events.InteractionCreate, async (i) => {
   if (i.isAutocomplete()) {
     await handleAutocomplete(i);
+    return;
+  }
+  if ((i.isButton() || i.isModalSubmit()) && i.customId.startsWith('modappeal:')) {
+    await handleModAppealInteraction(i);
     return;
   }
   if (i.isButton() && i.customId.startsWith('tempmode:end:')) {

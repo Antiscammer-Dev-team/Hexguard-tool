@@ -22,6 +22,7 @@ export type ModCase = {
   expiresAt: string | null;
   expiredAt: string | null;
   dmStatus: string | null;
+  appealStatus: 'pending' | 'accepted' | 'denied' | null;
   createdAt: string;
 };
 
@@ -37,11 +38,13 @@ type Row = {
   expires_at: string | null;
   expired_at: string | null;
   dm_status: string | null;
+  appeal_status?: 'pending' | 'accepted' | 'denied' | null;
+  appealed_at?: string | null;
   created_at: string;
 };
 
 const CASE_FIELDS =
-  'id,guild_id,case_number,kind,target_id,moderator_id,reason,notes,expires_at,expired_at,dm_status,created_at';
+  'id,guild_id,case_number,kind,target_id,moderator_id,reason,notes,expires_at,expired_at,dm_status,appeal_status,created_at';
 
 async function db(path: string, init: RequestInit = {}, fetcher: Fetcher = fetch) {
   const base = process.env.SUPABASE_URL,
@@ -81,6 +84,7 @@ function toCase(row: Row): ModCase {
     expiresAt: row.expires_at,
     expiredAt: row.expired_at,
     dmStatus: row.dm_status,
+    appealStatus: row.appeal_status ?? null,
     createdAt: row.created_at,
   };
 }
@@ -211,7 +215,18 @@ export async function listUserCases(
 
 export async function updateModCase(
   modCase: ModCase,
-  patch: Partial<Pick<Row, 'reason' | 'notes' | 'expired_at' | 'dm_status' | 'expires_at'>>,
+  patch: Partial<
+    Pick<
+      Row,
+      | 'reason'
+      | 'notes'
+      | 'expired_at'
+      | 'dm_status'
+      | 'expires_at'
+      | 'appeal_status'
+      | 'appealed_at'
+    >
+  >,
   fetcher: Fetcher = fetch,
 ): Promise<ModCase | null> {
   const rows = (await db(
@@ -303,4 +318,87 @@ export async function deleteExpiredModCases(now = new Date(), fetcher: Fetcher =
     fetcher,
   );
   return cutoff;
+}
+
+// ---------- phase 2: notice settings and appeals ----------
+
+export type ModSettings = { dmNotices: boolean; appeals: boolean };
+const settingsCache = new Map<string, { at: number; value: ModSettings }>();
+
+export async function getModSettings(
+  guildId: string,
+  fetcher: Fetcher = fetch,
+): Promise<ModSettings> {
+  const cached = settingsCache.get(guildId);
+  if (cached && Date.now() - cached.at < ROLE_CACHE_MS) return cached.value;
+  const rows = ((await db(
+    'mod_settings?guild_id=eq.' + enc(guildId) + '&select=dm_notices,appeals',
+    {},
+    fetcher,
+  )) ?? []) as { dm_notices: boolean; appeals: boolean }[];
+  const value = {
+    dmNotices: rows[0]?.dm_notices ?? true,
+    appeals: rows[0]?.appeals ?? true,
+  };
+  settingsCache.set(guildId, { at: Date.now(), value });
+  return value;
+}
+
+export async function setModSettings(
+  guildId: string,
+  patch: Partial<ModSettings>,
+  by: string,
+  fetcher: Fetcher = fetch,
+): Promise<ModSettings> {
+  const current = await getModSettings(guildId, fetcher);
+  const next = { ...current, ...patch };
+  await db(
+    'mod_settings?on_conflict=guild_id',
+    {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        guild_id: guildId,
+        dm_notices: next.dmNotices,
+        appeals: next.appeals,
+        updated_by: by,
+        updated_at: new Date().toISOString(),
+      }),
+    },
+    fetcher,
+  );
+  settingsCache.set(guildId, { at: Date.now(), value: next });
+  return next;
+}
+
+/** Marks a case as appealed only if it has no appeal yet (one appeal per case). */
+export async function claimAppeal(modCase: ModCase, fetcher: Fetcher = fetch): Promise<boolean> {
+  const rows = (await db(
+    'mod_cases?id=eq.' + enc(modCase.id) + '&appeal_status=is.null&select=id',
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ appeal_status: 'pending', appealed_at: new Date().toISOString() }),
+    },
+    fetcher,
+  )) as unknown[] | null;
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+/** Resolves a pending appeal once (a second staff click finds nothing to change). */
+export async function resolveAppeal(
+  modCase: ModCase,
+  status: 'accepted' | 'denied',
+  fetcher: Fetcher = fetch,
+): Promise<boolean> {
+  const rows = (await db(
+    'mod_cases?id=eq.' + enc(modCase.id) + '&appeal_status=eq.pending&select=id',
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ appeal_status: status }),
+    },
+    fetcher,
+  )) as unknown[] | null;
+  return Array.isArray(rows) && rows.length > 0;
 }

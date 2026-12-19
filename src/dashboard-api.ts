@@ -628,6 +628,7 @@ const GUILD_DATA_TABLES = [
   'founding_guilds',
   'mod_cases',
   'mod_roles',
+  'mod_settings',
   'join_gate_settings',
   'join_gate_pending',
   'automod_phishing_settings',
@@ -986,6 +987,24 @@ export async function deleteUserData(userId: string) {
       path: 'antinuke_cases?owner_responded_by=eq.' + id,
       method: 'PATCH',
       body: { owner_responded_by: 'deleted-user' },
+    },
+    {
+      label: 'mod_cases moderator reference',
+      path: 'mod_cases?moderator_id=eq.' + id,
+      method: 'PATCH',
+      body: { moderator_id: 'deleted-user' },
+    },
+    {
+      label: 'mod_roles editor reference',
+      path: 'mod_roles?added_by=eq.' + id,
+      method: 'PATCH',
+      body: { added_by: 'deleted-user' },
+    },
+    {
+      label: 'mod_settings editor reference',
+      path: 'mod_settings?updated_by=eq.' + id,
+      method: 'PATCH',
+      body: { updated_by: 'deleted-user' },
     },
     {
       label: 'antinuke_cases reversion reference',

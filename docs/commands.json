@@ -2000,6 +2000,35 @@
         ]
       },
       {
+        "name": "notices",
+        "nameEs": "avisos",
+        "description": {
+          "en": "Turn reason DMs and appeals on or off",
+          "es": "Activa o desactiva los DMs con el motivo y las apelaciones"
+        },
+        "options": [
+          {
+            "name": "dm",
+            "description": {
+              "en": "DM the member the reason before the action",
+              "es": "Enviar al miembro el motivo por DM antes de la medida"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "appeals",
+            "nameEs": "apelaciones",
+            "description": {
+              "en": "Add an appeal button to ban and timeout DMs",
+              "es": "Añadir un botón de apelación a los DMs de baneo y aislamiento"
+            },
+            "required": false,
+            "type": 5
+          }
+        ]
+      },
+      {
         "name": "list",
         "nameEs": "lista",
         "description": {

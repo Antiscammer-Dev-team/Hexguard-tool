@@ -227,6 +227,41 @@ export const modRolesCommand = new SlashCommandBuilder()
   )
   .addSubcommand((s) =>
     s
+      .setName('notices')
+      .setNameLocalizations(names('avisos'))
+      .setDescription('Turn reason DMs and appeals on or off')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Turn reason DMs and appeals on or off',
+          'Activa o desactiva los DMs con el motivo y las apelaciones',
+        ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('dm')
+          .setDescription('DM the member the reason before the action')
+          .setDescriptionLocalizations(
+            descriptions(
+              'DM the member the reason before the action',
+              'Enviar al miembro el motivo por DM antes de la medida',
+            ),
+          ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('appeals')
+          .setNameLocalizations(names('apelaciones'))
+          .setDescription('Add an appeal button to ban and timeout DMs')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Add an appeal button to ban and timeout DMs',
+              'Añadir un botón de apelación a los DMs de baneo y aislamiento',
+            ),
+          ),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
       .setName('list')
       .setNameLocalizations(names('lista'))
       .setDescription('Show the mod roles')

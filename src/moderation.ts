@@ -24,6 +24,8 @@ import {
   closeOpenCases,
   createModCase,
   getModCase,
+  getModSettings,
+  setModSettings,
   listModRoles,
   listUserCases,
   removeModRole,
@@ -622,6 +624,29 @@ async function handleModRoles(i: ChatInputCommandInteraction, guild: Guild, es: 
     return;
   }
   const sub = i.options.getSubcommand();
+  if (sub === 'notices') {
+    const dm = i.options.getBoolean('dm');
+    const appeals = i.options.getBoolean('appeals');
+    const patch: { dmNotices?: boolean; appeals?: boolean } = {};
+    if (dm !== null) patch.dmNotices = dm;
+    if (appeals !== null) patch.appeals = appeals;
+    const now = Object.keys(patch).length
+      ? await setModSettings(guild.id, patch, i.user.id)
+      : await getModSettings(guild.id);
+    const on = (v: boolean) => (v ? (es ? 'activado' : 'on') : es ? 'desactivado' : 'off');
+    await reply(
+      i,
+      emoji('info') +
+        (es ? ' DM con el motivo: ' : ' Reason DM: ') +
+        on(now.dmNotices) +
+        (es ? ' · Apelaciones: ' : ' · Appeals: ') +
+        on(now.appeals) +
+        (es
+          ? '\nLas apelaciones llegan al canal de alertas de Hexguard. No se envían DMs durante panic, un lockdown de raid o ráfagas de moderación.'
+          : '\nAppeals arrive in the Hexguard alert channel. No DMs are sent during panic, a raid lockdown or moderation bursts.'),
+    );
+    return;
+  }
   if (sub === 'list') {
     const roles = await listModRoles(guild.id);
     await reply(
