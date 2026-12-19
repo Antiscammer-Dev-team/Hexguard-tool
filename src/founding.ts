@@ -359,7 +359,8 @@ export async function claimFounding(
 export async function handleFoundingClaimCommand(i: ChatInputCommandInteraction): Promise<boolean> {
   if (i.commandName !== 'founding-claim' || !i.guild) return false;
   const es = i.locale.toLowerCase().startsWith('es');
-  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  // The router already defers guild commands; only defer when called on its own.
+  if (!i.deferred && !i.replied) await i.deferReply({ flags: MessageFlags.Ephemeral });
   const result = await claimFounding(i.guild, i.user.id);
   const perks = foundingPerks(es)
     .map((p) => '• ' + p)

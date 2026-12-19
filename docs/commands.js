@@ -1,6 +1,8 @@
 (()=>{"use strict";
 const list=document.getElementById("command-list"),search=document.getElementById("command-search"),filter=document.getElementById("command-category"),count=document.getElementById("command-count");
 if(!list||!search||!filter||!count)return;
+const nf=n=>new Intl.NumberFormat(language==="es"?"es-ES":"en-US").format(n);
+let chips=document.getElementById("command-chips");if(!chips){chips=document.createElement("div");chips.id="command-chips";chips.className="filter-chips";chips.setAttribute("aria-label","Active filters");count.after(chips)}
 let commands=[],language=document.documentElement.lang==="es"?"es":"en";
 const text=(en,es)=>language==="es"?es:en;
 const element=(tag,className,value)=>{const node=document.createElement(tag);if(className)node.className=className;if(value!==undefined)node.textContent=value;return node};
@@ -14,7 +16,12 @@ const render=()=>{
   return(category==="all"||command.category===category)&&(!query||corpus.includes(query));
  });
  list.replaceChildren();
- count.textContent=language==="es"?matched.length+" de "+commands.length+" comandos":"Showing "+matched.length+" of "+commands.length+" commands";
+ count.textContent=language==="es"?nf(matched.length)+" de "+nf(commands.length)+" comandos":"Showing "+nf(matched.length)+" of "+nf(commands.length)+" commands";
+ chips.replaceChildren();chips.setAttribute("aria-label",text("Active filters","Filtros activos"));
+ const addChip=(label,clear)=>{const b=element("button","filter-chip");b.type="button";b.append(element("span","",label),element("span","filter-chip-x","×"));b.setAttribute("aria-label",text("Remove filter: ","Quitar filtro: ")+label);b.addEventListener("click",()=>{clear();render();search.focus()});chips.append(b)};
+ if(query)addChip("“"+search.value.trim()+"”",()=>{search.value=""});
+ if(category!=="all")addChip(filter.options[filter.selectedIndex].textContent,()=>{filter.value="all"});
+ chips.hidden=!chips.children.length;
  if(!matched.length){list.append(element("p","command-empty",text("No commands match these filters.","Ningún comando coincide con estos filtros.")));return}
  for(const command of matched){
   const commandName=text(command.name,command.nameEs||command.name);const card=element("article","command-card"),head=element("div","command-card-head"),title=element("h2","", "/"+commandName),categoryTag=element("span","command-category",command.categoryLabel[language]);

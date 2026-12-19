@@ -3545,9 +3545,13 @@ client.on(Events.InteractionCreate, async (i) => {
   } catch (e) {
     console.error(e);
     if (i.deferred || i.replied)
-      await i.editReply(
-        'No se pudo completar la consulta. Comprueba los permisos del bot y los intents necesarios.',
-      );
+      await i
+        .editReply(
+          i.locale?.toLowerCase().startsWith('es')
+            ? 'No se pudo completar la consulta. Comprueba los permisos del bot y los intents necesarios.'
+            : "Couldn't complete that request. Check the bot's permissions and required intents.",
+        )
+        .catch(() => undefined);
   }
 });
 client.on(Events.MessageCreate, async (message) => {

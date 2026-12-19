@@ -313,6 +313,9 @@ export async function startTempMode(client: Client, guild: Guild, mode: TempMode
   return { persisted };
 }
 
+/** Disables the End button on the ephemeral /panic reply, by guild. */
+const panicReplyDisablers = new Map<string, () => Promise<void>>();
+
 export async function endTempMode(guild: Guild, kind: TempModeKind, actor: string) {
   const k = key(guild.id, kind);
   const mode = modes.get(k);
@@ -327,6 +330,11 @@ export async function endTempMode(guild: Guild, kind: TempModeKind, actor: strin
   }
   modes.delete(k);
   if (mode.logMessage) await disableLogButton(guild, mode.logMessage);
+  if (kind === 'panic') {
+    const disable = panicReplyDisablers.get(guild.id);
+    panicReplyDisablers.delete(guild.id);
+    await disable?.().catch(() => undefined);
+  }
   const timer = timers.get(k);
   if (timer) clearTimeout(timer);
   timers.delete(k);
@@ -335,6 +343,10 @@ export async function endTempMode(guild: Guild, kind: TempModeKind, actor: strin
   );
   const es = guildEs(guild);
   const who = actor === 'automatic-expiry' ? null : actor;
+  const channelNames = mode.channels
+    .map((c) => '<#' + c.channelId + '>')
+    .slice(0, 15)
+    .join(', ');
   await postLog(
     guild,
     new EmbedBuilder()
@@ -358,9 +370,11 @@ export async function endTempMode(guild: Guild, kind: TempModeKind, actor: strin
             ? es
               ? 'Canales (' +
                 mode.channels.length +
+                (channelNames ? ': ' + channelNames : '') +
                 ') restaurados a sus permisos exactos, Join Gate y Anti-nuke vuelven a su configuración normal.'
               : 'Channels (' +
                 mode.channels.length +
+                (channelNames ? ': ' + channelNames : '') +
                 ') restored to their exact previous permissions; Join Gate and Anti-nuke are back to normal.'
             : es
               ? 'Anti-nuke vuelve a sus límites normales.'
@@ -371,7 +385,7 @@ export async function endTempMode(guild: Guild, kind: TempModeKind, actor: strin
       )
       .setTimestamp(),
   );
-  return { mode, failures };
+  return { mode, failures, channelNames };
 }
 
 /** Called after Anti-nuke contains a burst: 60 minutes of halved limits. */
@@ -621,6 +635,13 @@ export async function handlePanicCommand(i: ChatInputCommandInteraction): Promis
     content: lines.join('\n'),
     components: [endButton(guild.id, 'panic', es)],
   });
+  // The ephemeral reply also carries the End button; its token is valid for 15 minutes.
+  const expiresAt = Date.now() + 14 * 60_000;
+  panicReplyDisablers.set(guild.id, async () => {
+    if (Date.now() > expiresAt) return;
+    const message = await i.fetchReply();
+    await i.editReply({ components: disableAllButtons(message.components) });
+  });
   return true;
 }
 
@@ -656,8 +677,10 @@ export async function handleTempModeButton(i: ButtonInteraction) {
     content: ended
       ? es
         ? 'Terminado y restaurado' +
+          (ended.channelNames ? ' (' + ended.channelNames + ')' : '') +
           (ended.failures.length ? ' salvo: ' + ended.failures.join('; ') : '.')
         : 'Ended and restored' +
+          (ended.channelNames ? ' (' + ended.channelNames + ')' : '') +
           (ended.failures.length ? ' except: ' + ended.failures.join('; ') : '.')
       : es
         ? 'Ya había terminado.'

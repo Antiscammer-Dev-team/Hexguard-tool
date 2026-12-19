@@ -10,7 +10,7 @@ import {
   resetFoundingCache,
   revokeFounding,
 } from '../src/founding.js';
-import { buildFoundingEmbed } from '../src/founding.js';
+import { buildFoundingEmbed, handleFoundingClaimCommand } from '../src/founding.js';
 
 const id = '1582433462713847818';
 const owner = '1582433462713847000';
@@ -96,5 +96,24 @@ describe('founding', () => {
     expect(await revokeFounding(id, f as unknown as typeof fetch)).toBe(true);
     const g = vi.fn(async () => res([]));
     expect(await revokeFounding(id, g as unknown as typeof fetch)).toBe(false);
+  });
+  it('/founding-claim works when the router already deferred the reply', async () => {
+    const i = {
+      commandName: 'founding-claim',
+      guild: { id, ownerId: owner, name: 'Lab' },
+      user: { id: '1' },
+      locale: 'en-US',
+      deferred: true,
+      replied: false,
+      deferReply: vi.fn(async () => {
+        throw new Error('already acknowledged');
+      }),
+      editReply: vi.fn(async () => undefined),
+    };
+    expect(await handleFoundingClaimCommand(i as never)).toBe(true);
+    expect(i.deferReply).not.toHaveBeenCalled();
+    expect(i.editReply).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining('Only the server owner') }),
+    );
   });
 });

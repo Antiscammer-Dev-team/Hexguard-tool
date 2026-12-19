@@ -834,3 +834,15 @@ html.reduce-motion .chibi{animation:none!important}
   .mock-findings>div,.severity-list>div,.dash-metrics>div,.dash-chart,.drill-actor,.drill-line{corner-shape:squircle}
   .audit-body,.dash-content{--r-in:max(6px,calc(var(--r,34px) - var(--pad)))}
 }
+
+/* Loading skeletons (dashboard) */
+.skel-wrap{display:grid;gap:10px;padding:4px 0}
+.skel{height:18px;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.05) 25%,rgba(255,255,255,.12) 50%,rgba(255,255,255,.05) 75%);background-size:200% 100%;animation:skel-move 1.3s ease-in-out infinite}
+.skel:nth-child(3n+1){width:92%}.skel:nth-child(3n+2){width:74%}.skel:nth-child(3n){width:58%}
+@keyframes skel-move{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+.filter-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+.filter-chips[hidden]{display:none}
+.filter-chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px 4px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:.9em;cursor:pointer}
+.filter-chip:hover,.filter-chip:focus-visible{border-color:rgba(53,223,202,.6)}
+.filter-chip-x{opacity:.7;font-size:1.1em;line-height:1}
