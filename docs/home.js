@@ -32,7 +32,7 @@ const setAuditStage=index=>{
  if(title)title.textContent=copy[lang][1];
  if(detail)detail.textContent=copy[lang][2];
  if(severity)severity.textContent=copy[lang][3];
- if(meter)meter.style.width=copy.width;
+ if(meter)meter.style.transform="scaleX("+(parseFloat(copy.width)/100)+")";
 };
 const processObserver=observerTargets=>{
  if(reducedMotion||!("IntersectionObserver"in window)){observerTargets.forEach((el,i)=>el.classList.add("is-active"));return null}

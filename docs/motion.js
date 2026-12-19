@@ -299,7 +299,30 @@
     });
   }
 
+  // Horizontal shake for a field with an error; skipped with reduced motion.
+  function shake(el) {
+    if (!el || reduce) return;
+    el.classList.remove('hg-shake');
+    void el.offsetWidth;
+    el.classList.add('hg-shake');
+    el.addEventListener(
+      'animationend',
+      function () {
+        el.classList.remove('hg-shake');
+      },
+      { once: true },
+    );
+  }
+  document.addEventListener(
+    'invalid',
+    function (e) {
+      shake(e.target);
+    },
+    true,
+  );
+
   window.HGMotion = {
+    shake: shake,
     odometer: odometer,
     decode: decode,
     check: check,

@@ -584,7 +584,7 @@ body.has-scroll-reveals [data-scroll-title].is-title-visible{opacity:1;transform
 .audit-example-status{display:flex;align-items:center;gap:10px;color:#b8cbd6;font-size:12px}
 .audit-example-pulse{width:7px;height:7px;border-radius:50%;background:#5de4c9;box-shadow:0 0 16px #5de4c9}
 .audit-example-meter{height:4px;margin:18px 0 28px;border-radius:9px;background:#263b4b;overflow:hidden}
-.audit-example-meter span{display:block;width:34%;height:100%;border-radius:9px;background:linear-gradient(90deg,#43e2c8,#72bdf2);transition:width .65s cubic-bezier(.2,.7,.2,1)}
+.audit-example-meter span{display:block;width:100%;height:100%;border-radius:9px;background:linear-gradient(90deg,#43e2c8,#72bdf2);transform:scaleX(.34);transform-origin:left center;transition:transform .65s cubic-bezier(.2,.7,.2,1)}
 .audit-example-result{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:25px}
 .audit-example-score small{display:block;color:#7892a3;font:9px ui-monospace,monospace;letter-spacing:.12em}
 .audit-example-score strong{display:block;margin-top:7px;color:#f2f8fb;font-size:clamp(36px,5vw,54px);letter-spacing:-.06em}
@@ -846,3 +846,13 @@ html.reduce-motion .chibi{animation:none!important}
 .filter-chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px 4px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:.9em;cursor:pointer}
 .filter-chip:hover,.filter-chip:focus-visible{border-color:rgba(53,223,202,.6)}
 .filter-chip-x{opacity:.7;font-size:1.1em;line-height:1}
+
+/* Microinteractions: press feedback, pop-in, shake, smooth accordions */
+@keyframes hg-pop-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+@keyframes hg-shake{0%,100%{transform:translateX(0)}17%{transform:translateX(-10px)}33%{transform:translateX(10px)}50%{transform:translateX(-6px)}67%{transform:translateX(6px)}83%{transform:translateX(-3px)}}
+.hg-shake{animation:hg-shake .4s ease-in-out}
+button:not(:disabled),.button,[role="button"]{transition-property:transform,border-color,box-shadow,background-color,color,opacity;transition-duration:.18s}
+button:not(:disabled):active,.button:active,[role="button"]:active{transform:scale(.97);transition-duration:.08s}
+:root{interpolate-size:allow-keywords}
+@supports (interpolate-size:allow-keywords){details::details-content{height:0;overflow:clip;transition:height .28s ease,content-visibility .28s allow-discrete}details[open]::details-content{height:auto}}
+@media(prefers-reduced-motion:reduce){.hg-shake{animation:none}button:not(:disabled):active,.button:active,[role="button"]:active{transform:none}details::details-content{transition:none}.audit-example-meter span{transition:none}}
