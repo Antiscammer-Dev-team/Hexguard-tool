@@ -124,8 +124,42 @@ export function runIncidentRollback(
   options: { actorJoinedAt?: number | null } = {},
 ): Promise<AntiNukeActionResult> {
   return withGuildRollbackLock(guild.id, () =>
-    runIncidentRollbackUnlocked(guild, executorId, caseRecord, settings, inputResult, options),
+    withRollbackTimeout(
+      runIncidentRollbackUnlocked(guild, executorId, caseRecord, settings, inputResult, options),
+      ROLLBACK_TIMEOUT_MS,
+      () => ({
+        ...inputResult,
+        reason:
+          inputResult.reason +
+          ' Automatic rollback did not finish within ' +
+          ROLLBACK_TIMEOUT_MS / 1000 +
+          ' s; the server lock was released. Check the case and use a manual restore if needed.',
+      }),
+    ),
   );
+}
+
+export const ROLLBACK_TIMEOUT_MS = 90_000;
+
+/**
+ * Caps how long one rollback may hold the per-guild lock. The underlying work is not cancelled
+ * (Discord calls cannot be aborted safely), but later rollbacks are no longer blocked by it.
+ */
+export function withRollbackTimeout<T>(
+  work: Promise<T>,
+  ms: number,
+  onTimeout: () => T,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => {
+      console.warn('Incident rollback timed out after ' + ms + ' ms; releasing guild lock.');
+      resolve(onTimeout());
+    }, ms);
+    timer.unref?.();
+  });
+  work.catch(() => undefined);
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
 async function runIncidentRollbackUnlocked(

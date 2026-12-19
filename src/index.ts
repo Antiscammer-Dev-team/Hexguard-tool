@@ -499,15 +499,82 @@ async function containBurstAccomplices(
 ): Promise<BurstAccomplice[]> {
   const ids = (alert.burstActorIds ?? []).filter((id) => id !== primaryActorId);
   if (!ids.length) return [];
-  const results = await Promise.all(
-    ids.map((id) =>
-      containBurstAccomplice(guild, id, settings, actionSettings, alert).catch((error) => {
-        console.warn('Burst accomplice containment failed in ' + guild.id + ':', error);
-        return null;
-      }),
+  // Batches of 5 keep a big burst from hitting Discord's rate limits all at once.
+  const contained: BurstAccomplice[] = [];
+  for (const batch of chunkIds(ids, BURST_CONTAIN_BATCH_SIZE)) {
+    const results = await Promise.all(
+      batch.map((id) =>
+        containBurstAccomplice(guild, id, settings, actionSettings, alert).catch((error) => {
+          console.warn('Burst accomplice containment failed in ' + guild.id + ':', error);
+          return null;
+        }),
+      ),
+    );
+    contained.push(...results.filter((item): item is BurstAccomplice => item !== null));
+  }
+  return contained;
+}
+
+export const BURST_CONTAIN_BATCH_SIZE = 5;
+export const BURST_DM_SUMMARY_THRESHOLD = 3;
+
+export function chunkIds<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/** One owner DM (and log post) listing every accomplice case, with up to 20 Undo buttons. */
+async function notifyBurstSummary(
+  guild: Guild,
+  settings: Awaited<ReturnType<typeof getAntiNukeSettings>>,
+  finished: { item: BurstAccomplice; result: AntiNukeActionResult }[],
+  primaryCaseNumber: number | null,
+) {
+  const locale = guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
+  const lines = finished.map(
+    ({ item, result }) =>
+      (item.caseRecord ? '#' + item.caseRecord.caseNumber : '—') +
+      ' · <@' +
+      item.actorId +
+      '> · ' +
+      result.status +
+      ' · ' +
+      result.action,
+  );
+  const embed = new EmbedBuilder()
+    .setColor(0xe67e22)
+    .setTitle(
+      locale === 'es'
+        ? 'Hexguard · ' + finished.length + ' cuentas más contenidas (ataque con varias cuentas)'
+        : 'Hexguard · ' + finished.length + ' more accounts contained (multi-actor attack)',
+    )
+    .setDescription(
+      (primaryCaseNumber !== null
+        ? (locale === 'es' ? 'Caso principal: #' : 'Main case: #') + primaryCaseNumber + '\n'
+        : '') + lines.join('\n').slice(0, 3900),
+    )
+    .setTimestamp(new Date());
+  const undoable = finished
+    .filter(
+      ({ item, result }) => item.caseRecord && result.status === 'applied' && result.reversible,
+    )
+    .slice(0, 20);
+  const components = chunkIds(undoable, 5).map((row) =>
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      ...row.map(({ item }) =>
+        new ButtonBuilder()
+          .setCustomId('antinuke:undo:' + item.caseRecord!.id)
+          .setLabel((locale === 'es' ? 'Deshacer #' : 'Undo #') + item.caseRecord!.caseNumber)
+          .setStyle(ButtonStyle.Secondary),
+      ),
     ),
   );
-  return results.filter((item): item is BurstAccomplice => item !== null);
+  const logChannel = settings.logChannelId ? guild.channels.cache.get(settings.logChannelId) : null;
+  if (logChannel?.isTextBased() && 'send' in logChannel)
+    await logChannel.send({ embeds: [embed] }).catch(() => undefined);
+  const owner = await guild.fetchOwner();
+  await owner.send({ embeds: [embed], components });
 }
 
 /** Runs the accomplice's rollback (serialized per guild by the runner) and DMs the owner its case. */
@@ -516,6 +583,7 @@ async function rollbackBurstAccomplice(
   settings: Awaited<ReturnType<typeof getAntiNukeSettings>>,
   accomplice: BurstAccomplice,
   primaryCaseNumber: number | null,
+  notify = true,
 ) {
   let result = accomplice.result;
   const { caseRecord } = accomplice;
@@ -524,7 +592,7 @@ async function rollbackBurstAccomplice(
       actorJoinedAt: accomplice.member?.joinedTimestamp ?? null,
     });
   }
-  if (!caseRecord) return result;
+  if (!caseRecord || !notify) return result;
   const locale = guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
   const embed = new EmbedBuilder()
     .setColor(0xe67e22)
@@ -720,6 +788,28 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
     const severity = preNuke ? ('S1' as const) : getAntiNukeSeverity(alert);
     if (preNuke)
       console.warn('Pre-nuke chain in ' + guild.id + ': new privileged account added a bot');
+    // Act first, persist second: database latency must never delay stopping the attacker.
+    let containResult: AntiNukeActionResult | null = null;
+    let burstAccomplices: BurstAccomplice[] = [];
+    if (actionPlan.status === 'applied' && !testMode) {
+      containResult = await executeAntiNukeAction(
+        actionSettings,
+        executor,
+        guild,
+        'Hexguard Anti-nuke (' + alert.kind + ')',
+      );
+      // A 429/5xx must not burn the cooldown: let the attacker's next event retry containment.
+      if (containResult.status === 'blocked' && containResult.transient)
+        antiNukeWindow.releaseAction(guild.id, executorId);
+      // Stop every burst actor before any (slow) rollback starts.
+      burstAccomplices = await containBurstAccomplices(
+        guild,
+        settings,
+        actionSettings,
+        alert,
+        executorId,
+      );
+    }
     const caseRecord = await createAntiNukeCase({
       guildId: guild.id,
       executorId,
@@ -754,27 +844,12 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
           scheduleAnalysisReport(guild, policy, event);
         });
     }
-    let burstAccomplices: BurstAccomplice[] = [];
     let actionResult = actionPlan;
     if (actionPlan.status === 'applied' && !testMode) {
       if (!caseRecord) {
         // Contain first, log second: a storage outage (e.g. a paused free-tier database) must
         // never stop Hexguard from stopping an active nuke. Rollback needs a case, so it is skipped.
-        actionResult = await executeAntiNukeAction(
-          actionSettings,
-          executor,
-          guild,
-          'Hexguard Anti-nuke (case storage unavailable)',
-        );
-        if (actionResult.status === 'blocked' && actionResult.transient)
-          antiNukeWindow.releaseAction(guild.id, executorId);
-        burstAccomplices = await containBurstAccomplices(
-          guild,
-          settings,
-          actionSettings,
-          alert,
-          executorId,
-        );
+        actionResult = containResult!;
         actionResult = {
           ...actionResult,
           reason:
@@ -785,23 +860,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
           'Anti-nuke case storage unavailable in ' + guild.id + '; contained without a case.',
         );
       } else {
-        actionResult = await executeAntiNukeAction(
-          actionSettings,
-          executor,
-          guild,
-          'Hexguard Anti-nuke case #' + caseRecord.caseNumber,
-        );
-        // A 429/5xx must not burn the cooldown: let the attacker's next event retry containment.
-        if (actionResult.status === 'blocked' && actionResult.transient)
-          antiNukeWindow.releaseAction(guild.id, executorId);
-        // Stop every burst actor before any (slow) rollback starts.
-        burstAccomplices = await containBurstAccomplices(
-          guild,
-          settings,
-          actionSettings,
-          alert,
-          executorId,
-        );
+        actionResult = containResult!;
         if (actionResult.status === 'applied' && settings.rollbackMode !== 'off') {
           actionResult = await runIncidentRollback(
             guild,
@@ -827,14 +886,25 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
     const accomplices = burstAccomplices.map((item) => item.actorId);
     if (burstAccomplices.length)
       void (async () => {
-        for (const item of burstAccomplices)
-          await rollbackBurstAccomplice(
+        // More than 3 accomplices: one summary DM instead of one DM per case.
+        const perCase = burstAccomplices.length <= BURST_DM_SUMMARY_THRESHOLD;
+        const finished: { item: BurstAccomplice; result: AntiNukeActionResult }[] = [];
+        for (const item of burstAccomplices) {
+          const result = await rollbackBurstAccomplice(
             guild,
             settings,
             item,
             caseRecord?.caseNumber ?? null,
-          ).catch((error) =>
-            console.warn('Burst accomplice rollback failed in ' + guild.id + ':', error),
+            perCase,
+          ).catch((error) => {
+            console.warn('Burst accomplice rollback failed in ' + guild.id + ':', error);
+            return item.result;
+          });
+          finished.push({ item, result });
+        }
+        if (!perCase)
+          await notifyBurstSummary(guild, settings, finished, caseRecord?.caseNumber ?? null).catch(
+            (error) => console.warn('Burst summary DM failed in ' + guild.id + ':', error),
           );
       })();
     const locale = guild.preferredLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
