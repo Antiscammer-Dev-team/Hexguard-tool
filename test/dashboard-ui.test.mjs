@@ -143,14 +143,15 @@ describe("dashboard security summary", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     const { document } = dom.window;
     const retention = document.getElementById("audit-history-retention");
-    expect(retention.value).toBe("0");
-    retention.value = "180";
+    // Legacy "keep forever" (0) is shown as the new bounded default.
+    expect(retention.value).toBe("90");
+    retention.value = "30";
     retention.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     expect(document.getElementById("unsaved-bar").hidden).toBe(false);
     document.getElementById("save-changes").click();
     await new Promise(resolve => setTimeout(resolve, 0));
     const saveCall = calls.find(call => call.url === "/api/guilds/123/settings" && call.options.method === "PATCH");
-    expect(JSON.parse(saveCall.options.body).audit_history_retention_days).toBe(180);
+    expect(JSON.parse(saveCall.options.body).audit_history_retention_days).toBe(30);
     dom.window.close();
   });
 

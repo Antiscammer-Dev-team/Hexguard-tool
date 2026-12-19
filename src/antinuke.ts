@@ -210,6 +210,26 @@ const COMPOSITE_KINDS: ReadonlySet<AntiNukeEventKind> = new Set<AntiNukeEventKin
   'ban-kick',
   'webhook-create',
 ]);
+/**
+ * Slow split-vector nukes: destructive actions by one executor across kinds, counted per hour.
+ * Only destructive kinds count (not creates/edits) so normal setup work never trips it.
+ */
+export const HOURLY_COMPOSITE_THRESHOLD = 16;
+const HOURLY_COMPOSITE_KINDS: ReadonlySet<AntiNukeEventKind> = new Set<AntiNukeEventKind>([
+  'channel-delete',
+  'role-delete',
+  'ban-kick',
+]);
+/**
+ * Multi-actor nukes: several compromised non-trusted accounts each stay under their own limits.
+ * Channel/role deletions by all non-trusted actors in a guild are summed per window; the breaker
+ * only fires when at least 2 different actors contributed (one actor is already covered above).
+ */
+export const GUILD_BURST_THRESHOLD = 6;
+const GUILD_BURST_KINDS: ReadonlySet<AntiNukeEventKind> = new Set<AntiNukeEventKind>([
+  'channel-delete',
+  'role-delete',
+]);
 const MAX_TRACKED_KEYS = 5000;
 const COOLDOWN_RETENTION_MS = 24 * HOUR_MS;
 
@@ -220,6 +240,7 @@ export function hourlyThreshold(windowThreshold: number) {
 export class AntiNukeWindow {
   private readonly events = new Map<string, number[]>();
   private readonly hourly = new Map<string, number[]>();
+  private readonly guildBursts = new Map<string, { time: number; executorId: string }[]>();
   private readonly lastAlerts = new Map<string, number>();
   private readonly lastActions = new Map<string, number>();
   private lastPrune = 0;
@@ -227,7 +248,11 @@ export class AntiNukeWindow {
   /** Drops stale keys so long-running processes don't grow these maps forever. */
   private prune(now: number, windowMs: number) {
     const total =
-      this.events.size + this.hourly.size + this.lastAlerts.size + this.lastActions.size;
+      this.events.size +
+      this.hourly.size +
+      this.guildBursts.size +
+      this.lastAlerts.size +
+      this.lastActions.size;
     if (total < MAX_TRACKED_KEYS && now - this.lastPrune < HOUR_MS) return;
     this.lastPrune = now;
     for (const [key, times] of this.events) {
@@ -235,6 +260,9 @@ export class AntiNukeWindow {
     }
     for (const [key, times] of this.hourly) {
       if (!times.some((time) => now - time < HOUR_MS)) this.hourly.delete(key);
+    }
+    for (const [key, samples] of this.guildBursts) {
+      if (!samples.some((sample) => now - sample.time < windowMs)) this.guildBursts.delete(key);
     }
     // Cooldowns are capped well below a day, so older entries can never block anything.
     for (const map of [this.lastAlerts, this.lastActions]) {
@@ -287,13 +315,41 @@ export class AntiNukeWindow {
     hour.push(now);
     this.hourly.set(key, hour.slice(-MAX_HOURLY_SAMPLES));
     const perHour = hourlyThreshold(threshold);
-    const hourlyHit = !immediate && timestamps.length < threshold && hour.length >= perHour;
-    const compositeHit =
-      !immediate &&
-      timestamps.length < threshold &&
+    let hourlyCompositeCount = 0;
+    if (HOURLY_COMPOSITE_KINDS.has(kind)) {
+      const hourlyCompositeKey = guildId + ':' + executorId + ':*';
+      const hc = (this.hourly.get(hourlyCompositeKey) ?? []).filter((time) => now - time < HOUR_MS);
+      hc.push(now);
+      this.hourly.set(hourlyCompositeKey, hc.slice(-MAX_HOURLY_SAMPLES));
+      hourlyCompositeCount = hc.length;
+    }
+    let burstCount = 0;
+    let burstActors = 0;
+    if (GUILD_BURST_KINDS.has(kind)) {
+      const burst = (this.guildBursts.get(guildId) ?? []).filter(
+        (sample) => now - sample.time < windowMs,
+      );
+      burst.push({ time: now, executorId });
+      this.guildBursts.set(guildId, burst.slice(-MAX_HOURLY_SAMPLES));
+      burstCount = burst.length;
+      burstActors = new Set(burst.map((sample) => sample.executorId)).size;
+    }
+    const underWindow = !immediate && timestamps.length < threshold;
+    const hourlyHit = underWindow && hour.length >= perHour;
+    const compositeHit = underWindow && !hourlyHit && compositeCount >= COMPOSITE_THRESHOLD;
+    const hourlyCompositeHit =
+      underWindow &&
       !hourlyHit &&
-      compositeCount >= COMPOSITE_THRESHOLD;
-    if (!immediate && timestamps.length < threshold && !hourlyHit && !compositeHit) {
+      !compositeHit &&
+      hourlyCompositeCount >= HOURLY_COMPOSITE_THRESHOLD;
+    const guildBurstHit =
+      underWindow &&
+      !hourlyHit &&
+      !compositeHit &&
+      !hourlyCompositeHit &&
+      burstActors >= 2 &&
+      burstCount >= GUILD_BURST_THRESHOLD;
+    if (underWindow && !hourlyHit && !compositeHit && !hourlyCompositeHit && !guildBurstHit) {
       return { alert: null, qualified: false, event: null };
     }
 
@@ -302,9 +358,25 @@ export class AntiNukeWindow {
       executorId,
       targetId,
       kind,
-      count: hourlyHit ? hour.length : compositeHit ? compositeCount : timestamps.length,
-      threshold: hourlyHit ? perHour : compositeHit ? COMPOSITE_THRESHOLD : threshold,
-      windowSeconds: hourlyHit ? HOUR_MS / 1000 : settings.windowSeconds,
+      count: hourlyHit
+        ? hour.length
+        : compositeHit
+          ? compositeCount
+          : hourlyCompositeHit
+            ? hourlyCompositeCount
+            : guildBurstHit
+              ? burstCount
+              : timestamps.length,
+      threshold: hourlyHit
+        ? perHour
+        : compositeHit
+          ? COMPOSITE_THRESHOLD
+          : hourlyCompositeHit
+            ? HOURLY_COMPOSITE_THRESHOLD
+            : guildBurstHit
+              ? GUILD_BURST_THRESHOLD
+              : threshold,
+      windowSeconds: hourlyHit || hourlyCompositeHit ? HOUR_MS / 1000 : settings.windowSeconds,
       immediate,
     };
     const lastAlert = this.lastAlerts.get(key);
@@ -342,10 +414,17 @@ export class AntiNukeWindow {
 
   /** Number of tracked keys across all maps (for tests and diagnostics). */
   get trackedKeys() {
-    return this.events.size + this.hourly.size + this.lastAlerts.size + this.lastActions.size;
+    return (
+      this.events.size +
+      this.hourly.size +
+      this.guildBursts.size +
+      this.lastAlerts.size +
+      this.lastActions.size
+    );
   }
 
   clearGuild(guildId: string) {
+    this.guildBursts.delete(guildId);
     for (const key of this.events.keys()) {
       if (key.startsWith(guildId + ':')) this.events.delete(key);
     }

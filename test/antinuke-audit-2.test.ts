@@ -113,7 +113,9 @@ describe('Anti-nuke audit findings, second report (2026-12-19)', () => {
     expect(w.trackedKeys).toBeGreaterThanOrEqual(100);
     const day = 24 * 60 * 60 * 1000;
     w.recordEvent('g2', 'x', 'channel-delete', s, 2 * day);
-    expect(w.trackedKeys).toBeLessThanOrEqual(3);
+    // One channel-delete tracks: per-kind window + composite window, per-kind hour +
+    // composite hour (audit 3), and the guild burst window (audit 3).
+    expect(w.trackedKeys).toBeLessThanOrEqual(5);
   });
 
   it('cookie decoding never throws on malformed percent sequences', () => {

@@ -134,8 +134,6 @@ describe('v0.2 configuration audit', () => {
       'automod-pack',
       'staff-2fa',
       'scam-tips',
-      'threatnet',
-      'appeal',
       'security',
     ]);
   });

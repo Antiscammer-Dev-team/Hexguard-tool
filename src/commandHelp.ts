@@ -28,8 +28,6 @@ const CATEGORY_INFO: Record<
       'automod-phishing',
       'ghost-pings',
       'automod-pack',
-      'threatnet',
-      'appeal',
     ],
   },
   recovery: {

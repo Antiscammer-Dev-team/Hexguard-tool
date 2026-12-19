@@ -50,7 +50,6 @@ Nukes rarely come alone. These layers cover the other common attacks:
 - **Vanity URL watch:** a changed vanity URL is logged and the owner gets recovery steps. Bots can't set a vanity URL, so Hexguard doesn't claim to restore it.
 - **Compromised staff:** the same link or text posted across several channels in a minute is deleted, the sender is timed out, and the owner gets password and 2FA advice.
 - **Scam links:** `/automod-pack` installs a native Discord AutoMod rule against masked links, look-alike domains and free-nitro bait. It works even if Hexguard is offline. QR-login and fake "verify" links are caught too.
-- **Threat network (opt-in):** servers can share bans of nukers, raiders and scammers. Sharing is off by default and the default action is an alert, not a ban. Only user ID, server ID and category are stored, never messages. Reports expire after 180 days, and anyone flagged can `/appeal`.
 
 ## Questions we'd love feedback on
 

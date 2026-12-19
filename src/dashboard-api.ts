@@ -605,8 +605,7 @@ export function isMissingGuildDataTableError(error: unknown) {
 }
 
 const GUILD_DATA_TABLES = [
-  'threat_reports',
-  'threat_network_settings',
+  'guild_departures',
   'ban_evasion_signals',
   'ban_evasion_settings',
   'restore_delegates',
@@ -652,6 +651,81 @@ export async function deleteGuildData(guildId: string) {
     }
   }
   return { deletedTables, skippedTables };
+}
+
+/** Grace period before a server's data is purged after Hexguard is removed from it. */
+export const GUILD_DEPARTURE_GRACE_DAYS = 14;
+/** Upper bounds for data that previously had no automatic expiry (days). */
+export const RETENTION_LIMIT_DAYS = {
+  auditHistory: 90,
+  closedTickets: 90,
+  dashboardChangeHistory: 180,
+  botScreeningCases: 180,
+} as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isoDaysAgo = (days: number, now: number) => new Date(now - days * DAY_MS).toISOString();
+
+/** Records that Hexguard left a server; its data is purged after the grace period. */
+export async function markGuildDeparture(guildId: string, now = Date.now()) {
+  await db('guild_departures?on_conflict=guild_id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ guild_id: guildId, left_at: new Date(now).toISOString() }),
+  });
+}
+
+/** Hexguard was re-added inside the grace period: cancel the scheduled purge. */
+export async function clearGuildDeparture(guildId: string) {
+  await db('guild_departures?guild_id=eq.' + encodeURIComponent(guildId), {
+    method: 'DELETE',
+    headers: { Prefer: 'return=minimal' },
+  });
+}
+
+/** Deletes all data of servers Hexguard left more than GUILD_DEPARTURE_GRACE_DAYS ago. */
+export async function purgeDepartedGuilds(
+  isStillMember: (guildId: string) => boolean,
+  now = Date.now(),
+) {
+  const rows = (await db(
+    'guild_departures?left_at=lt.' +
+      encodeURIComponent(isoDaysAgo(GUILD_DEPARTURE_GRACE_DAYS, now)) +
+      '&select=guild_id&limit=200',
+  )) as { guild_id: string }[] | null;
+  const purged: string[] = [];
+  for (const row of rows ?? []) {
+    if (isStillMember(row.guild_id)) {
+      await clearGuildDeparture(row.guild_id);
+      continue;
+    }
+    await deleteGuildData(row.guild_id);
+    purged.push(row.guild_id);
+  }
+  return purged;
+}
+
+/** Scheduled purge of records past their bounded retention. Missing tables are skipped. */
+export async function purgeExpiredRetentionData(now = Date.now()) {
+  const jobs: [string, string, number][] = [
+    ['audit_history', 'created_at', RETENTION_LIMIT_DAYS.auditHistory],
+    // Open tickets are kept; transcripts go with their case through the FK cascade.
+    ['tickets_cases', 'closed_at', RETENTION_LIMIT_DAYS.closedTickets],
+    ['dashboard_change_history', 'created_at', RETENTION_LIMIT_DAYS.dashboardChangeHistory],
+    ['bot_screening_cases', 'created_at', RETENTION_LIMIT_DAYS.botScreeningCases],
+  ];
+  const purged: string[] = [];
+  for (const [table, column, days] of jobs) {
+    try {
+      await db(table + '?' + column + '=lt.' + encodeURIComponent(isoDaysAgo(days, now)), {
+        method: 'DELETE',
+        headers: { Prefer: 'return=minimal' },
+      });
+      purged.push(table);
+    } catch (error) {
+      if (!isMissingGuildDataTableError(error)) throw error;
+    }
+  }
+  return purged;
 }
 
 export type GuildSnapshotSettingsRecord = {
@@ -813,22 +887,6 @@ export async function deleteUserData(userId: string) {
       path: 'raid_events?actor_id=eq.' + id,
       method: 'PATCH',
       body: { actor_id: 'deleted-user' },
-    },
-    {
-      label: 'threat_reports reported user',
-      path: 'threat_reports?user_id=eq.' + id,
-      method: 'DELETE',
-    },
-    {
-      label: 'threat_reports reporter reference',
-      path: 'threat_reports?reported_by=eq.' + id,
-      method: 'PATCH',
-      body: { reported_by: 'deleted-user' },
-    },
-    {
-      label: 'threat_appeals user',
-      path: 'threat_appeals?user_id=eq.' + id,
-      method: 'DELETE',
     },
     {
       label: 'restore_delegates user',
@@ -2853,10 +2911,10 @@ export function startDashboardServer(
               ? normalizeAuditHistoryRetentionDays(previous.audit_history_retention_days)
               : data.audit_history_retention_days;
           if (!isAuditHistoryRetentionDays(retentionDays)) {
-            json(res, 400, { error: 'Audit history retention must be 0, 30, 90, 180 or 365 days' });
+            json(res, 400, { error: 'Audit history retention must be 30 or 90 days' });
             return;
           }
-          if (!retentionColumnAvailable && retentionDays !== 0) {
+          if (!retentionColumnAvailable && retentionDays !== DEFAULT_AUDIT_HISTORY_RETENTION_DAYS) {
             json(res, 409, {
               error:
                 'Apply supabase/audit-history-retention.sql before enabling automatic audit-history expiry',

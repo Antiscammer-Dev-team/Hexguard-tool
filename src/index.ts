@@ -6,11 +6,6 @@ import { handleTicketStaffRoleMenu, TICKET_STAFF_ROLES_ID } from './tickets-inte
 import { handleInviteAuditComponent, handleNewCommands } from './new-commands.js';
 import { dmHelpReply, handleUserAppCommand } from './user-app.js';
 import { handleAutocomplete } from './autocomplete.js';
-import {
-  handleAppealCommand,
-  handleThreatNetCommand,
-  registerThreatNetwork,
-} from './threat-network.js';
 import { handleHardeningButton, handleHardeningCommand, registerHardening } from './hardening.js';
 import {
   handleHardening2Button,
@@ -46,6 +41,10 @@ import {
   getAntiNukeCaseById,
   addAntiNukeTrustedUser,
   deleteExpiredAntiNukeCases,
+  clearGuildDeparture,
+  markGuildDeparture,
+  purgeDepartedGuilds,
+  purgeExpiredRetentionData,
   getGhostPingSettings,
   saveGhostPingSettings,
   recordDashboardChange,
@@ -268,6 +267,16 @@ client.once(Events.ClientReady, async (c) => {
   };
   purgeExpiredCounterSamples();
   setInterval(purgeExpiredCounterSamples, 60 * 60 * 1000).unref();
+  const runRetentionPurges = () => {
+    void purgeExpiredRetentionData().catch((error) => {
+      console.error('Bounded data retention purge failed:', error);
+    });
+    void purgeDepartedGuilds((guildId) => c.guilds.cache.has(guildId)).catch((error) => {
+      console.error('Departed-server data purge failed:', error);
+    });
+  };
+  runRetentionPurges();
+  setInterval(runRetentionPurges, 6 * 60 * 60 * 1000).unref();
   const maintainSocQueue = () => {
     void purgeExpiredSocQueueMessages(c).catch((error) => {
       console.error('SOC queue 45-day retention cleanup failed:', error);
@@ -2497,11 +2506,6 @@ client.on(Events.InteractionCreate, async (i) => {
     await handleFoundingCommand(i);
     return;
   }
-  if (i.commandName === 'appeal') {
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
-    await handleAppealCommand(i);
-    return;
-  }
   if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
     await i.reply({
       content: i.locale.toLowerCase().startsWith('es')
@@ -2654,7 +2658,6 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleNewCommands(i)) return;
     if (await handleHardeningCommand(i)) return;
     if (await handleHardening2Command(i)) return;
-    if (await handleThreatNetCommand(i)) return;
     if (await handleBotScreeningCommand(i)) return;
     if (await handlePlaybookCommand(i)) return;
     if (await handleSocQueueCommand(i)) return;
@@ -3302,5 +3305,14 @@ registerMessageFloodProtection(client);
 registerBotScreening(client);
 registerHardening(client);
 registerHardening2(client);
-registerThreatNetwork(client);
+client.on(Events.GuildDelete, (guild) => {
+  // Discord also emits GuildDelete for outages: only a real removal is unavailable=false.
+  if (guild.available === false) return;
+  void markGuildDeparture(guild.id).catch((error) => {
+    console.error('Could not schedule data purge for departed server ' + guild.id + ':', error);
+  });
+});
+client.on(Events.GuildCreate, (guild) => {
+  void clearGuildDeparture(guild.id).catch(() => undefined);
+});
 client.login(token);

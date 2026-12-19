@@ -17,6 +17,7 @@ import type { AntiNukeSettings } from './antinuke.js';
 import type { AntiNukeActionResult } from './antinuke-actions.js';
 import {
   IncidentAuditJournal,
+  cleanupIncidentMessages,
   cleanupIncidentResources,
   planIncidentRollback,
   restoreIncidentStructure,
@@ -262,17 +263,21 @@ export async function runIncidentRollback(
   if (!automaticSnapshotId || !rollbackCaseSaved) {
     failures.push('Rollback skipped: the mandatory pre-rollback snapshot could not be persisted.');
   } else {
-    const cleaned = await cleanupIncidentResources(guild, rollbackPlan);
-    Object.assign(cleanup, cleaned);
-    failures.push(...cleaned.failures);
+    // Structure first (attacker channels/roles out, deleted ones back), messages last.
+    const cleaned = await cleanupIncidentResources(guild, rollbackPlan, { messages: false });
     if (settings.rollbackMode === 'cleanup_and_restore') {
       restoration = await restoreIncidentStructure(
         guild,
         rollbackPlan,
         preIncidentSnapshot?.snapshot ?? null,
       );
-      failures.push(...restoration.failures);
     }
+    const resourceFailures = cleaned.failures.length;
+    await cleanupIncidentMessages(guild, rollbackPlan, cleaned);
+    Object.assign(cleanup, cleaned);
+    failures.push(...cleaned.failures.slice(0, resourceFailures));
+    if (restoration) failures.push(...restoration.failures);
+    failures.push(...cleaned.failures.slice(resourceFailures));
   }
   const deletedRoleIds = new Set(
     rollbackPlan.restore

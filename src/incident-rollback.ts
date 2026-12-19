@@ -234,6 +234,8 @@ export type IncidentCleanupReport = {
   stickersDeleted: number;
   messagesDeleted: number;
   failures: string[];
+  /** Targets left alone on purpose (e.g. Hexguard was never granted that permission). */
+  skipped?: string[];
 };
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -242,7 +244,13 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function cleanupIncidentResources(
   guild: Guild,
   plan: IncidentRollbackPlan,
-  options: { delayMs?: number; now?: number } = {},
+  options: {
+    delayMs?: number;
+    now?: number;
+    /** false = only resources; run cleanupIncidentMessages after restoring structure. */
+    messages?: boolean;
+    messageBudgetMs?: number;
+  } = {},
 ): Promise<IncidentCleanupReport> {
   const report: IncidentCleanupReport = {
     channelsDeleted: 0,
@@ -253,6 +261,7 @@ export async function cleanupIncidentResources(
     stickersDeleted: 0,
     messagesDeleted: 0,
     failures: [],
+    skipped: [],
   };
   const delayMs = Math.max(150, options.delayMs ?? 350);
   const reason = 'Hexguard automatic post-incident rollback for actor ' + plan.actorId;
@@ -266,6 +275,20 @@ export async function cleanupIncidentResources(
   const canManageGuild = Boolean(bot?.permissions.has(PermissionFlagsBits.ManageGuild));
 
   for (const target of plan.cleanup) {
+    // The default invite never asks for Manage Server / Manage Expressions: skip quietly
+    // instead of logging a failure and burning a Discord request on a guaranteed 403.
+    const optionalPermission =
+      target.resource === 'invite'
+        ? canManageGuild
+        : target.resource === 'emoji' || target.resource === 'sticker'
+          ? canManageGuildExpressions
+          : true;
+    if (!optionalPermission) {
+      report.skipped!.push(
+        target.resource + ' ' + target.id + ': Hexguard does not have that permission',
+      );
+      continue;
+    }
     try {
       if (target.resource === 'channel') {
         if (!canManageChannels) throw new Error('Missing Manage Channels');
@@ -338,16 +361,48 @@ export async function cleanupIncidentResources(
     await wait(delayMs);
   }
 
+  if (options.messages === false) return report;
+  return cleanupIncidentMessages(guild, plan, report, options);
+}
+
+const DISCORD_EPOCH = 1420070400000n;
+function snowflakeTime(id: string | null | undefined) {
+  if (!id || !/^\d+$/.test(id)) return null;
+  return Number((BigInt(id) >> 22n) + DISCORD_EPOCH);
+}
+
+/**
+ * Deletes the actor's messages from the incident window. Runs after structure restore, only
+ * sweeps channels whose last message is inside/after the window, and stops at a time budget.
+ */
+export async function cleanupIncidentMessages(
+  guild: Guild,
+  plan: IncidentRollbackPlan,
+  report: IncidentCleanupReport,
+  options: { delayMs?: number; now?: number; messageBudgetMs?: number } = {},
+): Promise<IncidentCleanupReport> {
+  const delayMs = Math.max(150, options.delayMs ?? 350);
+  const budgetMs = options.messageBudgetMs ?? 20_000;
+  const startedAt = Date.now();
+  const reason = 'Hexguard automatic post-incident rollback for actor ' + plan.actorId;
   await guild.channels.fetch().catch((error) => {
     report.failures.push(
       'Could not fetch guild channels for message cleanup: ' +
         (error instanceof Error ? error.message : 'Discord API error'),
     );
   });
-  const channels = [...guild.channels.cache.values()].filter(
-    (channel) => channel.isTextBased() && 'messages' in channel,
-  );
+  const channels = [...guild.channels.cache.values()].filter((channel) => {
+    if (!channel.isTextBased() || !('messages' in channel)) return false;
+    const last = snowflakeTime((channel as { lastMessageId?: string | null }).lastMessageId);
+    // Unknown last message: keep it (safe). Quiet since before the incident: nothing to delete.
+    return last === null || last >= plan.startAt;
+  });
   for (const channel of channels) {
+    if (Date.now() - startedAt > budgetMs) {
+      report.skipped = report.skipped ?? [];
+      report.skipped.push('message cleanup stopped at the time budget');
+      break;
+    }
     try {
       const messages = await (
         channel as typeof channel & {

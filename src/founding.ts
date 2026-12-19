@@ -19,7 +19,8 @@ import { isAppOwner, readAnnouncerConfig } from './release-announcer.js';
  */
 export const FOUNDING_TOTAL = 100;
 export const FOUNDING_KEY_PREFIX = 'founding:';
-export const FOUNDING_HOLD_DAYS = 7;
+/** The public counter stays hidden until this many spots are taken (a visible 0/100 reads as empty). */
+export const FOUNDING_COUNTER_MIN_TAKEN = 10;
 export const DEFAULT_FOUNDING_CHANNEL_NAME = 'founding-servers';
 const CACHE_MS = 60 * 1000;
 const EMBED_TITLE = 'Founding 100';
@@ -194,27 +195,28 @@ export function buildFoundingEmbed(status: FoundingStatus): EmbedBuilder {
     .setColor(0x00e5ff)
     .setDescription(
       [
-        emoji('shieldOk') +
-          ' **' +
-          status.left +
-          '/' +
-          status.total +
-          ' spots left**  `' +
-          '█'.repeat(bar) +
-          '░'.repeat(20 - bar) +
-          '`',
-        '',
+        ...(status.taken >= FOUNDING_COUNTER_MIN_TAKEN
+          ? [
+              emoji('shieldOk') +
+                ' **' +
+                status.left +
+                '/' +
+                status.total +
+                ' spots left**  `' +
+                '█'.repeat(bar) +
+                '░'.repeat(20 - bar) +
+                '`',
+              '',
+            ]
+          : []),
         'The first 100 servers that run Hexguard and help shape it.',
         '',
         emoji('ok') + ' Free Premium for 1 year when paid tiers launch',
         emoji('verified') + ' "Founding Server" badge',
-        emoji('info') + ' A direct channel with the developer',
         emoji('key') + ' A vote on upcoming features',
         '',
         'Hexguard stays free and open source. Premium will only add extras on top.',
-        'Spots are real and counted live. When an invited server is offered a spot, it is held for ' +
-          FOUNDING_HOLD_DAYS +
-          ' days.',
+        'Spots are real: each one is a server running Hexguard. There is no deadline.',
         '',
         'How to join: open a ticket in #🛟┃support or see https://hexguard.pages.dev/founding',
       ].join('\n'),

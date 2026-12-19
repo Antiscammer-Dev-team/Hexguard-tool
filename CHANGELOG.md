@@ -2,6 +2,15 @@
 
 All notable changes to Hexguard are documented here.
 
+## 2026-12-19 — Third audit (Grok) + data retention
+
+- Removed the threat network (`/threatnet`, `/appeal`, its code, docs and tables). Migration `supabase/retention-and-departures.sql` drops its tables and deletes all stored reports and appeals.
+- Hexguard now deletes a server's data automatically 14 days after it is removed (re-adding it cancels this).
+- Bounded retention, purged every 6 hours: audit history 90 days by default (30 optional, no unlimited option), closed tickets and their transcripts 90 days, dashboard change history and Bot Screening cases 180 days. Privacy policy v1.8.
+- Anti-nuke: an hourly destructive-action cap per actor, and a server-wide breaker for channel/role deletions by 2 or more non-trusted actors.
+- Rollback: structure is restored before message cleanup; message cleanup only sweeps recently active channels and has a time budget; invite/emoji/sticker cleanup is skipped quietly when Hexguard was never given that permission.
+- Website: uncut nuke-to-restore test video on the homepage; the Founding counter shows only from 10 claimed spots; removed the "direct channel" and "held for 7 days" lines; Hall of Fame removed from navigation until it has entries.
+
 ## [Unreleased]
 
 ### Added
