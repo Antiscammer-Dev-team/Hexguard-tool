@@ -89,8 +89,31 @@
     if (tick) cancelAnimationFrame(tick);
     tick = null;
   }
+  var runLabel = null;
+  function progress(t) {
+    // Button-to-progress: the Run button becomes the rollback bar, then turns back.
+    if (runLabel === null) runLabel = runBtn.textContent;
+    runBtn.classList.add('is-progress');
+    runBtn.style.setProperty('--p', String(Math.min(1, t / 10)));
+    runBtn.textContent =
+      (t < 1.8
+        ? lang() === 'es'
+          ? 'Atacando… '
+          : 'Attack… '
+        : lang() === 'es'
+          ? 'Rollback… '
+          : 'Rolling back… ') +
+      t.toFixed(1) +
+      ' s';
+  }
+  function unprogress() {
+    runBtn.classList.remove('is-progress');
+    runBtn.style.removeProperty('--p');
+    runBtn.textContent = runBtn.getAttribute(lang() === 'es' ? 'data-es' : 'data-en') || runLabel || runBtn.textContent;
+  }
   function reset() {
     clear();
+    unprogress();
     entries = [];
     render();
     setClock(0);
@@ -160,7 +183,9 @@
     var frame = function (now) {
       var t = Math.min(10, (now - start) / 1000);
       setClock(t);
+      progress(t);
       if (t < 10) tick = requestAnimationFrame(frame);
+      else timers.push(setTimeout(unprogress, 600));
     };
     tick = requestAnimationFrame(frame);
     steps.forEach(function (s) {
