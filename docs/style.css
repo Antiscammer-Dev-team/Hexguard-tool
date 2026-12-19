@@ -808,3 +808,29 @@ html.reduce-motion .chibi{animation:none!important}
 .button.button-primary{box-shadow:0 0 0 1px rgba(120,230,240,.35),0 10px 34px rgba(60,200,230,.34);font-weight:800}
 .hero-actions .button.button-primary{min-height:54px;padding:0 28px;font-size:15px}
 .button.button-primary:focus-visible{outline:3px solid #fff;outline-offset:3px}
+
+/* Nested corners (2026-12-19): inner radius = outer radius − padding (never below --r-floor). */
+:root{--r-floor:4px;--sq:1}
+.mockup{--r:22px;border-radius:var(--r)}
+.audit-body{--pad:28px}
+.dash-content{--pad:18px}
+.audit-body,.dash-content{--r-in:max(var(--r-floor),calc(var(--r,22px) - var(--pad)))}
+.mock-findings>div,.severity-list>div,.dash-metrics>div,.dash-chart{border-radius:var(--r-in)}
+.drill-panel{--r:14px;--pad:14px;border-radius:var(--r);padding:var(--pad)}
+.drill-actor,.drill-line{border-radius:max(var(--r-floor),calc(var(--r) - var(--pad)))}
+@media(max-width:560px){.audit-body{--pad:18px}.dash-content{--pad:12px}}
+
+/* Squircle corners where supported (Chromium); Safari/Firefox keep normal border-radius. */
+@supports (corner-shape: squircle){
+  :root{--sq:1.6}
+  .button,.home-lang,.announcement-close,.chips span,.tool-card,.mockup,.process-step,.verified-metrics>div,.contract-card,.drill-panel,.demo-video,.new-pill,.process-tag,.drill-tag{corner-shape:squircle}
+  .button{border-radius:18px}
+  .home-lang,.announcement-close{border-radius:14px}
+  .tool-card{border-radius:22px}
+  .contract-card,.verified-metrics>div,.demo-video{border-radius:24px}
+  .mockup{--r:34px}
+  .process-step{border-radius:36px}
+  .drill-panel{--r:22px}
+  .mock-findings>div,.severity-list>div,.dash-metrics>div,.dash-chart,.drill-actor,.drill-line{corner-shape:squircle}
+  .audit-body,.dash-content{--r-in:max(6px,calc(var(--r,34px) - var(--pad)))}
+}
