@@ -22,6 +22,8 @@ const CATEGORY_INFO: Record<
       'raid',
       'raidmode',
       'lockdown',
+      'panic',
+      'drill',
       'botscreening',
       'banevasion',
       'joingate',

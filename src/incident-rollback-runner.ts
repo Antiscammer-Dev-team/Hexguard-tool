@@ -22,6 +22,7 @@ import {
   planIncidentRollback,
   restoreIncidentStructure,
 } from './incident-rollback.js';
+import { buildPostMortem } from './postmortem.js';
 import { captureGuildStructure, MAX_SNAPSHOT_BYTES, snapshotByteSize } from './snapshots.js';
 
 /**
@@ -121,7 +122,7 @@ export function runIncidentRollback(
   caseRecord: { id: string },
   settings: AntiNukeSettings,
   inputResult: AntiNukeActionResult,
-  options: { actorJoinedAt?: number | null } = {},
+  options: { actorJoinedAt?: number | null; detectedAt?: number; trigger?: string } = {},
 ): Promise<AntiNukeActionResult> {
   return withGuildRollbackLock(guild.id, () =>
     withRollbackTimeout(
@@ -168,7 +169,7 @@ async function runIncidentRollbackUnlocked(
   caseRecord: { id: string },
   settings: AntiNukeSettings,
   inputResult: AntiNukeActionResult,
-  options: { actorJoinedAt?: number | null } = {},
+  options: { actorJoinedAt?: number | null; detectedAt?: number; trigger?: string } = {},
 ): Promise<AntiNukeActionResult> {
   let actionResult = inputResult;
   const incidentEndAt = Date.now();
@@ -414,8 +415,48 @@ async function runIncidentRollbackUnlocked(
     null;
   if (logChannel?.isTextBased() && 'send' in logChannel) {
     const logEmbed = buildIncidentReviewEmbed(review, executorId);
+    // One message: the review embed (with its buttons), a plain-language timeline and a .txt copy.
+    const names: Record<string, string> = {};
+    for (const item of [
+      ...rollbackData.preIncidentStructure.roles,
+      ...rollbackData.preIncidentStructure.channels,
+    ])
+      names[item.id] = item.name;
+    for (const entry of rollbackPlan.restore) {
+      const name = entry.changes.find((change) => change.key === 'name')?.old;
+      if (entry.targetId && typeof name === 'string' && !names[entry.targetId])
+        names[entry.targetId] = name;
+    }
+    const restorationMaps = restoration as
+      | (typeof restoration & {
+          channelIdMap?: Record<string, string>;
+          roleIdMap?: Record<string, string>;
+        })
+      | null;
+    const postMortem = buildPostMortem({
+      locale: guild.preferredLocale?.toLowerCase().startsWith('es') ? 'es' : 'en',
+      actorLabel: '<@' + executorId + '>',
+      trigger: options.trigger ?? 'Anti-nuke limit reached',
+      detectedAt: options.detectedAt ?? incidentEndAt,
+      containedAt: actionResult.status === 'applied' ? incidentEndAt : null,
+      containSummary: actionResult.action + ' (' + actionResult.status + ')',
+      rollbackStartedAt: rollbackStartedAt,
+      completedAt: Date.now(),
+      auditEntries: auditJournal,
+      cleanup,
+      restoration: restorationMaps,
+      names,
+      failures,
+    });
     await logChannel
       .send({
+        content: postMortem.summary,
+        files: [
+          {
+            attachment: Buffer.from(postMortem.text, 'utf8'),
+            name: 'hexguard-incident-' + caseRecord.id.slice(0, 8) + '.txt',
+          },
+        ],
         embeds: [logEmbed],
         components: rollbackUndoComponents(
           caseRecord.id,

@@ -124,6 +124,8 @@ describe('v0.2 configuration audit', () => {
       'raidmode',
       'banevasion',
       'lockdown',
+      'panic',
+      'drill',
       'whocan',
       'botcheck',
       'check-link',

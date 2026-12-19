@@ -930,6 +930,126 @@ export const raidCommand = new SlashCommandBuilder()
         descriptions('Show the trap channel settings', 'Muestra la configuración del canal trampa'),
       ),
   );
+export const panicCommand = new SlashCommandBuilder()
+  .setName('panic')
+  .setNameLocalizations(names('panico'))
+  .setDescription('Emergency mode for 15-60 min that restores itself')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Emergency mode for 15-60 min that restores itself',
+      'Modo emergencia de 15-60 min que se restaura solo',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((s) => {
+    s.setName('start')
+      .setNameLocalizations(names('activar'))
+      .setDescription('Lock channels, strict Join Gate, zero-tolerance Anti-nuke')
+      .setDescriptionLocalizations(
+        descriptions(
+          'Lock channels, strict Join Gate, zero-tolerance Anti-nuke',
+          'Bloquea canales, Join Gate estricto y Anti-nuke a tolerancia cero',
+        ),
+      )
+      .addIntegerOption((o) =>
+        o
+          .setName('minutes')
+          .setNameLocalizations(names('minutos'))
+          .setDescription('How long before everything restores')
+          .setDescriptionLocalizations(
+            descriptions('How long before everything restores', 'Cuánto dura antes de restaurarse'),
+          )
+          .setRequired(true)
+          .addChoices(
+            { name: '15', value: 15 },
+            { name: '30', value: 30 },
+            { name: '60', value: 60 },
+          ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('lock_all')
+          .setNameLocalizations(names('bloquear_todo'))
+          .setDescription('Lock every text channel (when no channel is picked)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Lock every text channel (when no channel is picked)',
+              'Bloquea todos los canales de texto (si no eliges ninguno)',
+            ),
+          ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('join_gate_strict')
+          .setNameLocalizations(names('join_gate_estricto'))
+          .setDescription('Send every new member through the Join Gate (default yes)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'Send every new member through the Join Gate (default yes)',
+              'Todos los nuevos pasan por el Join Gate (por defecto sí)',
+            ),
+          ),
+      )
+      .addBooleanOption((o) =>
+        o
+          .setName('zero_tolerance')
+          .setNameLocalizations(names('tolerancia_cero'))
+          .setDescription('One destructive action triggers Anti-nuke (default yes)')
+          .setDescriptionLocalizations(
+            descriptions(
+              'One destructive action triggers Anti-nuke (default yes)',
+              'Una acción destructiva activa Anti-nuke (por defecto sí)',
+            ),
+          ),
+      );
+    for (let n = 1; n <= 5; n += 1)
+      s.addChannelOption((o) =>
+        o
+          .setName('channel_' + n)
+          .setNameLocalizations(names('canal_' + n))
+          .setDescription('Channel to lock')
+          .setDescriptionLocalizations(descriptions('Channel to lock', 'Canal que bloquear'))
+          .addChannelTypes(
+            ChannelType.GuildText,
+            ChannelType.GuildAnnouncement,
+            ChannelType.GuildForum,
+          ),
+      );
+    return s;
+  })
+  .addSubcommand((s) =>
+    s
+      .setName('end')
+      .setNameLocalizations(names('terminar'))
+      .setDescription('End panic now and restore everything')
+      .setDescriptionLocalizations(
+        descriptions('End panic now and restore everything', 'Termina el pánico y restaura todo'),
+      ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName('status')
+      .setNameLocalizations(names('estado'))
+      .setDescription('Show panic and strict mode timers')
+      .setDescriptionLocalizations(
+        descriptions('Show panic and strict mode timers', 'Muestra pánico y modo estricto'),
+      ),
+  );
+
+export const drillCommand = new SlashCommandBuilder()
+  .setName('drill')
+  .setNameLocalizations(names('simulacro'))
+  .setDescription('Safe live fire-drill on a disposable channel (owner only)')
+  .setDescriptionLocalizations(
+    descriptions(
+      'Safe live fire-drill on a disposable channel (owner only)',
+      'Simulacro real y seguro en un canal desechable (solo dueño)',
+    ),
+  )
+  .setDefaultMemberPermissions(manage)
+  .setContexts(InteractionContextType.Guild);
+
 export const lockdownCommand = new SlashCommandBuilder()
   .setName('lockdown')
   .setNameLocalizations(names('bloqueo'))
@@ -1980,6 +2100,8 @@ export const commands = [
   raidModeCommand,
   banEvasionCommand,
   lockdownCommand,
+  panicCommand,
+  drillCommand,
   whoCanCommand,
   botCheckCommand,
   checkLinkCommand,

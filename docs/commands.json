@@ -1476,6 +1476,161 @@
     "options": []
   },
   {
+    "name": "panic",
+    "nameEs": "panico",
+    "category": "settings",
+    "categoryLabel": {
+      "en": "Settings",
+      "es": "Ajustes"
+    },
+    "description": {
+      "en": "Emergency mode for 15-60 min that restores itself",
+      "es": "Modo emergencia de 15-60 min que se restaura solo"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [
+      {
+        "name": "start",
+        "nameEs": "activar",
+        "description": {
+          "en": "Lock channels, strict Join Gate, zero-tolerance Anti-nuke",
+          "es": "Bloquea canales, Join Gate estricto y Anti-nuke a tolerancia cero"
+        },
+        "options": [
+          {
+            "name": "minutes",
+            "nameEs": "minutos",
+            "description": {
+              "en": "How long before everything restores",
+              "es": "Cuánto dura antes de restaurarse"
+            },
+            "required": true,
+            "type": 4
+          },
+          {
+            "name": "lock_all",
+            "nameEs": "bloquear_todo",
+            "description": {
+              "en": "Lock every text channel (when no channel is picked)",
+              "es": "Bloquea todos los canales de texto (si no eliges ninguno)"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "join_gate_strict",
+            "nameEs": "join_gate_estricto",
+            "description": {
+              "en": "Send every new member through the Join Gate (default yes)",
+              "es": "Todos los nuevos pasan por el Join Gate (por defecto sí)"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "zero_tolerance",
+            "nameEs": "tolerancia_cero",
+            "description": {
+              "en": "One destructive action triggers Anti-nuke (default yes)",
+              "es": "Una acción destructiva activa Anti-nuke (por defecto sí)"
+            },
+            "required": false,
+            "type": 5
+          },
+          {
+            "name": "channel_1",
+            "nameEs": "canal_1",
+            "description": {
+              "en": "Channel to lock",
+              "es": "Canal que bloquear"
+            },
+            "required": false,
+            "type": 7
+          },
+          {
+            "name": "channel_2",
+            "nameEs": "canal_2",
+            "description": {
+              "en": "Channel to lock",
+              "es": "Canal que bloquear"
+            },
+            "required": false,
+            "type": 7
+          },
+          {
+            "name": "channel_3",
+            "nameEs": "canal_3",
+            "description": {
+              "en": "Channel to lock",
+              "es": "Canal que bloquear"
+            },
+            "required": false,
+            "type": 7
+          },
+          {
+            "name": "channel_4",
+            "nameEs": "canal_4",
+            "description": {
+              "en": "Channel to lock",
+              "es": "Canal que bloquear"
+            },
+            "required": false,
+            "type": 7
+          },
+          {
+            "name": "channel_5",
+            "nameEs": "canal_5",
+            "description": {
+              "en": "Channel to lock",
+              "es": "Canal que bloquear"
+            },
+            "required": false,
+            "type": 7
+          }
+        ]
+      },
+      {
+        "name": "end",
+        "nameEs": "terminar",
+        "description": {
+          "en": "End panic now and restore everything",
+          "es": "Termina el pánico y restaura todo"
+        },
+        "options": []
+      },
+      {
+        "name": "status",
+        "nameEs": "estado",
+        "description": {
+          "en": "Show panic and strict mode timers",
+          "es": "Muestra pánico y modo estricto"
+        },
+        "options": []
+      }
+    ],
+    "options": []
+  },
+  {
+    "name": "drill",
+    "nameEs": "simulacro",
+    "category": "settings",
+    "categoryLabel": {
+      "en": "Settings",
+      "es": "Ajustes"
+    },
+    "description": {
+      "en": "Safe live fire-drill on a disposable channel (owner only)",
+      "es": "Simulacro real y seguro en un canal desechable (solo dueño)"
+    },
+    "permission": "Manage Server",
+    "permissionEs": "Gestionar servidor",
+    "permissionNote": null,
+    "subcommands": [],
+    "options": []
+  },
+  {
     "name": "whocan",
     "nameEs": "quienpuede",
     "category": "general",

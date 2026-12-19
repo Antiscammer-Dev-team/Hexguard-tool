@@ -93,6 +93,7 @@ import {
   isAntiNukeTrusted,
   isSelfAction,
   type AntiNukeAlert,
+  type AntiNukeNearLimit,
 } from './antinuke.js';
 import { filterFindings, runAudit } from './audit.js';
 import { buildAuditPages } from './embed.js';
@@ -147,6 +148,7 @@ import {
   handleRaidCommand,
   handleRaidModeCommand,
   registerRaidProtection,
+  handleRaidUnlockButton,
 } from './raid-runtime.js';
 import { getRaidSettings } from './raid-store.js';
 import { panicPolicy } from './panic-tiers.js';
@@ -173,6 +175,14 @@ import {
   handleJoinGateModal,
 } from './join-gate.js';
 import { registerHoneypot, handleHoneypotCommand } from './honeypot.js';
+import {
+  applyTempModesToAntiNuke,
+  handlePanicCommand,
+  handleTempModeButton,
+  registerTempModes,
+  startStrictMode,
+} from './guild-modes.js';
+import { handleDrillButton, handleDrillCommand, registerDrillCleanup } from './drill.js';
 import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
 import { handleSnapshotCommand, maintainDailySnapshots } from './snapshots.js';
 import { handleSnapshotRestoreButton } from './snapshot-restore.js';
@@ -228,6 +238,8 @@ if (presences) intents.push(GatewayIntentBits.GuildPresences);
 const client = new Client({ intents, partials: [Partials.Channel, Partials.Message] });
 registerJoinGate(client);
 registerHoneypot(client);
+registerTempModes(client);
+registerDrillCleanup(client);
 registerHierarchyMonitor(client, {
   getLogChannelId: async (guildId) => (await getAntiNukeSettings(guildId)).logChannelId ?? null,
 });
@@ -696,6 +708,67 @@ function scheduleAntiNukeOwnerReminder(
   ownerReminderTimers.set(caseId, timer);
 }
 
+const nearLimitWarned = new Map<string, number>();
+/** Limit−1: tell the actor (and the log) they are one action away from being contained. */
+async function warnNearLimit(
+  guild: Guild,
+  executorId: string,
+  executor: GuildMember | null,
+  near: AntiNukeNearLimit,
+  settings: Awaited<ReturnType<typeof getAntiNukeSettings>>,
+) {
+  const k = guild.id + ':' + executorId;
+  const now = Date.now();
+  if ((nearLimitWarned.get(k) ?? 0) > now - 10 * 60_000) return;
+  nearLimitWarned.set(k, now);
+  if (nearLimitWarned.size > 5000)
+    for (const [key, at] of nearLimitWarned)
+      if (at < now - 10 * 60_000) nearLimitWarned.delete(key);
+  const es = guild.preferredLocale?.toLowerCase().startsWith('es') ?? false;
+  const what = near.kind.replace(/-/g, ' ');
+  if (executor && !executor.user.bot)
+    await executor
+      .send(
+        es
+          ? '⚠️ **' +
+              guild.name +
+              '**: llevas ' +
+              near.count +
+              ' acciones de tipo «' +
+              what +
+              '» seguidas. Una más y Hexguard te aislará automáticamente por seguridad. Si es una tarea legítima, espera ' +
+              settings.windowSeconds +
+              ' s o pide al dueño que te añada como usuario de confianza.'
+          : '⚠️ **' +
+              guild.name +
+              '**: you have done ' +
+              near.count +
+              ' "' +
+              what +
+              '" actions in a row. One more and Hexguard will contain you automatically for safety. If this is legitimate work, wait ' +
+              settings.windowSeconds +
+              ' s or ask the owner to add you as a trusted user.',
+      )
+      .catch(() => undefined);
+  const logChannel = settings.logChannelId ? guild.channels.cache.get(settings.logChannelId) : null;
+  if (logChannel?.isTextBased() && 'send' in logChannel)
+    await logChannel
+      .send({
+        content:
+          (es ? '⚠️ Aviso límite−1: <@' : '⚠️ Limit−1 warning: <@') +
+          executorId +
+          '> ' +
+          near.count +
+          '/' +
+          near.threshold +
+          ' × ' +
+          what +
+          (es ? '. Se le ha avisado por DM.' : '. They were warned by DM.'),
+        allowedMentions: { parse: [] },
+      })
+      .catch(() => undefined);
+}
+
 client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   try {
     incidentAuditJournal.record(guild.id, {
@@ -716,7 +789,9 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
     void recordCounterBaselineEvent(guild.id, classification.kind).catch((error) => {
       console.warn('Anti-nuke counter baseline sample could not be recorded:', error);
     });
-    const settings = await getAntiNukeSettings(guild.id);
+    const detectedAt = Date.now();
+    // Panic (zero tolerance) and the post-burst strict window tighten the limits temporarily.
+    const settings = applyTempModesToAntiNuke(await getAntiNukeSettings(guild.id), guild.id);
     if (!settings.enabled) return;
     if (
       entry.action === AuditLogEvent.MemberRoleUpdate &&
@@ -773,6 +848,8 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       timeoutMinutes: settings.timeoutMinutes,
       trustedRoleIds: settings.trustedRoleIds,
     };
+    if (detection.nearLimit && !testMode)
+      void warnNearLimit(guild, executorId, executor, detection.nearLimit, settings);
     const plan = planAntiNukeAction(actionSettings, executor, guild);
     const actionClaimed =
       detection.qualified &&
@@ -809,6 +886,10 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       if (containResult.status === 'blocked' && containResult.transient)
         antiNukeWindow.releaseAction(guild.id, executorId);
       // Stop every burst actor before any (slow) rollback starts.
+      if (containResult.status === 'applied')
+        void startStrictMode(guild.client, guild, alert.count + ' × ' + alert.kind).catch((error) =>
+          console.warn('Strict mode could not start for ' + guild.id + ':', error),
+        );
       burstAccomplices = await containBurstAccomplices(
         guild,
         settings,
@@ -877,6 +958,8 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
             actionResult,
             {
               actorJoinedAt: executor?.joinedTimestamp ?? null,
+              detectedAt,
+              trigger: alert.count + ' × ' + alert.kind + ' (limit ' + alert.threshold + ')',
             },
           );
         } else {
@@ -2295,6 +2378,18 @@ client.on(Events.InteractionCreate, async (i) => {
     await handleAutocomplete(i);
     return;
   }
+  if (i.isButton() && i.customId.startsWith('tempmode:end:')) {
+    await handleTempModeButton(i);
+    return;
+  }
+  if (i.isButton() && i.customId.startsWith('drill:')) {
+    await handleDrillButton(i);
+    return;
+  }
+  if (i.isButton() && i.customId.startsWith('raid:unlock:')) {
+    await handleRaidUnlockButton(i);
+    return;
+  }
   if (i.isButton() && /^(breakglass|compbot):/.test(i.customId)) {
     await handleHardening2Button(i);
     return;
@@ -2921,6 +3016,8 @@ client.on(Events.InteractionCreate, async (i) => {
     if (await handleJoinGateCommand(i)) return;
     if (await handleAutoModPhishingCommand(i)) return;
     if (await handleHoneypotCommand(i)) return;
+    if (await handlePanicCommand(i)) return;
+    if (await handleDrillCommand(i)) return;
     if (await handleRaidAutoModCommand(i)) return;
     if (await handleRaidCommand(i)) return;
     if (await handleRaidModeCommand(i)) return;

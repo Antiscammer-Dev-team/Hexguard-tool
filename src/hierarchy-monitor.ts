@@ -1,6 +1,8 @@
 import {
+  AuditLogEvent,
   ChannelType,
   Events,
+  UserFlags,
   PermissionFlagsBits,
   type Client,
   type Guild,
@@ -20,6 +22,90 @@ type MonitorOptions = {
   debounceMs?: number;
   periodicMs?: number;
 };
+
+/** Permissions whose sudden appearance on a role is worth an owner DM. */
+export const DRIFT_DANGEROUS_PERMISSIONS: [bigint, string, string][] = [
+  [PermissionFlagsBits.Administrator, 'Administrator', 'Administrador'],
+  [PermissionFlagsBits.ManageGuild, 'Manage Server', 'Gestionar servidor'],
+  [PermissionFlagsBits.ManageRoles, 'Manage Roles', 'Gestionar roles'],
+  [PermissionFlagsBits.ManageChannels, 'Manage Channels', 'Gestionar canales'],
+  [PermissionFlagsBits.ManageWebhooks, 'Manage Webhooks', 'Gestionar webhooks'],
+  [PermissionFlagsBits.BanMembers, 'Ban Members', 'Banear miembros'],
+  [PermissionFlagsBits.KickMembers, 'Kick Members', 'Expulsar miembros'],
+  [PermissionFlagsBits.MentionEveryone, 'Mention @everyone', 'Mencionar @everyone'],
+  [PermissionFlagsBits.ModerateMembers, 'Timeout Members', 'Aislar temporalmente'],
+];
+
+export function gainedDangerousPermissions(oldBits: bigint, newBits: bigint, es = false) {
+  return DRIFT_DANGEROUS_PERMISSIONS.filter(
+    ([bit]) => (newBits & bit) === bit && (oldBits & bit) !== bit,
+  ).map(([, en, esName]) => (es ? esName : en));
+}
+
+export function movedAboveBot(oldPosition: number, newPosition: number, botPosition: number) {
+  return oldPosition < botPosition && newPosition > botPosition;
+}
+
+export type DriftAlert =
+  | { type: 'perms'; roleId: string; roleName: string; gained: string[] }
+  | { type: 'above'; roleId: string; roleName: string }
+  | { type: 'bot'; botId: string; botName: string };
+
+export function formatDriftAlert(
+  alert: DriftAlert,
+  input: { serverName: string; executorId: string | null; es: boolean; prefix?: string },
+) {
+  const es = input.es;
+  const who = input.executorId
+    ? '<@' + input.executorId + '>'
+    : es
+      ? 'alguien (no aparece en el registro de auditoría)'
+      : 'someone (not in the audit log)';
+  const head = (input.prefix ? input.prefix + ' ' : '') + '**' + input.serverName + '**: ';
+  if (alert.type === 'perms')
+    return (
+      head +
+      (es ? 'el rol @' : 'role @') +
+      alert.roleName +
+      (es ? ' ha ganado permisos peligrosos: ' : ' gained dangerous permissions: ') +
+      alert.gained.join(', ') +
+      '.\n' +
+      (es ? 'Quién: ' : 'Who: ') +
+      who +
+      '\n' +
+      (es
+        ? 'Por qué importa: cualquiera con ese rol puede ahora borrar, banear o dar más permisos. Si no lo esperabas, quítalos.'
+        : 'Why it matters: anyone with that role can now delete, ban or hand out more permissions. If you did not expect this, remove them.')
+    );
+  if (alert.type === 'above')
+    return (
+      head +
+      (es ? 'el rol @' : 'role @') +
+      alert.roleName +
+      (es ? ' se ha movido por encima de Hexguard.' : ' was moved above Hexguard.') +
+      '\n' +
+      (es ? 'Quién: ' : 'Who: ') +
+      who +
+      '\n' +
+      (es
+        ? 'Por qué importa: Hexguard no puede aislar ni quitar roles a quien tenga un rol más alto que el suyo.'
+        : 'Why it matters: Hexguard cannot contain or remove roles from anyone whose role is higher than its own.')
+    );
+  return (
+    head +
+    (es ? 'se ha añadido un bot no verificado: ' : 'an unverified bot was added: ') +
+    alert.botName +
+    ' (`' +
+    alert.botId +
+    '`).\n' +
+    (es ? 'Quién: ' : 'Who: ') +
+    who +
+    '\n' +
+    (es
+      ? 'Por qué importa: los bots no verificados son la vía más común de los nukes. Revisa sus permisos o expúlsalo si no lo conoces.'
+      : 'Why it matters: unverified bots are the most common way servers get nuked. Check its permissions or kick it if you do not know it.')
+  );
+}
 
 export function guildLocale(guild: Guild): 'en' | 'es' {
   return guild.preferredLocale?.toLowerCase().startsWith('es') ? 'es' : 'en';
@@ -145,9 +231,92 @@ export function registerHierarchyMonitor(client: Client, options: MonitorOptions
     timer.unref?.();
   });
   client.on(Events.GuildDelete, (guild) => notifier.forget(guild.id));
+
+  // ---- Permission-drift watchdog: owner DM with what changed, who did it and why it matters ----
+  const recentDrift = new Map<string, number>();
+  const sendDrift = async (guild: Guild, alert: DriftAlert, executorId: string | null) => {
+    if (executorId && (executorId === guild.ownerId || executorId === client.user?.id)) return;
+    const dedupe =
+      guild.id + ':' + alert.type + ':' + (alert.type === 'bot' ? alert.botId : alert.roleId);
+    const now = Date.now();
+    if ((recentDrift.get(dedupe) ?? 0) > now - 60_000) return;
+    recentDrift.set(dedupe, now);
+    if (recentDrift.size > 5000)
+      for (const [k, t] of recentDrift) if (t < now - 60_000) recentDrift.delete(k);
+    const es = guildLocale(guild) === 'es';
+    const content = formatDriftAlert(alert, {
+      serverName: guild.name,
+      executorId,
+      es,
+      prefix: emoji('warning'),
+    });
+    const owner = await guild.fetchOwner().catch(() => null);
+    await owner?.send({ content, allowedMentions: { parse: [] } }).catch(() => undefined);
+    const logChannelId = await options.getLogChannelId(guild.id).catch(() => null);
+    const channel = logChannelId ? guild.channels.cache.get(logChannelId) : null;
+    if (channel && canPost(channel, guild) && 'send' in channel)
+      await channel.send({ content, allowedMentions: { parse: [] } }).catch(() => undefined);
+  };
+  client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => {
+    void (async () => {
+      if (entry.action === AuditLogEvent.RoleUpdate && entry.targetId) {
+        const change = entry.changes.find((item) => item.key === 'permissions');
+        if (!change) return;
+        const toBig = (value: unknown) => {
+          try {
+            return BigInt(String(value ?? '0'));
+          } catch {
+            return 0n;
+          }
+        };
+        const es = guildLocale(guild) === 'es';
+        const gained = gainedDangerousPermissions(toBig(change.old), toBig(change.new), es);
+        if (!gained.length) return;
+        const role = guild.roles.cache.get(entry.targetId);
+        if (role?.managed) return;
+        await sendDrift(
+          guild,
+          { type: 'perms', roleId: entry.targetId, roleName: role?.name ?? entry.targetId, gained },
+          entry.executorId,
+        );
+      } else if (entry.action === AuditLogEvent.BotAdd && entry.targetId) {
+        const bot = await client.users.fetch(entry.targetId, { force: true }).catch(() => null);
+        if (!bot) return;
+        const flags = bot.flags ?? (await bot.fetchFlags().catch(() => null));
+        if (flags?.has(UserFlags.VerifiedBot)) return;
+        await sendDrift(
+          guild,
+          { type: 'bot', botId: bot.id, botName: bot.username },
+          entry.executorId,
+        );
+      }
+    })().catch((error) => console.warn('Permission-drift check failed for ' + guild.id, error));
+  });
   client.on(Events.GuildRoleCreate, (role) => schedule(role.guild));
   client.on(Events.GuildRoleDelete, (role) => schedule(role.guild));
   client.on(Events.GuildRoleUpdate, (oldRole, newRole) => {
+    const botTop = newRole.guild.members.me?.roles.highest;
+    if (
+      botTop &&
+      newRole.id !== botTop.id &&
+      !newRole.managed &&
+      movedAboveBot(oldRole.position, newRole.position, botTop.position)
+    ) {
+      void (async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const logs = await newRole.guild
+          .fetchAuditLogs({ type: AuditLogEvent.RoleUpdate, limit: 5 })
+          .catch(() => null);
+        const entry = logs?.entries.find(
+          (item) => item.targetId === newRole.id && Date.now() - item.createdTimestamp < 30_000,
+        );
+        await sendDrift(
+          newRole.guild,
+          { type: 'above', roleId: newRole.id, roleName: newRole.name },
+          entry?.executorId ?? null,
+        );
+      })().catch(() => undefined);
+    }
     if (
       oldRole.position !== newRole.position ||
       oldRole.permissions.bitfield !== newRole.permissions.bitfield

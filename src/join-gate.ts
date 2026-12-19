@@ -1,3 +1,4 @@
+import { isJoinGateForcedStrict } from './guild-modes.js';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -300,7 +301,7 @@ export function registerJoinGate(client: Client) {
         hasCustomAvatar: member.user.avatar !== null,
         recentJoins,
       });
-      if (!shouldGateJoin(settings, score)) return;
+      if (!isJoinGateForcedStrict(member.guild.id) && !shouldGateJoin(settings, score)) return;
       const role = await member.guild.roles.fetch(settings.pending_role_id).catch(() => null);
       const channel = await member.guild.channels
         .fetch(settings.verification_channel_id)

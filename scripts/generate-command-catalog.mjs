@@ -12,6 +12,8 @@ const categoryNames = {
   tickets: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   raid: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   lockdown: { en: 'Settings', es: 'Ajustes', key: 'settings' },
+  panic: { en: 'Settings', es: 'Ajustes', key: 'settings' },
+  drill: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   botscreening: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   playbook: { en: 'Settings', es: 'Ajustes', key: 'settings' },
   help: { en: 'General', es: 'General', key: 'general' },

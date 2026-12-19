@@ -622,6 +622,7 @@ const GUILD_DATA_TABLES = [
   'antinuke_trusted_users',
   'antinuke_cases',
   'antinuke_settings',
+  'guild_temp_modes',
   'honeypot_settings',
   'join_gate_settings',
   'join_gate_pending',

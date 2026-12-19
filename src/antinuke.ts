@@ -185,7 +185,10 @@ export function isAntiNukeTrusted(
   );
 }
 
+export type AntiNukeNearLimit = { kind: AntiNukeEventKind; count: number; threshold: number };
 export type AntiNukeDetection = {
+  /** Set once per window when the executor is exactly one action below a per-kind limit (≥3). */
+  nearLimit?: AntiNukeNearLimit;
   alert: AntiNukeAlert | null;
   qualified: boolean;
   event: AntiNukeAlert | null;
@@ -261,6 +264,7 @@ export class AntiNukeWindow {
   private readonly guildBursts = new Map<string, { time: number; executorId: string }[]>();
   private readonly lastAlerts = new Map<string, number>();
   private readonly lastActions = new Map<string, number>();
+  private readonly lastWarnings = new Map<string, number>();
   private lastPrune = 0;
 
   /** Drops stale keys so long-running processes don't grow these maps forever. */
@@ -283,7 +287,7 @@ export class AntiNukeWindow {
       if (!samples.some((sample) => now - sample.time < windowMs)) this.guildBursts.delete(key);
     }
     // Cooldowns are capped well below a day, so older entries can never block anything.
-    for (const map of [this.lastAlerts, this.lastActions]) {
+    for (const map of [this.lastAlerts, this.lastActions, this.lastWarnings]) {
       for (const [key, time] of map) {
         if (now - time >= COOLDOWN_RETENTION_MS) map.delete(key);
       }
@@ -370,6 +374,18 @@ export class AntiNukeWindow {
       burstActors >= 2 &&
       burstCount >= guildBurstThreshold(settings);
     if (underWindow && !hourlyHit && !compositeHit && !hourlyCompositeHit && !guildBurstHit) {
+      if (threshold >= 3 && timestamps.length === threshold - 1) {
+        const lastWarning = this.lastWarnings.get(key);
+        if (lastWarning === undefined || now - lastWarning >= windowMs) {
+          this.lastWarnings.set(key, now);
+          return {
+            alert: null,
+            qualified: false,
+            event: null,
+            nearLimit: { kind, count: timestamps.length, threshold },
+          };
+        }
+      }
       return { alert: null, qualified: false, event: null };
     }
 

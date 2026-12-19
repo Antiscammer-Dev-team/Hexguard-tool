@@ -21,6 +21,11 @@ import {
   type Guild,
   type GuildBasedChannel,
   type GuildMember,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+  type ButtonInteraction,
 } from 'discord.js';
 import {
   accountAgeDays,
@@ -111,6 +116,7 @@ async function sendLog(
   description: string,
   color = 0xe67e22,
   tactic?: SecurityTactic,
+  components: ActionRowBuilder<ButtonBuilder>[] = [],
 ) {
   const id = settings.logChannelId ?? guild.systemChannelId;
   const channel = id ? await guild.channels.fetch(id).catch(() => null) : null;
@@ -136,6 +142,7 @@ async function sendLog(
   try {
     await channel.send({
       embeds: [embed],
+      components,
       allowedMentions: { parse: [] },
     });
   } catch (error) {
@@ -971,6 +978,59 @@ export async function handleRaidModeCommand(i: ChatInputCommandInteraction): Pro
   return true;
 }
 
+export function raidUnlockButton(guildId: string, es: boolean) {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId('raid:unlock:' + guildId)
+      .setLabel(es ? 'Deshacer: reabrir ahora' : 'Undo: reopen now')
+      .setStyle(ButtonStyle.Secondary),
+  );
+}
+
+/** Undo for the join-surge lockdown: Manage Server required, restores exact overwrites. */
+export async function handleRaidUnlockButton(i: ButtonInteraction) {
+  const guildId = i.customId.split(':')[2];
+  const es = i.locale.toLowerCase().startsWith('es');
+  const guild = i.guild && i.guild.id === guildId ? i.guild : null;
+  if (!guild || !i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+    await i.reply({
+      content: es ? 'Necesitas Gestionar servidor.' : 'Manage Server is required.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  try {
+    const restored = await restoreLockdown(guild, i.user.id);
+    if (restored)
+      await sendLog(
+        guild,
+        await getRaidSettings(guild.id),
+        es ? 'Hexguard · Bloqueo deshecho' : 'Hexguard · Lockdown undone',
+        (es ? 'Reabierto por <@' : 'Reopened by <@') +
+          i.user.id +
+          (es
+            ? '>. Permisos e invitaciones restaurados.'
+            : '>. Channel permissions and invites restored.'),
+        0x2ecc71,
+      );
+    await i.editReply(
+      restored
+        ? es
+          ? 'Reabierto. Permisos restaurados.'
+          : 'Reopened. Permissions restored.'
+        : es
+          ? 'No había ningún bloqueo activo.'
+          : 'No lockdown was active.',
+    );
+  } catch (error) {
+    await i.editReply(
+      (es ? 'No se pudo restaurar del todo: ' : 'Could not fully restore: ') +
+        (error instanceof Error ? error.message : 'unknown error'),
+    );
+  }
+}
+
 export function registerRaidProtection(client: Client) {
   client.on(Events.GuildMemberAdd, async (member: GuildMember) => {
     if (member.id === member.client.user?.id) return;
@@ -1007,12 +1067,32 @@ export function registerRaidProtection(client: Client) {
         if (settings.autoLockdown) {
           const record = await applyLockdown(member.guild, 'raid-auto');
           scheduleUnlock(client, record);
+          const es = member.guild.preferredLocale?.toLowerCase().startsWith('es') ?? false;
           await sendLog(
             member.guild,
             settings,
-            'Hexguard · Automatic lockdown applied',
-            'The explicitly enabled automatic lockdown is active for 30 minutes.',
+            es ? 'Hexguard · Bloqueo por oleada de entradas' : 'Hexguard · Join-surge lockdown',
+            es
+              ? 'Han entrado ' +
+                  count +
+                  ' miembros en ' +
+                  settings.windowSeconds +
+                  ' s. Escritura bloqueada en ' +
+                  record.overwrites.length +
+                  ' canal(es) e invitaciones pausadas. Se reabre solo <t:' +
+                  Math.floor(Date.parse(record.expiresAt) / 1000) +
+                  ':R> con los permisos exactos de antes. Pulsa Deshacer para reabrir ya.'
+              : count +
+                  ' members joined in ' +
+                  settings.windowSeconds +
+                  ' s. Writing is blocked in ' +
+                  record.overwrites.length +
+                  ' channel(s) and invites are paused. Reopens on its own <t:' +
+                  Math.floor(Date.parse(record.expiresAt) / 1000) +
+                  ':R> with the exact previous permissions. Press Undo to reopen now.',
             0xe74c3c,
+            'join-flood',
+            [raidUnlockButton(member.guild.id, es)],
           );
         }
       }
