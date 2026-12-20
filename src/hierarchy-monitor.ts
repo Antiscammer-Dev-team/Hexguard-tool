@@ -157,6 +157,8 @@ export async function deliverHierarchyMessage(
 export function registerHierarchyMonitor(client: Client, options: MonitorOptions) {
   const notifier = new HierarchyNotifier();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const joinTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const joinWindow = new Set<string>();
   const debounceMs = options.debounceMs ?? 5_000;
 
   const evaluate = async (guild: Guild, reason: 'join' | 'change' | 'periodic') => {
@@ -191,7 +193,7 @@ export function registerHierarchyMonitor(client: Client, options: MonitorOptions
   };
 
   const schedule = (guild: Guild | null | undefined) => {
-    if (!guild) return;
+    if (!guild || joinWindow.has(guild.id)) return;
     const previous = timers.get(guild.id);
     if (previous) clearTimeout(previous);
     const timer = setTimeout(() => {
@@ -222,15 +224,29 @@ export function registerHierarchyMonitor(client: Client, options: MonitorOptions
   });
 
   client.on(Events.GuildCreate, (guild) => {
-    // Give Discord a moment to deliver Hexguard's own role and member data.
+    // Discord may emit several role/member updates while Hexguard's join state settles.
+    // Hold all hierarchy checks for this guild and evaluate once at the end of the window.
+    joinWindow.add(guild.id);
     const timer = setTimeout(() => {
+      joinTimers.delete(guild.id);
+      joinWindow.delete(guild.id);
       void evaluate(guild, 'join').catch((error) =>
         console.error('Role hierarchy check on join failed for guild ' + guild.id + ':', error),
       );
-    }, 3_000);
+    }, 60_000);
     timer.unref?.();
+    joinTimers.set(guild.id, timer);
   });
-  client.on(Events.GuildDelete, (guild) => notifier.forget(guild.id));
+  client.on(Events.GuildDelete, (guild) => {
+    const joinTimer = joinTimers.get(guild.id);
+    if (joinTimer) clearTimeout(joinTimer);
+    joinTimers.delete(guild.id);
+    joinWindow.delete(guild.id);
+    const changeTimer = timers.get(guild.id);
+    if (changeTimer) clearTimeout(changeTimer);
+    timers.delete(guild.id);
+    notifier.forget(guild.id);
+  });
 
   // ---- Permission-drift watchdog: owner DM with what changed, who did it and why it matters ----
   const recentDrift = new Map<string, number>();

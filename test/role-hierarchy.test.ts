@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { Events, PermissionFlagsBits, type Client, type Guild } from 'discord.js';
+import { describe, expect, it, vi } from 'vitest';
 import {
   HierarchyNotifier,
   checkRoleHierarchy,
@@ -6,6 +8,7 @@ import {
   hierarchyInputFromSnapshot,
   type HierarchyRole,
 } from '../src/role-hierarchy.js';
+import { registerHierarchyMonitor } from '../src/hierarchy-monitor.js';
 import { configurationCoverage } from '../src/rules/configurationCoverage.js';
 import { messyGuild } from './fixtures.js';
 
@@ -74,6 +77,16 @@ describe('Role hierarchy check', () => {
     expect(text).toContain('drag the Hexguard role to the top: Server Settings → Roles');
   });
 
+  it('does not bold the server name inside the already-bold title in either locale', () => {
+    const check = checkRoleHierarchy(input([hex(3), admin]));
+    expect(formatHierarchyWarning(check, 'en', { serverName: 'Example' }).split('\n')[0]).toBe(
+      "**Hexguard can't fully stop an attack in Example**",
+    );
+    expect(formatHierarchyWarning(check, 'es', { serverName: 'Ejemplo' }).split('\n')[0]).toBe(
+      '**Hexguard no podrá frenar un ataque en Ejemplo**',
+    );
+  });
+
   it('lists missing permissions when Hexguard is not Administrator', () => {
     const result = checkRoleHierarchy(input([hex(10, ['KickMembers', 'ManageRoles']), member]));
     expect(result.ok).toBe(false);
@@ -121,15 +134,90 @@ describe('Role hierarchy check', () => {
   });
 });
 
+describe('Hierarchy monitor join window', () => {
+  it('sends one warning after 60 seconds despite role and member updates during the window', async () => {
+    vi.useFakeTimers();
+    try {
+      const ownerSend = vi.fn().mockResolvedValue(undefined);
+      const hexRole = {
+        id: 'hex-role',
+        name: 'Hexguard',
+        position: 1,
+        managed: true,
+        permissions: { bitfield: PermissionFlagsBits.Administrator },
+        tags: { botId: BOT },
+      };
+      const adminRole = {
+        id: 'admin',
+        name: 'Admin',
+        position: 5,
+        managed: false,
+        permissions: { bitfield: PermissionFlagsBits.Administrator },
+        tags: {},
+      };
+      const guild = {
+        id: G,
+        name: 'Example',
+        preferredLocale: 'en',
+        ownerId: 'owner',
+        roles: { cache: new Map([[hexRole.id, hexRole], [adminRole.id, adminRole]]) },
+        members: {
+          me: { id: BOT, roles: { cache: new Map([[hexRole.id, hexRole]]) } },
+        },
+        channels: { cache: new Map() },
+        fetchOwner: vi.fn().mockResolvedValue({ send: ownerSend }),
+      } as unknown as Guild;
+      const client = new EventEmitter() as EventEmitter & {
+        user: { id: string };
+      };
+      client.user = { id: BOT };
+      registerHierarchyMonitor(client as unknown as Client, {
+        getLogChannelId: async () => null,
+        debounceMs: 5,
+        periodicMs: 3_600_000,
+      });
+
+      client.emit(Events.GuildCreate, guild);
+      for (let i = 0; i < 4; i += 1) {
+        client.emit(Events.GuildRoleCreate, { guild });
+        client.emit(Events.GuildMemberUpdate, { id: BOT, roles: { cache: new Map() } }, {
+          id: BOT,
+          guild,
+          roles: { cache: new Map([[hexRole.id, hexRole], ['extra-' + i, hexRole]]) },
+        });
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+
+      expect(ownerSend).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(56_000);
+      expect(ownerSend).toHaveBeenCalledTimes(1);
+      expect(ownerSend.mock.calls[0]?.[0].content).toContain('Example');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(ownerSend).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('Hierarchy notifier', () => {
   it('warns once per problem, again when it changes, and says fixed once', () => {
     const notifier = new HierarchyNotifier(1000);
     expect(notifier.decide(G, 'perm:|above:a', 0)).toBe('warn');
     expect(notifier.decide(G, 'perm:|above:a', 10)).toBe('none');
     expect(notifier.decide(G, 'perm:|above:a,b', 20)).toBe('warn');
-    expect(notifier.decide(G, 'perm:|above:a,b', 2000)).toBe('warn');
+    expect(notifier.decide(G, 'perm:|above:a,b,c', 30)).toBe('warn');
+    expect(notifier.decide(G, 'perm:|above:a,b,c', 2000)).toBe('warn');
     expect(notifier.decide(G, 'ok', 2100)).toBe('resolved');
     expect(notifier.decide(G, 'ok', 2200)).toBe('none');
+  });
+
+  it('does not re-DM for a changed signature unless the hierarchy gets worse', () => {
+    const notifier = new HierarchyNotifier(1000);
+    expect(notifier.decide(G, 'perm:BanMembers|above:a,b', 0)).toBe('warn');
+    expect(notifier.decide(G, 'perm:BanMembers|above:a,c', 10)).toBe('none');
+    expect(notifier.decide(G, 'perm:BanMembers,ManageRoles|above:a,c', 20)).toBe('warn');
+    expect(notifier.decide(G, 'perm:BanMembers,ManageRoles|above:a,c,d', 30)).toBe('warn');
   });
 
   it('does not re-send a warning after a restart prime', () => {

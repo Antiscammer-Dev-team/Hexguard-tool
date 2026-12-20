@@ -185,7 +185,7 @@ export function formatHierarchyWarning(
   if (check.ok) return '';
   const es = locale === 'es';
   const lines: string[] = [];
-  const where = options.serverName ? (es ? ' en ' : ' in ') + '**' + options.serverName + '**' : '';
+  const where = options.serverName ? (es ? ' en ' : ' in ') + options.serverName : '';
   lines.push(
     (options.prefix ? options.prefix + ' ' : '') +
       (es
@@ -243,25 +243,56 @@ export function formatHierarchyResolved(locale: 'en' | 'es', prefix = ''): strin
  * `repeatMs`, and reports "fixed" once after a warning.
  */
 export class HierarchyNotifier {
-  private readonly state = new Map<string, { signature: string; notifiedAt: number }>();
+  private readonly state = new Map<
+    string,
+    { signature: string; notifiedAt: number; rolesAbove: number; missingPermissions: number }
+  >();
   constructor(private readonly repeatMs = 24 * 60 * 60 * 1000) {}
 
   /** Records the current state without notifying (used on start-up). */
   prime(guildId: string, signature: string, now = Date.now()) {
-    if (!this.state.has(guildId)) this.state.set(guildId, { signature, notifiedAt: now });
+    if (!this.state.has(guildId)) {
+      const severity = this.severity(signature);
+      this.state.set(guildId, { signature, notifiedAt: now, ...severity });
+    }
   }
 
   decide(guildId: string, signature: string, now = Date.now()): 'warn' | 'resolved' | 'none' {
     const previous = this.state.get(guildId);
     if (signature === 'ok') {
-      this.state.set(guildId, { signature, notifiedAt: previous?.notifiedAt ?? now });
+      this.state.set(guildId, {
+        signature,
+        notifiedAt: previous?.notifiedAt ?? now,
+        rolesAbove: 0,
+        missingPermissions: 0,
+      });
       return previous && previous.signature !== 'ok' ? 'resolved' : 'none';
     }
-    if (previous && previous.signature === signature && now - previous.notifiedAt < this.repeatMs) {
-      return 'none';
+    const severity = this.severity(signature);
+    if (previous && previous.signature !== 'ok') {
+      const worse =
+        severity.rolesAbove > previous.rolesAbove ||
+        severity.missingPermissions > previous.missingPermissions;
+      if (!worse && signature !== previous.signature) {
+        this.state.set(guildId, { signature, notifiedAt: previous.notifiedAt, ...severity });
+        return 'none';
+      }
+      if (!worse && now - previous.notifiedAt < this.repeatMs) {
+        return 'none';
+      }
     }
-    this.state.set(guildId, { signature, notifiedAt: now });
+    this.state.set(guildId, { signature, notifiedAt: now, ...severity });
     return 'warn';
+  }
+
+  private severity(signature: string) {
+    const [permissions = '', above = ''] = signature.split('|above:');
+    const permissionList = permissions.slice('perm:'.length);
+    const roleList = above;
+    return {
+      missingPermissions: permissionList ? permissionList.split(',').filter(Boolean).length : 0,
+      rolesAbove: roleList ? roleList.split(',').filter(Boolean).length : 0,
+    };
   }
 
   forget(guildId: string) {
