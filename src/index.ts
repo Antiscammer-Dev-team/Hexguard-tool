@@ -4,6 +4,8 @@ import { startModerationExpirySweeper } from './moderation-expiry.js';
 import { handleModAppealInteraction, installModerationNotices } from './moderation-notices.js';
 import { startPhishingListRefresh } from './phishing-list.js';
 import { isLowTrust, preNukeChain } from './prenuke-chain.js';
+import { buildNearLimitLogLine, describeContainment, formatActorLabel } from './actor-label.js';
+import { buildPostMortem } from './postmortem.js';
 import { handleSecurityCommand } from './security-status.js';
 import { formatScoreSummary } from './audit-localization.js';
 import { formatOptionalSettingsLines } from './settings-summary.js';
@@ -737,6 +739,60 @@ function scheduleAntiNukeOwnerReminder(
   ownerReminderTimers.set(caseId, timer);
 }
 
+/** Fallback incident report when the automatic rollback crashed: who, what, when, why. */
+async function postIncidentFallbackReport(
+  guild: Guild,
+  settings: Awaited<ReturnType<typeof getAntiNukeSettings>>,
+  input: {
+    executorId: string;
+    actorLabel: string;
+    trigger: string;
+    detectedAt: number;
+    containedAt: number | null;
+    containSummary: string;
+    failure: string;
+    caseId: string;
+  },
+) {
+  const logChannel =
+    (settings.logChannelId ? guild.channels.cache.get(settings.logChannelId) : null) ??
+    guild.channels.cache.find((channel) => channel.name === 'hex-logs') ??
+    null;
+  if (!logChannel?.isTextBased() || !('send' in logChannel)) return;
+  const now = Date.now();
+  const postMortem = buildPostMortem({
+    locale: guild.preferredLocale?.toLowerCase().startsWith('es') ? 'es' : 'en',
+    actorLabel: input.actorLabel,
+    trigger: input.trigger,
+    detectedAt: input.detectedAt,
+    containedAt: input.containedAt,
+    containSummary: input.containSummary,
+    rollbackStartedAt: null,
+    completedAt: now,
+    auditEntries: incidentAuditJournal.get(
+      guild.id,
+      input.executorId,
+      input.detectedAt - settings.windowSeconds * 1000,
+      now,
+    ),
+    cleanup: null,
+    restoration: null,
+    failures: [input.failure],
+  });
+  await logChannel
+    .send({
+      content: postMortem.summary,
+      files: [
+        {
+          attachment: Buffer.from(postMortem.text, 'utf8'),
+          name: 'hexguard-incident-' + input.caseId.slice(0, 8) + '.txt',
+        },
+      ],
+      allowedMentions: { parse: [] },
+    })
+    .catch((error) => console.warn('Incident fallback report could not be delivered:', error));
+}
+
 const nearLimitWarned = new Map<string, number>();
 /** Limit−1: tell the actor (and the log) they are one action away from being contained. */
 async function warnNearLimit(
@@ -755,44 +811,48 @@ async function warnNearLimit(
       if (at < now - 10 * 60_000) nearLimitWarned.delete(key);
   const es = guild.preferredLocale?.toLowerCase().startsWith('es') ?? false;
   const what = near.kind.replace(/-/g, ' ');
-  if (executor && !executor.user.bot)
-    await executor
-      .send(
-        es
-          ? '⚠️ **' +
-              guild.name +
-              '**: llevas ' +
-              near.count +
-              ' acciones de tipo «' +
-              what +
-              '» seguidas. Una más y Hexguard te aislará automáticamente por seguridad. Si es una tarea legítima, espera ' +
-              settings.windowSeconds +
-              ' s o pide al dueño que te añada como usuario de confianza.'
-          : '⚠️ **' +
-              guild.name +
-              '**: you have done ' +
-              near.count +
-              ' "' +
-              what +
-              '" actions in a row. One more and Hexguard will contain you automatically for safety. If this is legitimate work, wait ' +
-              settings.windowSeconds +
-              ' s or ask the owner to add you as a trusted user.',
-      )
-      .catch(() => undefined);
+  const isBot = executor?.user.bot ?? false;
+  // Captured now: once contained, a kicked account renders as @unknown-user in the log.
+  const actorLabel = formatActorLabel({ id: executorId, tag: executor?.user.tag, bot: isBot });
+  const dm = es
+    ? '⚠️ **' +
+      guild.name +
+      '**: llevas ' +
+      near.count +
+      ' acciones de tipo «' +
+      what +
+      '» seguidas. Una más y Hexguard te aislará automáticamente por seguridad. Si es una tarea legítima, espera ' +
+      settings.windowSeconds +
+      ' s o pide al dueño que te añada como usuario de confianza.'
+    : '⚠️ **' +
+      guild.name +
+      '**: you have done ' +
+      near.count +
+      ' "' +
+      what +
+      '" actions in a row. One more and Hexguard will contain you automatically for safety. If this is legitimate work, wait ' +
+      settings.windowSeconds +
+      ' s or ask the owner to add you as a trusted user.';
+  const delivery = isBot
+    ? ('bot' as const)
+    : executor
+      ? await executor.send(dm).then(
+          () => 'sent' as const,
+          () => 'failed' as const,
+        )
+      : ('none' as const);
   const logChannel = settings.logChannelId ? guild.channels.cache.get(settings.logChannelId) : null;
   if (logChannel?.isTextBased() && 'send' in logChannel)
     await logChannel
       .send({
-        content:
-          (es ? '⚠️ Aviso límite−1: <@' : '⚠️ Limit−1 warning: <@') +
-          executorId +
-          '> ' +
-          near.count +
-          '/' +
-          near.threshold +
-          ' × ' +
-          what +
-          (es ? '. Se le ha avisado por DM.' : '. They were warned by DM.'),
+        content: buildNearLimitLogLine({
+          es,
+          actorLabel,
+          count: near.count,
+          threshold: near.threshold,
+          what,
+          delivery,
+        }),
         allowedMentions: { parse: [] },
       })
       .catch(() => undefined);
@@ -864,6 +924,12 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       isAntiNukeMemberTrusted(executor, guild.ownerId, settings.trustedRoleIds, !testMode)
     )
       return;
+    // Captured before containment: a kicked/banned actor renders as @unknown-user afterwards.
+    const actorLabel = formatActorLabel({
+      id: executorId,
+      tag: executor?.user.tag,
+      bot: executor?.user.bot ?? false,
+    });
     const detection = antiNukeWindow.recordEvent(
       guild.id,
       executorId,
@@ -908,6 +974,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       console.warn('Pre-nuke chain in ' + guild.id + ': new privileged account added a bot');
     // Act first, persist second: database latency must never delay stopping the attacker.
     let containResult: AntiNukeActionResult | null = null;
+    let containedAt: number | null = null;
     let burstAccomplices: BurstAccomplice[] = [];
     if (actionPlan.status === 'applied' && !testMode) {
       containResult = await executeAntiNukeAction(
@@ -916,6 +983,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         guild,
         'Hexguard Anti-nuke (' + alert.kind + ')',
       );
+      containedAt = Date.now();
       // A 429/5xx must not burn the cooldown: let the attacker's next event retry containment.
       if (containResult.status === 'blocked' && containResult.transient)
         antiNukeWindow.releaseAction(guild.id, executorId);
@@ -967,6 +1035,15 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         });
     }
     let actionResult = actionPlan;
+    const trigger = alert.count + ' × ' + alert.kind + ' (limit ' + alert.threshold + ')';
+    const containSummary = containResult
+      ? describeContainment({
+          es: guild.preferredLocale?.toLowerCase().startsWith('es') ?? false,
+          action: containResult.action,
+          status: containResult.status,
+          bot: executor?.user.bot ?? false,
+        })
+      : '';
     if (actionPlan.status === 'applied' && !testMode) {
       if (!caseRecord) {
         // Contain first, log second: a storage outage (e.g. a paused free-tier database) must
@@ -981,27 +1058,97 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         console.warn(
           'Anti-nuke case storage unavailable in ' + guild.id + '; contained without a case.',
         );
+        if (actionResult.status === 'applied')
+          await postIncidentFallbackReport(guild, settings, {
+            executorId,
+            actorLabel,
+            trigger,
+            detectedAt,
+            containedAt,
+            containSummary,
+            failure: 'Case storage was unavailable, so automatic rollback was skipped.',
+            caseId: 'no-case-' + detectedAt,
+          });
       } else {
         actionResult = containResult!;
         if (actionResult.status === 'applied' && settings.rollbackMode !== 'off') {
-          actionResult = await runIncidentRollback(
-            guild,
-            executorId,
-            caseRecord,
-            settings,
-            actionResult,
-            {
-              actorJoinedAt: executor?.joinedTimestamp ?? null,
+          // One fallback per incident: the crash and timeout paths never both post.
+          let fallbackPosted = false;
+          try {
+            actionResult = await runIncidentRollback(
+              guild,
+              executorId,
+              caseRecord,
+              settings,
+              actionResult,
+              {
+                actorJoinedAt: executor?.joinedTimestamp ?? null,
+                detectedAt,
+                containedAt,
+                trigger,
+                actorLabel,
+                containSummary,
+              },
+            );
+          } catch (error) {
+            // A crash inside the rollback must never swallow the incident report.
+            console.error('Incident rollback crashed in ' + guild.id + ':', error);
+            const reason =
+              actionResult.reason +
+              ' Automatic rollback failed: ' +
+              (error instanceof Error ? error.message : String(error));
+            actionResult = { ...actionResult, reason };
+            await updateAntiNukeCase(caseRecord.id, {
+              action_status: actionResult.status,
+              action_reason: reason,
+              undo_data: actionResult.undoData,
+            }).catch(() => false);
+            await postIncidentFallbackReport(guild, settings, {
+              executorId,
+              actorLabel,
+              trigger,
               detectedAt,
-              trigger: alert.count + ' × ' + alert.kind + ' (limit ' + alert.threshold + ')',
-            },
-          );
+              containedAt,
+              containSummary,
+              failure: reason,
+              caseId: caseRecord.id,
+            });
+            fallbackPosted = true;
+          }
+          if (
+            !fallbackPosted &&
+            actionResult.reason.includes('Automatic rollback did not finish within')
+          ) {
+            // Interim report; the runner posts the full review if it still finishes later.
+            await postIncidentFallbackReport(guild, settings, {
+              executorId,
+              actorLabel,
+              trigger,
+              detectedAt,
+              containedAt,
+              containSummary,
+              failure:
+                'Automatic rollback is taking longer than expected; a full review follows when it finishes.',
+              caseId: caseRecord.id,
+            });
+          }
         } else {
           await updateAntiNukeCase(caseRecord.id, {
             action_status: actionResult.status,
             action_reason: actionResult.reason,
             undo_data: actionResult.undoData,
           });
+          if (actionResult.status === 'applied')
+            await postIncidentFallbackReport(guild, settings, {
+              executorId,
+              actorLabel,
+              trigger,
+              detectedAt,
+              containedAt,
+              containSummary,
+              failure: 'Automatic rollback is off for this server; nothing was cleaned up.',
+              caseId: caseRecord.id,
+            });
         }
       }
     }
@@ -1064,11 +1211,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         {
           name: 'Actor',
           value:
-            '<@' +
-            executorId +
-            '> (' +
-            executorId +
-            ')' +
+            actorLabel +
             (accomplices.length
               ? '\n' +
                 (locale === 'es' ? 'También contenidos: ' : 'Also contained: ') +

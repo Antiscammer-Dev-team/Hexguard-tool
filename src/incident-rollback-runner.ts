@@ -116,13 +116,23 @@ export function withGuildRollbackLock<T>(guildId: string, task: () => Promise<T>
   return run;
 }
 
+export type IncidentRollbackOptions = {
+  actorJoinedAt?: number | null;
+  detectedAt?: number;
+  containedAt?: number | null;
+  trigger?: string;
+  /** Tag + ID captured before containment (a kicked actor renders as @unknown-user). */
+  actorLabel?: string;
+  containSummary?: string;
+};
+
 export function runIncidentRollback(
   guild: Guild,
   executorId: string,
   caseRecord: { id: string },
   settings: AntiNukeSettings,
   inputResult: AntiNukeActionResult,
-  options: { actorJoinedAt?: number | null; detectedAt?: number; trigger?: string } = {},
+  options: IncidentRollbackOptions = {},
 ): Promise<AntiNukeActionResult> {
   return withGuildRollbackLock(guild.id, () =>
     withRollbackTimeout(
@@ -169,7 +179,7 @@ async function runIncidentRollbackUnlocked(
   caseRecord: { id: string },
   settings: AntiNukeSettings,
   inputResult: AntiNukeActionResult,
-  options: { actorJoinedAt?: number | null; detectedAt?: number; trigger?: string } = {},
+  options: IncidentRollbackOptions = {},
 ): Promise<AntiNukeActionResult> {
   let actionResult = inputResult;
   const incidentEndAt = Date.now();
@@ -324,21 +334,28 @@ async function runIncidentRollbackUnlocked(
   if (!automaticSnapshotId || !rollbackCaseSaved) {
     failures.push('Rollback skipped: the mandatory pre-rollback snapshot could not be persisted.');
   } else {
-    // Structure first (attacker channels/roles out, deleted ones back), messages last.
-    const cleaned = await cleanupIncidentResources(guild, rollbackPlan, { messages: false });
-    if (settings.rollbackMode === 'cleanup_and_restore') {
-      restoration = await restoreIncidentStructure(
-        guild,
-        rollbackPlan,
-        preIncidentSnapshot?.snapshot ?? null,
+    try {
+      // Structure first (attacker channels/roles out, deleted ones back), messages last.
+      const cleaned = await cleanupIncidentResources(guild, rollbackPlan, { messages: false });
+      if (settings.rollbackMode === 'cleanup_and_restore') {
+        restoration = await restoreIncidentStructure(
+          guild,
+          rollbackPlan,
+          preIncidentSnapshot?.snapshot ?? null,
+        );
+      }
+      const resourceFailures = cleaned.failures.length;
+      await cleanupIncidentMessages(guild, rollbackPlan, cleaned);
+      Object.assign(cleanup, cleaned);
+      failures.push(...cleaned.failures.slice(0, resourceFailures));
+      if (restoration) failures.push(...restoration.failures);
+      failures.push(...cleaned.failures.slice(resourceFailures));
+    } catch (error) {
+      // Keep going: the report below must still be posted with what happened.
+      failures.push(
+        'Rollback step failed: ' + (error instanceof Error ? error.message : String(error)),
       );
     }
-    const resourceFailures = cleaned.failures.length;
-    await cleanupIncidentMessages(guild, rollbackPlan, cleaned);
-    Object.assign(cleanup, cleaned);
-    failures.push(...cleaned.failures.slice(0, resourceFailures));
-    if (restoration) failures.push(...restoration.failures);
-    failures.push(...cleaned.failures.slice(resourceFailures));
   }
   const deletedRoleIds = new Set(
     rollbackPlan.restore
@@ -410,7 +427,13 @@ async function runIncidentRollbackUnlocked(
     guild.channels.cache.find((channel) => channel.name === 'hex-logs') ??
     null;
   if (logChannel?.isTextBased() && 'send' in logChannel) {
-    const logEmbed = buildIncidentReviewEmbed(review, executorId);
+    let logEmbed: ReturnType<typeof buildIncidentReviewEmbed> | null = null;
+    try {
+      logEmbed = buildIncidentReviewEmbed(review, executorId, undefined, options.actorLabel);
+    } catch (error) {
+      // Never lose the timeline because the embed failed validation.
+      console.warn('Incident review embed could not be built:', error);
+    }
     // One message: the review embed (with its buttons), a plain-language timeline and a .txt copy.
     const names: Record<string, string> = {};
     for (const item of [
@@ -431,11 +454,13 @@ async function runIncidentRollbackUnlocked(
       | null;
     const postMortem = buildPostMortem({
       locale: guild.preferredLocale?.toLowerCase().startsWith('es') ? 'es' : 'en',
-      actorLabel: '<@' + executorId + '>',
+      actorLabel: options.actorLabel ?? '<@' + executorId + '>',
       trigger: options.trigger ?? 'Anti-nuke limit reached',
       detectedAt: options.detectedAt ?? incidentEndAt,
-      containedAt: actionResult.status === 'applied' ? incidentEndAt : null,
-      containSummary: actionResult.action + ' (' + actionResult.status + ')',
+      containedAt:
+        actionResult.status === 'applied' ? (options.containedAt ?? incidentEndAt) : null,
+      containSummary:
+        options.containSummary ?? actionResult.action + ' (' + actionResult.status + ')',
       rollbackStartedAt: rollbackStartedAt,
       completedAt: Date.now(),
       auditEntries: auditJournal,
@@ -453,7 +478,7 @@ async function runIncidentRollbackUnlocked(
             name: 'hexguard-incident-' + caseRecord.id.slice(0, 8) + '.txt',
           },
         ],
-        embeds: [logEmbed],
+        embeds: logEmbed ? [logEmbed] : [],
         components: rollbackUndoComponents(
           caseRecord.id,
           Boolean(automaticSnapshotId && rollbackCaseSaved),
@@ -461,8 +486,26 @@ async function runIncidentRollbackUnlocked(
         ),
         allowedMentions: { parse: [] },
       })
-      .catch((error) => {
-        console.warn('Incident rollback log could not be delivered:', error);
+      .catch(async (error) => {
+        console.warn(
+          'Incident rollback log could not be delivered; retrying as plain text:',
+          error,
+        );
+        // The timeline is what matters: retry without the embed and buttons.
+        await logChannel
+          .send({
+            content: postMortem.summary,
+            files: [
+              {
+                attachment: Buffer.from(postMortem.text, 'utf8'),
+                name: 'hexguard-incident-' + caseRecord.id.slice(0, 8) + '.txt',
+              },
+            ],
+            allowedMentions: { parse: [] },
+          })
+          .catch((retryError) => {
+            console.warn('Incident rollback log retry failed:', retryError);
+          });
       });
   } else {
     failures.push('No #hex-logs or configured Anti-nuke log channel is available.');

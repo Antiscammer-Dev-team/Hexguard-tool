@@ -163,13 +163,19 @@ export function buildIncidentReviewEmbed(
   review: IncidentReview,
   actorId: string,
   caseNumber?: number,
+  /** Tag + ID captured before containment; falls back to a mention. */
+  actorLabel?: string,
 ) {
   const bad = review.failures.length > 0;
   return new EmbedBuilder()
     .setColor(bad ? 0xe67e22 : 0x2ecc71)
     .setTitle(emoji('restore') + ' Incident review' + (caseNumber ? ' · case #' + caseNumber : ''))
     .setDescription(
-      'Attacker: <@' + actorId + '> (`' + actorId + '`) · rollback mode: `' + review.mode + '`',
+      'Attacker: ' +
+        (actorLabel ?? '<@' + actorId + '> (`' + actorId + '`)') +
+        ' · rollback mode: `' +
+        review.mode +
+        '`',
     )
     .addFields(
       { name: emoji('nuke') + ' Deleted', value: list(review.deleted, 'Nothing') },
