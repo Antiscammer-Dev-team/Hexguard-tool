@@ -48,5 +48,6 @@
     disable_session_recording: true,
     capture_pageview: true,
     respect_dnt: true,
+    disable_surveys: true,
   });
 })();
