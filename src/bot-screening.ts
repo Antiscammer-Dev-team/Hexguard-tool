@@ -23,6 +23,7 @@ import {
   type BotScreeningSettings,
 } from './bot-screening-store.js';
 import { buttonEmoji } from './emojis.js';
+import { isPartnerBot } from './partner-bots.js';
 
 const DANGEROUS_PERMISSIONS = [
   ['Administrator', PermissionFlagsBits.Administrator],
@@ -44,8 +45,10 @@ export function shouldQuarantineBot(
   adderId: string | null,
   ownerId: string,
   hasManageableRoles: boolean,
+  botId?: string,
 ): boolean {
   return (
+    !isPartnerBot(botId ?? '') &&
     settings.enabled &&
     settings.autoQuarantine &&
     hasManageableRoles &&
@@ -100,6 +103,7 @@ async function notifyOwner(
   caseId: string,
   quarantined: boolean,
   ignoredOwner: boolean,
+  partner: boolean,
 ) {
   const owner = await member.guild.fetchOwner();
   const spanish = member.guild.preferredLocale.toLowerCase().startsWith('es');
@@ -127,17 +131,21 @@ async function notifyOwner(
         (spanish ? 'Permisos peligrosos: ' : 'Dangerous permissions: ') +
         permissions.join(', ') +
         '\n' +
-        (ignoredOwner
+        (partner
           ? spanish
-            ? 'Añadido por el dueño: se omitió cualquier acción automática.'
-            : 'Added by the owner: automatic action was skipped.'
-          : quarantined
+            ? 'Partner oficial de Hexguard: no se aplicó cuarentena.'
+            : 'Known Hexguard partner, not quarantined.'
+          : ignoredOwner
             ? spanish
-              ? 'Cuarentena aplicada: se retiraron los roles gestionables.'
-              : 'Quarantine applied: manageable roles were removed.'
-            : spanish
-              ? 'Modo alerta: no se modificó ningún rol.'
-              : 'Alert-only mode: no roles were changed.'),
+              ? 'Añadido por el dueño: se omitió cualquier acción automática.'
+              : 'Added by the owner: automatic action was skipped.'
+            : quarantined
+              ? spanish
+                ? 'Cuarentena aplicada: se retiraron los roles gestionables.'
+                : 'Quarantine applied: manageable roles were removed.'
+              : spanish
+                ? 'Modo alerta: no se modificó ningún rol.'
+                : 'Alert-only mode: no roles were changed.'),
     )
     .setTimestamp();
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -199,6 +207,7 @@ export function registerBotScreening(client: Client) {
         adderId,
         member.guild.ownerId,
         roles.length > 0,
+        member.id,
       );
       let caseId = '';
       let quarantined = false;
@@ -253,7 +262,15 @@ export function registerBotScreening(client: Client) {
         caseId = await createCase();
       }
       try {
-        await notifyOwner(member, adderId, permissions, caseId, quarantined, ignoredOwner);
+        await notifyOwner(
+          member,
+          adderId,
+          permissions,
+          caseId,
+          quarantined,
+          ignoredOwner,
+          isPartnerBot(member.id),
+        );
       } catch (error) {
         console.warn('Bot Screening owner DM could not be delivered for ' + member.guild.id, error);
       }
@@ -283,7 +300,11 @@ export function registerBotScreening(client: Client) {
                     '. Permissions: ' +
                     permissions.join(', ') +
                     '. ' +
-                    (quarantined ? 'Quarantine applied.' : 'Alert only; no roles were changed.'),
+                    (isPartnerBot(member.id)
+                      ? 'Known Hexguard partner, not quarantined.'
+                      : quarantined
+                        ? 'Quarantine applied.'
+                        : 'Alert only; no roles were changed.'),
                 )
                 .setTimestamp(),
             ],

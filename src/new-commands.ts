@@ -18,6 +18,7 @@ import {
 import { emoji } from './emojis.js';
 import { getAntiNukeSettings, getGuildSnapshot, listGuildSnapshots } from './dashboard-api.js';
 import { formatReply, isSpanishLocale, replyError, replyInfo } from './reply.js';
+import { getPartnerBot } from './partner-bots.js';
 
 const COLOR = 0x172b3a;
 const MAX_FIELD = 1024;
@@ -170,6 +171,17 @@ export function accountAgeDays(id: string, now = Date.now()): number {
   return Math.floor((now - Number(SnowflakeUtil.timestampFrom(id))) / 86_400_000);
 }
 
+/** User-facing partner recognition line shared by guild and user-install botcheck. */
+export function botCheckPartnerLine(id: string, spanish: boolean): string | null {
+  const partner = getPartnerBot(id);
+  if (!partner) return null;
+  return spanish
+    ? '🤝 **Partner de Hexguard: de confianza para el equipo de Hexguard desde ' +
+        partner.since +
+        '**'
+    : '🤝 **Hexguard partner: trusted by the Hexguard team since ' + partner.since + '**';
+}
+
 /** /botcheck. `guild` is null when run from a DM or a server without Hexguard (user install). */
 export async function handleBotCheck(
   i: ChatInputCommandInteraction,
@@ -203,6 +215,8 @@ export async function handleBotCheck(
     return;
   }
   const notes: string[] = [];
+  const partnerLine = botCheckPartnerLine(user.id, spanish);
+  if (partnerLine) notes.push(partnerLine);
   const age = accountAgeDays(user.id);
   const verified = user.flags?.has(UserFlags.VerifiedBot) ?? false;
   if (!user.bot)

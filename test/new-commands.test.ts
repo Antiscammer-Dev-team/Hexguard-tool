@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PermissionFlagsBits } from 'discord.js';
+import { getPartnerBot, isPartnerBot } from '../src/partner-bots.js';
 import {
   accountAgeDays,
+  botCheckPartnerLine,
   classifyInvite,
   dangerousInviteBits,
   fitLines,
@@ -29,6 +31,19 @@ describe('/whocan', () => {
   });
 });
 
+describe('official partner bots', () => {
+  it('recognizes AntiScammer by its exact bot user ID', () => {
+    expect(isPartnerBot('1345943818633085040')).toBe(true);
+    expect(getPartnerBot('1345943818633085040')).toEqual({
+      id: '1345943818633085040',
+      name: 'AntiScammer',
+      since: '2026-12-20',
+    });
+    expect(isPartnerBot('123456789012345678')).toBe(false);
+    expect(getPartnerBot('123456789012345678')).toBeNull();
+  });
+});
+
 describe('/botcheck', () => {
   it('parses client_id and permissions from an invite link', () => {
     const parsed = parseBotInvite(
@@ -37,6 +52,16 @@ describe('/botcheck', () => {
     expect(parsed).toEqual({ clientId: '1582424101820305470', permissions: 8n });
     expect(dangerousInviteBits(8n, false)).toContain('Administrator');
     expect(parseBotInvite('https://evil.example/oauth2/authorize?client_id=1')).toBeNull();
+  });
+  it('shows the official partner line and keeps dangerous invite warnings', () => {
+    expect(botCheckPartnerLine('1345943818633085040', false)).toContain(
+      'Hexguard partner: trusted by the Hexguard team since 2026-12-20',
+    );
+    expect(botCheckPartnerLine('1345943818633085040', true)).toContain(
+      'Partner de Hexguard: de confianza para el equipo de Hexguard desde 2026-12-20',
+    );
+    expect(botCheckPartnerLine('123456789012345678', false)).toBeNull();
+    expect(dangerousInviteBits(8n, false)).toContain('Administrator');
   });
   it('computes account age from the snowflake', () => {
     expect(
