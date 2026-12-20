@@ -130,14 +130,43 @@ export function planIncidentRollback(input: {
     }
   }
 
+  // Created and later deleted by the actor inside the window: it never existed before the
+  // incident, so there is nothing to clean up (already gone) and nothing to restore. Order-aware:
+  // the delete must come at or after that same ID's create.
+  const createdAt = new Map<string, number>();
+  const deletedAt = new Map<string, number>();
+  for (const entry of input.entries) {
+    if (
+      entry.executorId !== input.actorId ||
+      !entry.targetId ||
+      entry.createdTimestamp < input.startAt ||
+      entry.createdTimestamp > input.endAt
+    )
+      continue;
+    if (CREATE_ACTIONS.has(entry.action))
+      createdAt.set(
+        entry.targetId,
+        Math.min(createdAt.get(entry.targetId) ?? Infinity, entry.createdTimestamp),
+      );
+    if (entry.action === AuditLogEvent.ChannelDelete || entry.action === AuditLogEvent.RoleDelete)
+      deletedAt.set(
+        entry.targetId,
+        Math.max(deletedAt.get(entry.targetId) ?? -Infinity, entry.createdTimestamp),
+      );
+  }
+  const ephemeral = new Set(
+    [...createdAt].filter(([id, at]) => (deletedAt.get(id) ?? -Infinity) >= at).map(([id]) => id),
+  );
   return {
     guildId: input.guildId,
     actorId: input.actorId,
     startAt: input.startAt,
     endAt: input.endAt,
-    restore: restore.filter((entry) => !skippedIds.has(entry.targetId!)),
+    restore: restore.filter(
+      (entry) => !skippedIds.has(entry.targetId!) && !ephemeral.has(entry.targetId!),
+    ),
     memberRoleChanges: memberRoleChanges.filter((change) => !skippedIds.has(change.memberId)),
-    cleanup: cleanup.filter((target) => !skippedIds.has(target.id)),
+    cleanup: cleanup.filter((target) => !skippedIds.has(target.id) && !ephemeral.has(target.id)),
     skipped,
   };
 }
@@ -350,19 +379,37 @@ export async function cleanupIncidentResources(
         }
       }
     } catch (error) {
-      report.failures.push(
-        target.resource +
-          ' ' +
-          target.id +
-          ': ' +
-          (error instanceof Error ? error.message : 'Discord API error'),
-      );
+      const message = error instanceof Error ? error.message : 'Discord API error';
+      // Already gone (e.g. deleted by the attacker or a moderator): nothing left to clean up.
+      if (isAlreadyGoneError(message))
+        report.skipped!.push(target.resource + ' ' + target.id + ': already gone');
+      else report.failures.push(target.resource + ' ' + target.id + ': ' + message);
     }
     await wait(delayMs);
   }
 
   if (options.messages === false) return report;
   return cleanupIncidentMessages(guild, plan, report, options);
+}
+
+/** Discord 404s for a resource that no longer exists: not a rollback failure. */
+export function isAlreadyGoneError(message: string): boolean {
+  return /^Unknown (Channel|Role|Webhook|Invite|Emoji|Sticker|Message|Overwrite)$/.test(message);
+}
+
+/** Discord 403s for channels Hexguard cannot see or read. */
+export function isNoAccessError(message: string): boolean {
+  return message.startsWith('Missing Access') || message.startsWith('Missing Permissions');
+}
+
+/** One friendly line instead of one error per private channel Hexguard cannot read. */
+export function inaccessibleChannelsNote(count: number): string | null {
+  return count > 0
+    ? 'Skipped ' +
+        count +
+        (count === 1 ? ' channel' : ' channels') +
+        " Hexguard can't access (message cleanup)"
+    : null;
 }
 
 const DISCORD_EPOCH = 1420070400000n;
@@ -401,7 +448,26 @@ export async function cleanupIncidentMessages(
     // Unknown last message: keep it (safe). Quiet since before the incident: nothing to delete.
     return last === null || last >= plan.startAt;
   });
+  // Optional chaining: lightweight guild stubs in tests carry no member manager.
+  const me = guild.members?.me ?? null;
+  let inaccessible = 0;
   for (const channel of channels) {
+    const perms = me
+      ? (
+          channel as unknown as {
+            permissionsFor?: (member: unknown) => { has: (permission: bigint) => boolean } | null;
+          }
+        ).permissionsFor?.(me)
+      : null;
+    if (
+      perms &&
+      (!perms.has(PermissionFlagsBits.ViewChannel) ||
+        !perms.has(PermissionFlagsBits.ReadMessageHistory))
+    ) {
+      // Private channel Hexguard cannot read: skip it and report all of them in one line below.
+      inaccessible++;
+      continue;
+    }
     if (Date.now() - startedAt > budgetMs) {
       report.skipped = report.skipped ?? [];
       report.skipped.push('message cleanup stopped at the time budget');
@@ -445,14 +511,16 @@ export async function cleanupIncidentMessages(
         report.messagesDeleted += ids.length;
       }
     } catch (error) {
-      report.failures.push(
-        'messages in channel ' +
-          channel.id +
-          ': ' +
-          (error instanceof Error ? error.message : 'Discord API error'),
-      );
+      const message = error instanceof Error ? error.message : 'Discord API error';
+      if (isNoAccessError(message)) inaccessible++;
+      else report.failures.push('messages in channel ' + channel.id + ': ' + message);
     }
     await wait(delayMs);
+  }
+  const note = inaccessibleChannelsNote(inaccessible);
+  if (note) {
+    report.skipped = report.skipped ?? [];
+    report.skipped.push(note);
   }
   return report;
 }

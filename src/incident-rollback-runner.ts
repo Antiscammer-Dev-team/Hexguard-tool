@@ -153,6 +153,31 @@ export function runIncidentRollback(
 export const ROLLBACK_TIMEOUT_MS = 90_000;
 
 /**
+ * The actor's audit entries from the current burst only: inside the incident window, and after
+ * the last quiet gap longer than the detection window. The audit-log fetch returns the actor's
+ * last 100 entries, so without this an earlier test or attack by the same actor would appear in
+ * the timeline and inflate time-to-contain.
+ */
+export function burstEntries<T extends { executorId: string | null; createdTimestamp: number }>(
+  entries: T[],
+  actorId: string,
+  window: { startAt: number; endAt: number; gapMs: number },
+): T[] {
+  const own = entries
+    .filter(
+      (entry) =>
+        entry.executorId === actorId &&
+        entry.createdTimestamp >= window.startAt &&
+        entry.createdTimestamp <= window.endAt,
+    )
+    .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+  let cut = 0;
+  for (let n = 1; n < own.length; n++)
+    if (own[n]!.createdTimestamp - own[n - 1]!.createdTimestamp > window.gapMs) cut = n;
+  return own.slice(cut);
+}
+
+/**
  * Caps how long one rollback may hold the per-guild lock. The underlying work is not cancelled
  * (Discord calls cannot be aborted safely), but later rollbacks are no longer blocked by it.
  */
@@ -463,7 +488,13 @@ async function runIncidentRollbackUnlocked(
         options.containSummary ?? actionResult.action + ' (' + actionResult.status + ')',
       rollbackStartedAt: rollbackStartedAt,
       completedAt: Date.now(),
-      auditEntries: auditJournal,
+      // Only this burst: older audit entries by the same actor (e.g. an earlier test) are not
+      // part of the incident and would distort the timeline and time-to-contain.
+      auditEntries: burstEntries(auditJournal, executorId, {
+        startAt: incidentStartAt,
+        endAt: Date.now(),
+        gapMs: Math.max(1, settings.windowSeconds) * 1000,
+      }),
       cleanup,
       restoration: restorationMaps,
       names,

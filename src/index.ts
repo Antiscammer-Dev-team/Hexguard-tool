@@ -4,7 +4,13 @@ import { startModerationExpirySweeper } from './moderation-expiry.js';
 import { handleModAppealInteraction, installModerationNotices } from './moderation-notices.js';
 import { startPhishingListRefresh } from './phishing-list.js';
 import { isLowTrust, preNukeChain } from './prenuke-chain.js';
-import { buildNearLimitLogLine, describeContainment, formatActorLabel } from './actor-label.js';
+import {
+  buildNearLimitLogLine,
+  describeContainment,
+  describeReversibility,
+  formatActorLabel,
+  isRollbackUndoAvailable,
+} from './actor-label.js';
 import { buildPostMortem } from './postmortem.js';
 import { handleSecurityCommand } from './security-status.js';
 import { formatScoreSummary } from './audit-localization.js';
@@ -1236,7 +1242,10 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
         },
         {
           name: 'Reversible',
-          value: actionResult.reversible ? 'Yes' : 'No',
+          value: describeReversibility({
+            actionReversible: actionResult.status === 'applied' && actionResult.reversible,
+            rollbackUndoAvailable: isRollbackUndoAvailable(actionResult.undoData),
+          }),
           inline: true,
         },
         {
@@ -1284,14 +1293,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
               .setStyle(ButtonStyle.Secondary),
           );
         }
-        const rollbackData = (actionResult.undoData as Record<string, unknown> | null)
-          ?.incidentRollback;
-        if (
-          rollbackData &&
-          typeof rollbackData === 'object' &&
-          Boolean((rollbackData as Record<string, unknown>).automaticSnapshotId) &&
-          (rollbackData as Record<string, unknown>).undoAvailable !== false
-        ) {
+        if (isRollbackUndoAvailable(actionResult.undoData)) {
           row.addComponents(
             new ButtonBuilder()
               .setCustomId('antinuke:rollback-undo:' + caseRecord.id)

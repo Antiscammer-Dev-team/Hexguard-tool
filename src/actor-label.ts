@@ -100,3 +100,24 @@ export function describeContainment(input: {
   const copy = CONTAIN_COPY[input.action];
   return copy ? (es ? copy[1] : copy[0]) : input.action;
 }
+
+/** True when the case holds a saved rollback that the owner can undo (same rule as the button). */
+export function isRollbackUndoAvailable(undoData: unknown): boolean {
+  const rollback = (undoData as Record<string, unknown> | null | undefined)?.incidentRollback;
+  if (!rollback || typeof rollback !== 'object') return false;
+  const data = rollback as Record<string, unknown>;
+  return Boolean(data.automaticSnapshotId) && data.undoAvailable !== false;
+}
+
+/** Case-report wording that matches the Undo / Undo rollback buttons actually offered. */
+export function describeReversibility(input: {
+  actionReversible: boolean;
+  rollbackUndoAvailable: boolean;
+}): string {
+  if (input.actionReversible && input.rollbackUndoAvailable)
+    return 'Yes: Undo (action) and Undo rollback';
+  if (input.actionReversible) return 'Yes: Undo';
+  if (input.rollbackUndoAvailable)
+    return 'Rollback only: use Undo rollback (the kick/ban itself cannot be undone)';
+  return 'No';
+}
