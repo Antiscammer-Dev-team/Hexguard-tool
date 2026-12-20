@@ -1,3 +1,5 @@
+import { fullInviteHint } from './invite-permissions.js';
+
 export function formatOptionalSettingsLines(
   automodRules: number | undefined,
   webhookCount: number | undefined,
@@ -6,8 +8,8 @@ export function formatOptionalSettingsLines(
   const automod =
     automodRules === undefined
       ? spanish
-        ? 'no disponible (necesita Gestionar servidor, opcional)'
-        : 'unavailable (needs Manage Server, optional)'
+        ? 'no disponible (necesita Gestionar servidor, opcional).' + fullInviteHint(true)
+        : 'unavailable (needs Manage Server, optional).' + fullInviteHint(false)
       : automodRules + (spanish ? ' reglas' : ' rules');
   const webhooks =
     webhookCount === undefined

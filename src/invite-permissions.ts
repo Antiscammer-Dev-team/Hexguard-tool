@@ -47,3 +47,13 @@ export const INVITE_LINKS = {
   fullReview: makeInvite(INVITE_PERMISSION_BITS.recommended),
   activateFixes: makeInvite(INVITE_PERMISSION_BITS.full),
 } as const;
+
+export function fullInviteHint(spanish: boolean): string {
+  return spanish
+    ? ' ¿Lo quieres? Vuelve a invitar con el enlace Full (solo añade Gestionar servidor): [Invitación Full](' +
+        INVITE_LINKS.full +
+        ')'
+    : ' Want this? Re-invite with the Full link (adds only Manage Server): [Full invite](' +
+        INVITE_LINKS.full +
+        ')';
+}

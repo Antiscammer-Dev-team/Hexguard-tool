@@ -13,6 +13,21 @@ describe('Trust & Safety page', () => {
   it('exists and documents the live Recommended permission integer', () => {
     expect(existsSync(trustPagePath)).toBe(true);
     expect(trustPage).toContain('1495454051478');
+    expect(trustPage).toContain('permissions=1495454051510');
+    expect(trustPage).toContain('The default invite is enough for core anti-nuke and anti-raid protection.');
+    expect(trustPage).toContain('17 permissions · no Administrator · no Manage Server</span>');
+    expect(trustPage).toContain(
+      '<a class="invite-perms-link" href="https://discord.com/oauth2/authorize?client_id=1582424101820305470&amp;permissions=1495454051510&amp;integration_type=0&amp;scope=bot+applications.commands"',
+    );
+    expect(trustPage.indexOf('class="invite-perms-link"')).toBeGreaterThan(
+      trustPage.indexOf('id="permissions"'),
+    );
+    expect(trustPage.indexOf('class="invite-perms-link"')).toBeLessThan(
+      trustPage.indexOf('<div class="data-table-wrap">'),
+    );
+    expect(
+      trustPage.slice(0, trustPage.indexOf('<main')).match(/class="invite-perms-link"/g),
+    ).toBeNull();
     expect(trustPage).toContain('MessageContent');
     expect(trustPage).toContain('GuildMembers');
     expect(trustPage.match(/<tr><td data-label="Permission"/g)).toHaveLength(17);

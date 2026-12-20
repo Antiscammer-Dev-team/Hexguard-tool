@@ -1,4 +1,5 @@
 import { PermissionFlagsBits } from 'discord.js';
+import { fullInviteHint } from '../invite-permissions.js';
 
 export const manage = PermissionFlagsBits.ManageGuild;
 export const names = (es: string) => ({ 'es-ES': es });
@@ -29,5 +30,7 @@ export function optionalPermissionMessage(
     : '**. This permission is optional: in Server Settings → Roles, ' +
       'grant it to Hexguard’s role. It is used only to ';
 
-  return intro + label + guidance + purpose;
+  const fullInvite = permission === 'Manage Server' ? fullInviteHint(spanish) : '';
+
+  return intro + label + guidance + purpose + fullInvite;
 }

@@ -27,7 +27,7 @@ import {
   parsePositiveInteger,
   shouldRemoveBetaTesterRole,
 } from './community-roles.js';
-import { INVITE_LINKS } from './invite-permissions.js';
+import { INVITE_LINKS, fullInviteHint } from './invite-permissions.js';
 import 'dotenv/config';
 import { flushTelemetry, initializeSentry } from './telemetry.js';
 import {
@@ -3438,8 +3438,8 @@ client.on(Events.InteractionCreate, async (i) => {
           (es ? 'Integraciones: ' : 'Integrations: ') +
           (snap.integrationNames?.length ??
             (es
-              ? 'no disponible (necesita Gestionar servidor, opcional)'
-              : 'unavailable (needs Manage Server, optional)')) +
+              ? 'no disponible (necesita Gestionar servidor, opcional).' + fullInviteHint(true)
+              : 'unavailable (needs Manage Server, optional).' + fullInviteHint(false))) +
           '\n\n' +
           label +
           '\n' +
