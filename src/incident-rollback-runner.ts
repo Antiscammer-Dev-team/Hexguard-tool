@@ -195,28 +195,24 @@ async function runIncidentRollbackUnlocked(
   try {
     postIncidentSnapshot = await captureGuildStructure(guild);
     const bytes = snapshotByteSize(postIncidentSnapshot);
-    if (bytes <= 256 * 1024) {
-      if (bytes <= MAX_SNAPSHOT_BYTES) {
-        try {
-          const saved = await createGuildSnapshot(
-            guild.id,
-            { ...postIncidentSnapshot, origin: 'incident' },
-            bytes,
-          );
-          automaticSnapshotId = saved.id;
-        } catch (error) {
-          automaticSnapshotId = 'case-inline';
-          failures.push(
-            'Snapshot table write failed; using bounded inline case snapshot: ' +
-              (error instanceof Error ? error.message : 'snapshot storage unavailable'),
-          );
-        }
-      } else {
+    if (bytes <= MAX_SNAPSHOT_BYTES) {
+      try {
+        const saved = await createGuildSnapshot(
+          guild.id,
+          { ...postIncidentSnapshot, origin: 'incident' },
+          bytes,
+        );
+        automaticSnapshotId = saved.id;
+      } catch (error) {
         automaticSnapshotId = 'case-inline';
+        failures.push(
+          'Snapshot table write failed; using bounded inline case snapshot: ' +
+            (error instanceof Error ? error.message : 'snapshot storage unavailable'),
+        );
       }
     } else {
       failures.push(
-        'Automatic pre-rollback snapshot exceeded the 256 KiB inline safety limit; rollback skipped.',
+        'Automatic pre-rollback snapshot exceeded the 256 KiB compressed storage limit; rollback skipped.',
       );
     }
   } catch (error) {

@@ -12,7 +12,7 @@ create table if not exists public.guild_snapshots (
   id uuid primary key default gen_random_uuid(),
   guild_id text not null,
   snapshot jsonb not null,
-  byte_size integer not null check (byte_size > 0 and byte_size <= 24576),
+  byte_size integer not null check (byte_size > 0 and byte_size <= 262144),
   created_at timestamptz not null default now()
 );
 

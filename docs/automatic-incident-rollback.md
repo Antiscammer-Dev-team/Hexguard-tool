@@ -22,7 +22,7 @@ Structure restoration is targeted to channels and roles referenced by that actor
 
 ## Snapshots, records and undo
 
-Before cleanup, Hexguard captures and stores an automatic structure snapshot (stored in the snapshot table when it fits the existing 24 KiB limit, otherwise inline in the case up to a 256 KiB safety cap). The case stores the bounded actor-scoped audit journal (including before/after changes), exact recreated-ID maps, snapshot reference/data, cleanup and restore counts, and failures in `undo_data`.
+Before cleanup, Hexguard captures and stores an automatic structure snapshot (stored in the snapshot table when it fits the 256 KiB compressed storage limit, otherwise inline in the case up to a 256 KiB compressed storage cap). The case stores the bounded actor-scoped audit journal (including before/after changes), exact recreated-ID maps, snapshot reference/data, cleanup and restore counts, and failures in `undo_data`.
 
 The owner-only **Undo rollback** button is shown only after both the automatic snapshot and final case state are persisted. It attempts to reverse structural changes: remove uniquely identifiable structure recreated by rollback and re-create cleaned channels/roles from the automatic snapshot. Discord does not expose APIs to restore deleted message history or recreate webhook tokens; invite codes, emojis and stickers may also be non-restorable. These limitations are listed in the undo result rather than represented as a complete reversal.
 

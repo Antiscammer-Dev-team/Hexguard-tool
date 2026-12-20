@@ -5,6 +5,7 @@ import {
   formatSnapshotTooLargeError,
   handleSnapshotCommand,
   snapshotByteSize,
+  MAX_SNAPSHOT_BYTES,
   SnapshotTooLargeError,
 } from '../src/snapshots.js';
 
@@ -67,10 +68,15 @@ describe('snapshot command oversized error handling', () => {
     async (subcommand, locale) => {
       const interaction = createInteraction(subcommand, locale);
       const guild = interaction.guild as Guild;
-      const emptyNameSize = snapshotByteSize(await captureGuildStructure(guild));
-      guild.name = 'x'.repeat(30 * 1024 - emptyNameSize);
+      let seed = 0x12345678;
+      guild.name = Array.from({ length: 400 * 1024 }, () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return String.fromCharCode(32 + (seed % 95));
+      }).join('');
+      const byteSize = snapshotByteSize(await captureGuildStructure(guild));
+      expect(byteSize).toBeGreaterThan(MAX_SNAPSHOT_BYTES);
       const expected = formatSnapshotTooLargeError(
-        new SnapshotTooLargeError(30 * 1024, 24 * 1024),
+        new SnapshotTooLargeError(byteSize, MAX_SNAPSHOT_BYTES),
         locale,
       );
 

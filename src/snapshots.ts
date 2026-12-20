@@ -5,6 +5,7 @@ import {
   type Client,
   type Guild,
 } from 'discord.js';
+import { MAX_STORED_SNAPSHOT_BYTES, storedSnapshotByteSize } from './snapshot-codec.js';
 import {
   createGuildSnapshot,
   getGuildSnapshotSettings,
@@ -13,7 +14,7 @@ import {
 } from './dashboard-api.js';
 
 export const SNAPSHOT_RETENTION_COUNT = 7;
-export const MAX_SNAPSHOT_BYTES = 24 * 1024;
+export const MAX_SNAPSHOT_BYTES = MAX_STORED_SNAPSHOT_BYTES;
 
 export class SnapshotTooLargeError extends Error {
   constructor(
@@ -100,7 +101,7 @@ export function isRoleOverwrite(type: number) {
 }
 
 export function snapshotByteSize(snapshot: unknown) {
-  return Buffer.byteLength(JSON.stringify(snapshot), 'utf8');
+  return storedSnapshotByteSize(snapshot as object);
 }
 
 export function isDailySnapshotDue(latestCreatedAt: string | null, now = Date.now()): boolean {

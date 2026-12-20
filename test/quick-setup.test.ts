@@ -121,11 +121,18 @@ describe('One-click setup summary', () => {
 });
 
 describe('quick setup snapshot size error localization', () => {
-  const error = new SnapshotTooLargeError(40 * 1024, 24 * 1024);
+  const error = new SnapshotTooLargeError(40 * 1024, 256 * 1024);
 
   it.each([
-    ['en', 'The snapshot is 40 KiB; the per-snapshot limit is 24 KiB. No partial snapshot was saved.'],
-    ['es', 'El snapshot ocupa 40 KiB; el límite por snapshot es 24 KiB. No se ha guardado una captura parcial.'],
+    [
+      'en',
+      'The snapshot is 40 KiB; the per-snapshot limit is 256 KiB. No partial snapshot was saved.',
+    ],
+    [
+      'es',
+      'El snapshot ocupa 40 KiB; el límite por snapshot es ' +
+        '256 KiB. No se ha guardado una captura parcial.',
+    ],
   ] as const)('formats quick setup errors in %s', (locale, expected) => {
     expect(formatSnapshotTooLargeError(error, locale)).toBe(expected);
   });

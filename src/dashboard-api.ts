@@ -1,4 +1,5 @@
 import { DM_AI_POLICY_VERSION } from './dm-assistant.js';
+import { decodeSnapshot, encodeSnapshot } from './snapshot-codec.js';
 import { checkGuildHierarchy } from './role-hierarchy.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import type { SecurityTactic } from './tactics.js';
@@ -778,6 +779,7 @@ export type GuildSnapshotRecord = {
   byte_size: number;
   /** 'incident' for automatic pre-rollback snapshots (post-damage state); otherwise manual/daily. */
   origin?: string | null;
+  snapshot?: unknown;
 };
 
 export async function getGuildSnapshotSettings(guildId: string) {
@@ -839,7 +841,13 @@ export async function getGuildSnapshot(guildId: string, id: string) {
       id +
       '&select=id,created_at,byte_size,snapshot&limit=1',
   )) as (GuildSnapshotRecord & { snapshot: import('./snapshots.js').GuildStructureSnapshot })[];
-  return rows[0] ?? null;
+  const row = rows[0];
+  return row
+    ? {
+        ...row,
+        snapshot: decodeSnapshot(row.snapshot) as import('./snapshots.js').GuildStructureSnapshot,
+      }
+    : null;
 }
 
 export async function createGuildSnapshot(
@@ -850,7 +858,11 @@ export async function createGuildSnapshot(
   const rows = (await db('guild_snapshots?select=id,created_at,byte_size', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({ guild_id: guildId, snapshot, byte_size: byteSize }),
+    body: JSON.stringify({
+      guild_id: guildId,
+      snapshot: encodeSnapshot(snapshot),
+      byte_size: byteSize,
+    }),
   })) as GuildSnapshotRecord[];
   const saved = rows[0];
   if (!saved) throw new Error('Supabase did not return the saved snapshot.');
