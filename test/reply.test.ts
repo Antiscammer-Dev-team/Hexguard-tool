@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearAppEmojiIds, setAppEmojiIds } from '../src/emojis.js';
-import { localizedReply, replyError, replyInfo, replyOk, replyWarn } from '../src/reply.js';
+import {
+  auditReportExportMessage,
+  localizedReply,
+  replyError,
+  replyInfo,
+  replyOk,
+  replyWarn,
+} from '../src/reply.js';
 
 const messages = { en: 'Done.', es: 'Hecho.' };
 const target = (locale: string) => ({ locale, editReply: vi.fn().mockResolvedValue(undefined) });
@@ -13,6 +20,17 @@ describe('localizedReply', () => {
     expect(localizedReply('es-419', messages)).toBe('Hecho.');
     expect(localizedReply('en-US', messages)).toBe('Done.');
     expect(localizedReply('fr', messages)).toBe('Done.');
+  });
+});
+
+describe('report export wording', () => {
+  it('uses the interaction locale in English and Spanish', () => {
+    expect(auditReportExportMessage('en-US')).toBe(
+      'Audit report exported. It contains configuration data only.',
+    );
+    expect(auditReportExportMessage('es-ES')).toBe(
+      'Informe de auditoría exportado. Solo contiene datos de configuración.',
+    );
   });
 });
 

@@ -19,6 +19,72 @@ export const DEFAULT_RAID_SETTINGS = {
   webhookSpamAction: 'delete-webhook' as 'delete-webhook' | 'alert_only',
 };
 export type RaidSettings = typeof DEFAULT_RAID_SETTINGS;
+
+/** Human-readable bilingual /raid status with viewer-localized Discord timestamps. */
+export function formatRaidStatus(
+  settings: RaidSettings,
+  activeLockdownUntil: string | null,
+  spanish: boolean,
+): string {
+  const labels = spanish
+    ? {
+        title: '**Estado de Raid Mode**',
+        enabled: 'Estado: ',
+        joinThreshold: 'Umbral de entradas: ',
+        minAccountAge: 'Antigüedad mínima de cuenta: ',
+        newAccountAction: 'Acción para cuentas nuevas: ',
+        autoLockdown: 'Bloqueo automático: ',
+        logChannel: 'Canal de registro: ',
+        lockdown: 'Bloqueo: ',
+        notSet: 'Sin configurar',
+        inactive: 'Inactivo',
+        active: 'Activo',
+        activeUntil: 'Activo hasta ',
+        days: ' días',
+      }
+    : {
+        title: '**Raid Mode status**',
+        enabled: 'Enabled: ',
+        joinThreshold: 'Join threshold: ',
+        minAccountAge: 'Minimum account age: ',
+        newAccountAction: 'New-account action: ',
+        autoLockdown: 'Automatic lockdown: ',
+        logChannel: 'Log channel: ',
+        lockdown: 'Lockdown: ',
+        notSet: 'Not set',
+        inactive: 'Inactive',
+        active: 'Active',
+        activeUntil: 'Active until ',
+        days: ' days',
+      };
+  const yes = spanish ? 'Activado' : 'On';
+  const no = spanish ? 'Desactivado' : 'Off';
+  const action =
+    settings.newAccountAction === 'timeout'
+      ? spanish
+        ? 'Aislar temporalmente'
+        : 'Timeout'
+      : spanish
+        ? 'Solo alertas'
+        : 'Alert only';
+  const logChannel = settings.logChannelId ? '<#' + settings.logChannelId + '>' : labels.notSet;
+  const until = activeLockdownUntil ? Date.parse(activeLockdownUntil) : Number.NaN;
+  let lockdown = activeLockdownUntil ? labels.active : labels.inactive;
+  if (Number.isFinite(until)) {
+    lockdown = labels.activeUntil + '<t:' + Math.floor(until / 1000) + ':f>';
+  }
+  return [
+    labels.title,
+    labels.enabled + (settings.enabled ? yes : no),
+    labels.joinThreshold + settings.joinThreshold + ' / ' + settings.windowSeconds + ' s',
+    labels.minAccountAge + settings.minAccountAgeDays + labels.days,
+    labels.newAccountAction + action,
+    labels.autoLockdown + (settings.autoLockdown ? yes : no),
+    labels.logChannel + logChannel,
+    labels.lockdown + lockdown,
+  ].join('\n');
+}
+
 export class RaidJoinWindow {
   private readonly joins = new Map<string, number[]>();
   record(guildId: string, now: number, windowSeconds: number): number {

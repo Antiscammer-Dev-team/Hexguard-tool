@@ -1,6 +1,7 @@
 import {
   accountAgeDays,
   DEFAULT_RAID_SETTINGS,
+  formatRaidStatus,
   isBelowMinimumAccountAge,
   isLockdownExpired,
   isRaidThresholdReached,
@@ -12,6 +13,40 @@ import {
   RaidJoinWindow,
 } from '../src/raid.js';
 import { describe, expect, it, vi } from 'vitest';
+describe('/raid status wording', () => {
+  it('renders human-readable values in English and Spanish', () => {
+    const settings = {
+      ...DEFAULT_RAID_SETTINGS,
+      enabled: true,
+      autoLockdown: false,
+      newAccountAction: 'alert_only' as const,
+      logChannelId: null,
+    };
+    const en = formatRaidStatus(settings, null, false);
+    const es = formatRaidStatus(settings, null, true);
+    expect(en).toContain('Enabled: On');
+    expect(en).toContain('New-account action: Alert only');
+    expect(en).toContain('Automatic lockdown: Off');
+    expect(en).not.toContain('true');
+    expect(en).not.toContain('alert_only');
+    expect(es).toContain('Estado: Activado');
+    expect(es).toContain('Acción para cuentas nuevas: Solo alertas');
+    expect(es).toContain('Bloqueo automático: Desactivado');
+    expect(es).not.toContain('true');
+    expect(es).not.toContain('alert_only');
+  });
+
+  it('keeps an active lockdown active when its expiry timestamp is invalid, in both locales', () => {
+    const settings = { ...DEFAULT_RAID_SETTINGS };
+    const en = formatRaidStatus(settings, 'not-a-date', false);
+    const es = formatRaidStatus(settings, 'not-a-date', true);
+    expect(en).toContain('Lockdown: Active');
+    expect(en).not.toContain('Lockdown: Inactive');
+    expect(es).toContain('Bloqueo: Activo');
+    expect(es).not.toContain('Bloqueo: Inactivo');
+  });
+});
+
 describe('Raid Mode detection and safe defaults', () => {
   it('starts disabled with alert-only defaults', () => {
     expect(DEFAULT_RAID_SETTINGS).toMatchObject({ enabled: false, joinThreshold: 8, windowSeconds: 10, minAccountAgeDays: 7, autoLockdown: false, newAccountAction: 'alert_only', messageFloodEnabled: true, messageFloodThreshold: 6, messageFloodWindowSeconds: 5, repeatedMessageThreshold: 4, repeatedMessageWindowSeconds: 10, timeoutMinutes: 10, webhookSpamAction: 'delete-webhook', mentionRaidProtectionEnabled: true, mentionTotalLimit: 5 });

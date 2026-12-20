@@ -4,10 +4,13 @@ import {
   analyzeMessage,
   analyzeUrl,
   assessInvite,
+  formatInviteAge,
   extractLinks,
   inviteReport,
   linkReport,
   parseInviteCode,
+  shouldShowUserAppCta,
+  userAppBotCheckCta,
   useGuildBotCheck,
   HEXGUARD_INVITE,
 } from '../src/user-app.js';
@@ -115,6 +118,30 @@ describe('analyzeUrl', () => {
   });
 });
 
+describe('user-app CTA and invite age wording', () => {
+  it('shows the add-Hexguard CTA only outside guild interactions, in both locales', () => {
+    expect(shouldShowUserAppCta(false)).toBe(true);
+    expect(shouldShowUserAppCta(true)).toBe(false);
+    expect(userAppBotCheckCta(false, true)).toBeUndefined();
+    expect(userAppBotCheckCta(true, true)).toBeUndefined();
+    expect(userAppBotCheckCta(false, false)).toContain('Protect your server');
+    expect(userAppBotCheckCta(true, false)).toContain('Protege tu servidor');
+    for (const [spanish, label] of [[false, 'Protect your server'], [true, 'Protege tu servidor']] as const) {
+      expect(linkReport('https://example.com', spanish, true).toJSON().description).toContain(label);
+      expect(linkReport('https://example.com', spanish, false).toJSON().description).not.toContain(label);
+    }
+  });
+
+  it('uses today and singular day wording in English and Spanish', () => {
+    expect(formatInviteAge(0, false)).toBe('today');
+    expect(formatInviteAge(0, true)).toBe('hoy');
+    expect(formatInviteAge(1, false)).toBe('1 day ago');
+    expect(formatInviteAge(1, true)).toBe('hace 1 día');
+    expect(formatInviteAge(2, false)).toBe('2 days ago');
+    expect(formatInviteAge(2, true)).toBe('hace 2 días');
+  });
+});
+
 describe('analyzeMessage', () => {
   it('finds links inside a full message and bare domains', () => {
     expect(extractLinks('hey check https://dlscord.com/gift now!')).toEqual([
@@ -176,6 +203,32 @@ describe('invites', () => {
     });
     expect(r.verdict).toBe('dangerous');
     expect(r.ageDays).toBe(2);
+  });
+
+  it('renders invite age and hides the CTA inside guilds in English and Spanish', () => {
+    const facts = {
+      guildId: idFor(now),
+      name: 'Example',
+      description: null,
+      features: [],
+      verificationLevel: 2,
+      memberCount: 10,
+      presenceCount: 3,
+      vanity: null,
+      expiresAt: null,
+      now,
+    };
+    const en = inviteReport(facts, false, false).toJSON().description ?? '';
+    const es = inviteReport(facts, true, false).toJSON().description ?? '';
+    expect(en).toContain('**Created:** today');
+    expect(es).toContain('**Creado:** hoy');
+    expect(en).not.toContain('Protect your server');
+    expect(es).not.toContain('Protege tu servidor');
+    const oneDay = { ...facts, guildId: idFor(now - 86_400_000) };
+    expect(inviteReport(oneDay, false, false).toJSON().description).toContain('**Created:** 1 day ago');
+    expect(inviteReport(oneDay, true, false).toJSON().description).toContain('**Creado:** hace 1 día');
+    expect(inviteReport(facts, false, true).toJSON().description).toContain('Protect your server');
+    expect(inviteReport(facts, true, true).toJSON().description).toContain('Protege tu servidor');
   });
 
   it('passes an old, verified community', () => {

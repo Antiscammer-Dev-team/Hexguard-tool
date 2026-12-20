@@ -17,7 +17,7 @@ import {
   registerHardening2,
   requireOwnerApproval,
 } from './hardening2.js';
-import { replyError, replyOk, replyWarn } from './reply.js';
+import { auditReportExportMessage, replyError, replyOk, replyWarn } from './reply.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import { extractJsonObject, runWorkersAi } from './workers-ai.js';
 import { randomBytes } from 'node:crypto';
@@ -3345,7 +3345,7 @@ client.on(Events.InteractionCreate, async (i) => {
         { name: 'hexguard-audit.json' },
       );
       await i.editReply({
-        content: 'Informe de auditoría exportado. Solo contiene datos de configuración.',
+        content: auditReportExportMessage(i.locale),
         files: [file],
       });
       return;

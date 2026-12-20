@@ -26,3 +26,25 @@ export const replyOk = send('ok');
 export const replyWarn = send('warning');
 export const replyError = send('no');
 export const replyInfo = send('info');
+
+/** Locale-aware success text for /report export. */
+export function auditReportExportMessage(locale: string): string {
+  return isSpanishLocale(locale)
+    ? 'Informe de auditoría exportado. Solo contiene datos de configuración.'
+    : 'Audit report exported. It contains configuration data only.';
+}
+
+/** Clarifies that /case history and /history show different event sets. */
+export function emptyCaseHistoryMessage(userId: string, spanish: boolean): string {
+  const mention = '<@' + userId + '> ';
+  const messages = spanish
+    ? {
+        noCases: 'no tiene casos de moderación.',
+        historyNote: '/history también muestra eventos que no son casos, como los bloqueos.',
+      }
+    : {
+        noCases: 'has no moderation cases.',
+        historyNote: '/history also shows non-case events like lockdowns.',
+      };
+  return mention + messages.noCases + ' ' + messages.historyNote;
+}

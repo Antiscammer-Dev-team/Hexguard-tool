@@ -16,6 +16,7 @@ import {
   type GuildMember,
 } from 'discord.js';
 import { emoji } from './emojis.js';
+import { emptyCaseHistoryMessage } from './reply.js';
 import { logChannel } from './guild-modes.js';
 import {
   addModCaseNote,
@@ -576,11 +577,7 @@ async function handleCase(i: ChatInputCommandInteraction, guild: Guild, es: bool
     const user = i.options.getUser('user', true);
     const cases = await listUserCases(guild.id, user.id, 10);
     if (!cases.length) {
-      await reply(
-        i,
-        emoji('info') +
-          (es ? ' <@' + user.id + '> no tiene casos.' : ' <@' + user.id + '> has no cases.'),
-      );
+      await reply(i, emoji('info') + ' ' + emptyCaseHistoryMessage(user.id, es));
       return;
     }
     const lines = cases.map(
@@ -591,7 +588,7 @@ async function handleCase(i: ChatInputCommandInteraction, guild: Guild, es: bool
         kindLabel[c.kind][es ? 1 : 0] +
         ' · <t:' +
         Math.floor(Date.parse(c.createdAt) / 1000) +
-        ':d> · ' +
+        ':f> · ' +
         (c.reason ?? (es ? 'sin motivo' : 'no reason')).slice(0, 80),
     );
     await reply(i, '', [

@@ -1,5 +1,6 @@
 import { AuditLogEvent } from 'discord.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { emptyCaseHistoryMessage } from '../src/reply.js';
 import {
   attributeBotAction,
   checkModeration,
@@ -25,6 +26,17 @@ const base: ModCheckInput = {
   botHasPermission: true,
   target: { id: 'victim', topPosition: 5, isMember: true },
 };
+
+describe('/case history empty state', () => {
+  it('explains the difference between cases and the broader /history timeline', () => {
+    expect(emptyCaseHistoryMessage('123', false)).toBe(
+      '<@123> has no moderation cases. /history also shows non-case events like lockdowns.',
+    );
+    expect(emptyCaseHistoryMessage('123', true)).toBe(
+      '<@123> no tiene casos de moderación. /history también muestra eventos que no son casos, como los bloqueos.',
+    );
+  });
+});
 
 describe('safe moderation checks', () => {
   it('lets a mod role act without native permissions', () => {

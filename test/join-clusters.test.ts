@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  announcementModeOffMessage,
   effectiveJoinThreshold,
   findJoinClusters,
   levenshtein,
@@ -93,6 +94,13 @@ describe('similar-name raid signal', () => {
     setAnnounceMode('g', 30, NOW);
     expect(effectiveJoinThreshold(8, 'g', NOW + 1000)).toBe(32);
     expect(effectiveJoinThreshold(8, 'g', NOW + 31 * 60_000)).toBe(8);
+  });
+
+  it('reports when raid mode was not active in English and Spanish', () => {
+    expect(announcementModeOffMessage(false, false)).toBe('No raid mode was active.');
+    expect(announcementModeOffMessage(false, true)).toBe('No había ningún modo raid activo.');
+    expect(announcementModeOffMessage(true, false)).toContain('Announcement mode is off');
+    expect(announcementModeOffMessage(true, true)).toContain('El modo de anuncio está desactivado');
   });
 
   it('parses durations', () => {

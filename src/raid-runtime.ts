@@ -6,6 +6,8 @@ import {
   findJoinClusters,
   parseDurationMinutes,
   setAnnounceMode,
+  announceModeUntil,
+  announcementModeOffMessage,
 } from './join-clusters.js';
 import { isPanicLevel, panicPolicy, type PanicPolicy } from './panic-tiers.js';
 import { isInvitePaused, pauseInvites, resumeInvites } from './invite-pause.js';
@@ -37,6 +39,7 @@ import {
   NewAccountAlertBatch,
   mutateWithRollback,
   persistSnapshotsBeforeMutation,
+  formatRaidStatus,
 } from './raid.js';
 import {
   getActiveRaidLockdown,
@@ -50,7 +53,7 @@ import {
 } from './raid-store.js';
 import { recordDashboardChange } from './dashboard-api.js';
 import { emoji } from './emojis.js';
-import { replyOk, replyWarn } from './reply.js';
+import { isSpanishLocale, replyInfo, replyOk, replyWarn } from './reply.js';
 const LOCKDOWN_MS = 30 * 60 * 1000,
   NEW_ACCOUNT_TIMEOUT_MS = 10 * 60 * 1000;
 const clusterTracker = new JoinClusterTracker(),
@@ -472,7 +475,7 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
   if (i.commandName !== 'raid' && i.commandName !== 'lockdown') return false;
   const guild = i.guild;
   if (!guild) return true;
-  const es = i.locale.toLowerCase().startsWith('es');
+  const es = isSpanishLocale(i.locale);
   try {
     if (i.commandName === 'raid') {
       const sub = i.options.getSubcommand(),
@@ -710,24 +713,7 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
         return true;
       }
       const active = await getActiveRaidLockdown(guild.id);
-      await i.editReply(
-        '**Raid Mode status**\nEnabled: ' +
-          current.enabled +
-          '\nJoin threshold: ' +
-          current.joinThreshold +
-          ' / ' +
-          current.windowSeconds +
-          ' s\nMinimum account age: ' +
-          current.minAccountAgeDays +
-          ' days\nNew-account action: ' +
-          current.newAccountAction +
-          '\nAutomatic lockdown: ' +
-          current.autoLockdown +
-          '\nLog channel: ' +
-          (current.logChannelId ? '<#' + current.logChannelId + '>' : 'not set') +
-          '\nLockdown: ' +
-          (active ? 'active until ' + active.expiresAt : 'inactive'),
-      );
+      await i.editReply(formatRaidStatus(current, active?.expiresAt ?? null, es));
       return true;
     }
     if (i.options.getSubcommand() === 'on') {
@@ -951,11 +937,14 @@ export async function handleRaidModeCommand(i: ChatInputCommandInteraction): Pro
   if (!guild) return true;
   const sub = i.options.getSubcommand();
   if (sub === 'off') {
+    const wasActive = announceModeUntil(guild.id) !== null;
     setAnnounceMode(guild.id, 0);
-    await replyOk(i, {
-      en: 'Announcement mode is off. Normal join thresholds apply again.',
-      es: 'El modo de anuncio está desactivado. Se vuelven a aplicar los umbrales normales de entradas.',
-    });
+    const messages = {
+      en: announcementModeOffMessage(wasActive, false),
+      es: announcementModeOffMessage(wasActive, true),
+    };
+    if (wasActive) await replyOk(i, messages);
+    else await replyInfo(i, messages);
     return true;
   }
   const minutes = parseDurationMinutes(i.options.getString('duration', true));
