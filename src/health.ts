@@ -18,19 +18,22 @@ export function createHealthServer(
   startedAt = Date.now(),
 ): Server {
   return createServer((request, response) => {
-    if (request.method === 'GET' && request.url === '/live') {
+    const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+    const headOnly = request.method === 'HEAD';
+
+    if ((request.method === 'GET' || headOnly) && pathname === '/live') {
       response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-      response.end('ok');
+      response.end(headOnly ? undefined : 'ok');
       return;
     }
-    if (request.method === 'GET' && request.url === '/health') {
+    if ((request.method === 'GET' || headOnly) && pathname === '/health') {
       const health = getHealthStatus(isReady(), startedAt);
       response.writeHead(health.status, { 'Content-Type': 'text/plain; charset=utf-8' });
-      response.end(health.body);
+      response.end(headOnly ? undefined : health.body);
       return;
     }
     response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    response.end('not found');
+    response.end(headOnly ? undefined : 'not found');
   });
 }
 

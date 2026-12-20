@@ -1561,7 +1561,7 @@ export function startDashboardServer(
         res.end('ok');
         return;
       }
-      if (req.method === 'GET' && url.pathname === '/health') {
+      if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/health') {
         const health = getHealthStatus(client.isReady(), startedAt);
         res.writeHead(health.status, {
           'Content-Type': 'text/plain',
@@ -1569,7 +1569,7 @@ export function startDashboardServer(
           'X-Hexguard-Version': BUILD_INFO.version,
           'X-Hexguard-Commit': BUILD_INFO.commit,
         });
-        res.end(health.body);
+        res.end(req.method === 'HEAD' ? undefined : health.body);
         return;
       }
       if (req.method === 'GET' && url.pathname === '/founding.json') {
