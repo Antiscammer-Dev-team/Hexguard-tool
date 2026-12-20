@@ -10,6 +10,7 @@ import {
 } from '../src/commands.js';
 import { buildHelpEmbed, buildHelpMenu, helpCategoryOf } from '../src/commandHelp.js';
 import { InteractionContextType, SlashCommandBuilder } from 'discord.js';
+import { INVITE_LINKS } from '../src/invite-permissions.js';
 
 describe('slash command registry', () => {
   it('registers every exported slash command builder, including tickets', () => {
@@ -107,6 +108,15 @@ describe('slash command registry', () => {
     const description = help.data.description ?? '';
     for (const command of commands)
       expect(description).toContain(command.toJSON().name_localizations?.['es-ES'] ?? command.name);
+  });
+
+  it('shows the Full invite in /help only when Manage Server is missing', () => {
+    const english = buildHelpEmbed(commands, false, 'overview', true).data.description ?? '';
+    const spanish = buildHelpEmbed(commands, true, 'overview', true).data.description ?? '';
+    const normal = buildHelpEmbed(commands, false, 'overview', false).data.description ?? '';
+    expect(english).toContain('[Full invite](' + INVITE_LINKS.full + ')');
+    expect(spanish).toContain('[Invitación Full](' + INVITE_LINKS.full + ')');
+    expect(normal).not.toContain(INVITE_LINKS.full);
   });
 
   it('splits /help into category pages that all fit Discord limits', () => {

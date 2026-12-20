@@ -22,6 +22,15 @@ describe('audit pagination', () => {
     );
   });
 
+  it('explains that the audit score differs from the protection setup score', () => {
+    const english = buildAuditPages('Test server', { score: 90, findings: [] })[0];
+    const spanish = buildAuditPages('Servidor de prueba', { score: 90, findings: [] }, true)[0];
+    expect(english.data.description).toContain('Server security audit score');
+    expect(english.data.description).toContain('different from the protection setup score');
+    expect(spanish.data.description).toContain('Puntuación de auditoría de seguridad');
+    expect(spanish.data.description).toContain('distinta de la puntuación de configuración de protección');
+  });
+
   it('localizes the compact summary and category labels in Spanish', () => {
     const pages = buildAuditPages(
       'Servidor de prueba',

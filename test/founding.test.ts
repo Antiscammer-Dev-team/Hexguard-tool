@@ -27,6 +27,7 @@ describe('founding', () => {
   afterEach(() => {
     resetFoundingCache();
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
   it('rejects junk ids', () => {
     expect(isSnowflake(id)).toBe(true);
@@ -97,23 +98,136 @@ describe('founding', () => {
     const g = vi.fn(async () => res([]));
     expect(await revokeFounding(id, g as unknown as typeof fetch)).toBe(false);
   });
-  it('/founding-claim works when the router already deferred the reply', async () => {
+  it('/founding-claim asks the server owner to confirm before claiming', async () => {
+    const collector = { on: vi.fn() };
+    const message = { createMessageComponentCollector: vi.fn(() => collector) };
     const i = {
       commandName: 'founding-claim',
       guild: { id, ownerId: owner, name: 'Lab' },
-      user: { id: '1' },
+      user: { id: owner },
       locale: 'en-US',
-      deferred: true,
+      deferred: false,
       replied: false,
-      deferReply: vi.fn(async () => {
-        throw new Error('already acknowledged');
-      }),
-      editReply: vi.fn(async () => undefined),
+      reply: vi.fn(async () => message),
+      editReply: vi.fn(async () => message),
     };
     expect(await handleFoundingClaimCommand(i as never)).toBe(true);
-    expect(i.deferReply).not.toHaveBeenCalled();
-    expect(i.editReply).toHaveBeenCalledWith(
-      expect.objectContaining({ content: expect.stringContaining('Only the server owner') }),
+    expect(i.reply).toHaveBeenCalledWith(
+      expect.objectContaining({
+        embeds: [
+          expect.objectContaining({
+            data: expect.objectContaining({
+              description: expect.stringContaining('only claimed if you press **Confirm**'),
+            }),
+          }),
+        ],
+        components: [expect.anything()],
+      }),
+    );
+    expect(message.createMessageComponentCollector).toHaveBeenCalledWith({ time: 60_000 });
+    expect(collector.on).toHaveBeenCalledWith('collect', expect.any(Function));
+    expect(i.editReply).not.toHaveBeenCalled();
+  });
+
+  it('/founding-claim calls the claim only after the owner confirms', async () => {
+    env();
+    const fetcher = vi.fn(async () => res([row(id)]));
+    vi.stubGlobal('fetch', fetcher);
+    const handlers: Record<string, (collected: unknown, reason?: string) => unknown> = {};
+    const collector = {
+      on: vi.fn((event: string, handler: (collected: unknown, reason?: string) => unknown) => {
+        handlers[event] = handler;
+      }),
+      stop: vi.fn(),
+    };
+    const message = { createMessageComponentCollector: vi.fn(() => collector), edit: vi.fn() };
+    const i = {
+      commandName: 'founding-claim',
+      guild: { id, ownerId: owner, name: 'Lab' },
+      user: { id: owner },
+      locale: 'en-US',
+      deferred: false,
+      replied: false,
+      reply: vi.fn(async () => message),
+    };
+
+    await handleFoundingClaimCommand(i as never);
+    expect(fetcher).not.toHaveBeenCalled();
+    const button = {
+      user: { id: owner },
+      customId: 'founding-claim:confirm',
+      deferUpdate: vi.fn(),
+      editReply: vi.fn(),
+    };
+    await handlers.collect(button);
+    expect(fetcher).toHaveBeenCalled();
+    expect(button.deferUpdate).toHaveBeenCalled();
+    expect(button.editReply).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining('already a Founding Server') }),
+    );
+  });
+
+  it('/founding-claim cancel and timeout never call the claim', async () => {
+    env();
+    const fetcher = vi.fn(async () => res([]));
+    vi.stubGlobal('fetch', fetcher);
+    const handlers: Record<string, (collected: unknown, reason?: string) => unknown> = {};
+    const collector = {
+      on: vi.fn((event: string, handler: (collected: unknown, reason?: string) => unknown) => {
+        handlers[event] = handler;
+      }),
+      stop: vi.fn(),
+    };
+    const message = {
+      createMessageComponentCollector: vi.fn(() => collector),
+      edit: vi.fn(async () => undefined),
+    };
+    const i = {
+      commandName: 'founding-claim',
+      guild: { id, ownerId: owner, name: 'Lab' },
+      user: { id: owner },
+      locale: 'en-US',
+      deferred: false,
+      replied: false,
+      reply: vi.fn(async () => message),
+    };
+
+    await handleFoundingClaimCommand(i as never);
+    const cancel = {
+      user: { id: owner },
+      customId: 'founding-claim:cancel',
+      update: vi.fn(),
+    };
+    await handlers.collect(cancel);
+    expect(cancel.update).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining('Claim cancelled') }),
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+
+    await handlers.end([], 'time');
+    await Promise.resolve();
+    expect(message.edit).toHaveBeenCalledWith(
+      expect.objectContaining({ content: 'Confirmation expired. No spot was reserved.' }),
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('/founding-claim rejects non-owners without showing confirmation buttons', async () => {
+    const i = {
+      commandName: 'founding-claim',
+      guild: { id, ownerId: owner, name: 'Lab' },
+      user: { id: '1582433462713847111' },
+      locale: 'es-ES',
+      deferred: false,
+      replied: false,
+      reply: vi.fn(async () => undefined),
+    };
+    expect(await handleFoundingClaimCommand(i as never)).toBe(true);
+    expect(i.reply).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.stringContaining('Solo el dueño'),
+        flags: expect.any(Number),
+      }),
     );
   });
 });

@@ -42,6 +42,8 @@ async function collectFresh(guild: Guild, presencesAvailable: boolean): Promise<
     automodRules: automod?.size,
     webhookCount: webhooks?.size,
     integrationNames: integrations ? [...integrations.values()].map((i) => i.name) : undefined,
+    auditBotCanManageServer:
+      guild.members.me?.permissions.has(PermissionsBitField.Flags.ManageGuild) ?? false,
     inviteCount: invites?.size,
     permanentInviteCount: inviteList.filter((i) => i.maxAge === 0 || i.maxUses === 0).length,
     permanentInvites: inviteList

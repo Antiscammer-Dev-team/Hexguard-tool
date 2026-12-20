@@ -148,6 +148,32 @@ async function saveSaved(value: SavedRules) {
   });
 }
 
+export function autoModStatusMessage(saved: SavedRules | null, liveManagedCount: number) {
+  return saved
+    ? 'Hexguard phishing AutoMod: ' +
+        (saved.enabled ? 'enabled' : 'disabled') +
+        '\nManaged rules: ' +
+        liveManagedCount +
+        '\nAction: ' +
+        saved.action_mode +
+        '\nAlert channel: ' +
+        (saved.alert_channel_id ? '<#' + saved.alert_channel_id + '>' : 'none')
+    : 'No Hexguard phishing AutoMod rules are configured.';
+}
+
+export function autoModAccessFailure(spanish: boolean) {
+  return spanish
+    ? 'Hexguard no puede consultar las reglas de AutoMod sin Gestionar servidor.'
+    : "Can't check AutoMod rules without Manage Server.";
+}
+
+export function autoModPreviewFailure(error: unknown, spanish: boolean) {
+  const reason = error instanceof Error ? error.message : String(error);
+  return (
+    (spanish ? 'La vista previa de AutoMod ha fallado: ' : 'AutoMod preview failed: ') + reason
+  );
+}
+
 function canManage(i: ButtonInteraction | ChatInputCommandInteraction) {
   return i.memberPermissions?.has(PermissionFlagsBits.ManageGuild) === true;
 }
@@ -169,11 +195,11 @@ function confirmRow(id: string) {
 
 async function applyRules(guild: Guild, preview: PendingPreview) {
   const saved = await getSaved(guild.id);
-  const fetched = await guild.autoModerationRules.fetch();
   const bot = guild.members.me ?? (await guild.members.fetchMe());
   if (!bot.permissions.has(PermissionFlagsBits.ManageGuild)) {
-    throw new Error('Hexguard needs Manage Server to manage AutoMod rules.');
+    throw new Error(autoModAccessFailure(false));
   }
+  const fetched = await guild.autoModerationRules.fetch();
   const actions = buildAutoModActions(preview.actionMode, preview.alertChannelId);
   if (!actions.length) throw new Error('Select at least one supported AutoMod action.');
   const ruleIds: string[] = [];
@@ -286,6 +312,14 @@ export async function handleAutoModPhishingCommand(
         });
         return true;
       }
+      const bot = i.guild.members.me ?? (await i.guild.members.fetchMe());
+      if (!bot.permissions.has(PermissionFlagsBits.ManageGuild)) {
+        await replyError(i, {
+          en: autoModAccessFailure(false),
+          es: autoModAccessFailure(true),
+        });
+        return true;
+      }
       const existing = await getSaved(i.guild.id);
       const fetchedRules = await i.guild.autoModerationRules.fetch();
       const managedIds = new Set(existing?.rule_ids ?? []);
@@ -358,24 +392,29 @@ export async function handleAutoModPhishingCommand(
       );
       return true;
     }
+    const bot = i.guild.members.me ?? (await i.guild.members.fetchMe());
+    if (!bot.permissions.has(PermissionFlagsBits.ManageGuild)) {
+      await i.editReply(autoModAccessFailure(spanish));
+      return true;
+    }
+    const currentRules = await i.guild.autoModerationRules.fetch();
     const saved = await getSaved(i.guild.id);
-    await i.editReply(
-      saved
-        ? 'Hexguard phishing AutoMod: ' +
-            (saved.enabled ? 'enabled' : 'disabled') +
-            '\nManaged rules: ' +
-            saved.rule_ids.length +
-            '\nAction: ' +
-            saved.action_mode +
-            '\nAlert channel: ' +
-            (saved.alert_channel_id ? '<#' + saved.alert_channel_id + '>' : 'none')
-        : 'No Hexguard phishing AutoMod rules are configured.',
-    );
+    const registered = new Set(saved?.rule_ids ?? []);
+    const liveManagedCount = [...currentRules.keys()].filter((id) => registered.has(id)).length;
+    await i.editReply(autoModStatusMessage(saved, liveManagedCount));
   } catch (error) {
     console.error('AutoMod phishing command failed:', error);
     await replyError(i, {
-      en: 'AutoMod phishing could not complete the operation. No success is assumed; inspect the rules in Discord before retrying.',
-      es: 'AutoMod contra phishing no ha podido completar la operación. No se puede confirmar el éxito; revisa las reglas en Discord antes de volver a intentarlo.',
+      en:
+        sub === 'preview'
+          ? autoModPreviewFailure(error, false)
+          : 'AutoMod phishing could not complete the operation. No success is assumed; inspect the rules in Discord before retrying. ' +
+            (error instanceof Error ? error.message : String(error)),
+      es:
+        sub === 'preview'
+          ? autoModPreviewFailure(error, true)
+          : 'AutoMod contra phishing no ha podido completar la operación. No se puede confirmar el éxito; revisa las reglas en Discord antes de volver a intentarlo. ' +
+            (error instanceof Error ? error.message : String(error)),
     });
   }
   return true;

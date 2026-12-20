@@ -35,6 +35,7 @@ export const DRILL_SYNTHETIC_ACTOR = 'Drill attacker (synthetic, not a real memb
 const lastDrill = new Map<string, number>();
 const drillCooldownKey = (guildId: string, userId: string) => guildId + ':' + userId;
 const running = new Set<string>();
+const pendingDrills = new Set<string>();
 const active = new Map<string, { channelId: string; timer: ReturnType<typeof setTimeout> }>();
 
 export function drillCooldownLeft(guildId: string, userId: string, now = Date.now()) {
@@ -57,6 +58,27 @@ export function isDrillChannel(channel: { name: string; topic?: string | null })
     typeof channel.topic === 'string' &&
     channel.topic.startsWith(DRILL_TOPIC_PREFIX)
   );
+}
+
+export function drillConfirmationButtons(
+  guildId: string,
+  interactionId: string,
+  es: boolean,
+  disabled = false,
+) {
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId('drill-confirm:' + guildId + ':' + interactionId + ':confirm')
+      .setLabel(es ? 'Confirmar simulacro' : 'Confirm drill')
+      .setStyle(ButtonStyle.Danger)
+      .setDisabled(disabled),
+    new ButtonBuilder()
+      .setCustomId('drill-confirm:' + guildId + ':' + interactionId + ':cancel')
+      .setLabel(es ? 'Cancelar' : 'Cancel')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(disabled),
+  );
+  return row;
 }
 
 export function drillButtons(guildId: string, drillId: string, es: boolean) {
@@ -130,6 +152,140 @@ export async function handleDrillCommand(i: ChatInputCommandInteraction): Promis
     });
     return true;
   }
+  if (pendingDrills.has(guild.id)) {
+    await replyError(i, {
+      en: 'A drill confirmation is already pending.',
+      es: 'Ya hay una confirmación de simulacro pendiente.',
+    });
+    return true;
+  }
+  pendingDrills.add(guild.id);
+  try {
+    const message = await i.editReply({
+      content: es
+        ? '[DRILL] Vas a crear, borrar y recrear un canal temporal de prueba. Ningún miembro ni canal real será afectado. El canal temporal se eliminará automáticamente. ¿Quieres continuar?'
+        : '[DRILL] This will create, delete and re-create a temporary test channel. No real member or existing channel will be affected. The temporary channel is deleted automatically. Continue?',
+      components: [drillConfirmationButtons(guild.id, i.id, es)],
+    });
+    const collector = message.createMessageComponentCollector({ time: 60_000 });
+    collector.on('collect', async (button) => {
+      if (button.user.id !== guild!.ownerId) {
+        await button.reply({
+          content: es
+            ? 'Solo el dueño puede confirmar el simulacro.'
+            : 'Only the server owner can confirm the drill.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      if (button.customId.endsWith(':cancel')) {
+        pendingDrills.delete(guild!.id);
+        await button.update({
+          content: es
+            ? '[DRILL] Simulacro cancelado. No se ha creado ni modificado ningún canal.'
+            : '[DRILL] Drill cancelled. No channel was created or changed.',
+          components: [],
+        });
+        collector.stop('cancelled');
+        return;
+      }
+      if (!button.customId.endsWith(':confirm')) return;
+      pendingDrills.delete(guild!.id);
+      const remaining = drillCooldownLeft(guild!.id, i.user.id);
+      if (running.has(guild!.id) || active.has(guild!.id) || remaining > 0) {
+        await button.update({
+          content:
+            remaining > 0
+              ? es
+                ? 'El tiempo de espera del simulacro sigue activo.'
+                : 'The drill cooldown is still active.'
+              : es
+                ? 'Ya hay un simulacro en curso.'
+                : 'A drill is already running.',
+          components: [],
+        });
+        collector.stop('unavailable');
+        return;
+      }
+      await button.deferUpdate();
+      collector.stop('confirmed');
+      await executeDrill(i, guild!, es, me);
+    });
+    collector.on('end', (_collected, reason) => {
+      pendingDrills.delete(guild!.id);
+      if (reason === 'time') {
+        void message
+          .edit({
+            content: es
+              ? '[DRILL] La confirmación ha caducado. No se ha modificado ningún canal.'
+              : '[DRILL] Confirmation expired. No channel was changed.',
+            components: [drillConfirmationButtons(guild!.id, i.id, es, true)],
+          })
+          .catch(() => undefined);
+      }
+    });
+    return true;
+  } catch (error) {
+    pendingDrills.delete(guild.id);
+    throw error;
+  }
+}
+
+export async function handleDrillButton(i: ButtonInteraction) {
+  const [, action, guildId] = i.customId.split(':');
+  const es = i.locale.toLowerCase().startsWith('es');
+  const guild = i.client.guilds.cache.get(guildId ?? '');
+  if (!guild || i.user.id !== guild.ownerId) {
+    await i.reply({
+      content: es ? '[DRILL] Solo el dueño puede responder.' : '[DRILL] Only the owner can answer.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  let text: string;
+  if (action === 'undo') {
+    const removed = await cleanup(guild);
+    text = es
+      ? '[DRILL] En un incidente real, Deshacer revierte la restauración y libera la contención. En este simulacro, el canal de prueba ya se ha borrado' +
+        (removed ? '.' : ' (ya no existía).')
+      : '[DRILL] In a real incident, Undo reverses the rollback and releases containment. In this drill, the test channel has already been deleted' +
+        (removed ? '.' : ' (it was already gone).');
+  } else if (action === 'yes') {
+    text = es
+      ? '[DRILL] En un incidente real, Sí confirma el caso y mantiene al atacante contenido.'
+      : '[DRILL] In a real incident, Yes confirms the case and keeps the attacker contained.';
+  } else {
+    text = es
+      ? '[DRILL] En un incidente real, No libera al miembro contenido y marca el caso como falsa alarma.'
+      : '[DRILL] In a real incident, No releases the contained member and marks the case as a false alarm.';
+  }
+  // Answer once: the DM's Yes/No/Undo buttons are disabled after the first press.
+  await i.update({ components: disableAllButtons(i.message.components) });
+  await i.followUp({ content: text });
+}
+
+/** After a restart, delete any drill channel left behind. */
+export function registerDrillCleanup(client: Client) {
+  client.once(Events.ClientReady, (ready) => {
+    for (const guild of ready.guilds.cache.values()) {
+      for (const channel of guild.channels.cache.values()) {
+        if (
+          channel.type === ChannelType.GuildText &&
+          isDrillChannel(channel) &&
+          Date.now() - channel.createdTimestamp > DRILL_CLEANUP_MS
+        )
+          void channel.delete('Hexguard drill cleanup after restart').catch(() => undefined);
+      }
+    }
+  });
+}
+
+async function executeDrill(
+  i: ChatInputCommandInteraction,
+  guild: Guild,
+  es: boolean,
+  me: NonNullable<Guild['members']['me']>,
+) {
   running.add(guild.id);
   const drillId = Date.now().toString(36);
   try {
@@ -294,54 +450,4 @@ export async function handleDrillCommand(i: ChatInputCommandInteraction): Promis
   } finally {
     running.delete(guild.id);
   }
-  return true;
-}
-
-export async function handleDrillButton(i: ButtonInteraction) {
-  const [, action, guildId] = i.customId.split(':');
-  const es = i.locale.toLowerCase().startsWith('es');
-  const guild = i.client.guilds.cache.get(guildId ?? '');
-  if (!guild || i.user.id !== guild.ownerId) {
-    await i.reply({
-      content: es ? '[DRILL] Solo el dueño puede responder.' : '[DRILL] Only the owner can answer.',
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-  let text: string;
-  if (action === 'undo') {
-    const removed = await cleanup(guild);
-    text = es
-      ? '[DRILL] En un incidente real, Deshacer revierte la restauración y libera la contención. En este simulacro, el canal de prueba ya se ha borrado' +
-        (removed ? '.' : ' (ya no existía).')
-      : '[DRILL] In a real incident, Undo reverses the rollback and releases containment. In this drill, the test channel has already been deleted' +
-        (removed ? '.' : ' (it was already gone).');
-  } else if (action === 'yes') {
-    text = es
-      ? '[DRILL] En un incidente real, Sí confirma el caso y mantiene al atacante contenido.'
-      : '[DRILL] In a real incident, Yes confirms the case and keeps the attacker contained.';
-  } else {
-    text = es
-      ? '[DRILL] En un incidente real, No libera al miembro contenido y marca el caso como falsa alarma.'
-      : '[DRILL] In a real incident, No releases the contained member and marks the case as a false alarm.';
-  }
-  // Answer once: the DM's Yes/No/Undo buttons are disabled after the first press.
-  await i.update({ components: disableAllButtons(i.message.components) });
-  await i.followUp({ content: text });
-}
-
-/** After a restart, delete any drill channel left behind. */
-export function registerDrillCleanup(client: Client) {
-  client.once(Events.ClientReady, (ready) => {
-    for (const guild of ready.guilds.cache.values()) {
-      for (const channel of guild.channels.cache.values()) {
-        if (
-          channel.type === ChannelType.GuildText &&
-          isDrillChannel(channel) &&
-          Date.now() - channel.createdTimestamp > DRILL_CLEANUP_MS
-        )
-          void channel.delete('Hexguard drill cleanup after restart').catch(() => undefined);
-      }
-    }
-  });
 }

@@ -13,6 +13,7 @@ import { getAutoBanEnabled } from './ban-evasion.js';
 import { listRestoreDelegates } from './restore-delegates.js';
 import { BUILD_INFO } from './build-info.js';
 import { emoji } from './emojis.js';
+import { fullInviteHint } from './invite-permissions.js';
 import { isSpanishLocale } from './reply.js';
 
 export const securityCommand = new SlashCommandBuilder()
@@ -84,6 +85,9 @@ export function buildSecurityStatus(s: StatusInput) {
       ? emoji('warning') + ' alert only (no automatic response)'
       : emoji('ok') + ' on, responds automatically';
   const lines = [
+    s.spanish
+      ? 'La puntuación de configuración de protección mide cuánto de la protección de Hexguard está configurado; es distinta de la puntuación de auditoría de seguridad del servidor de `/audit`.'
+      : "Protection setup score measures how much of Hexguard's protection is configured; it differs from the server security audit score in `/audit`.",
     '**Anti-nuke:** ' + anti,
     '**Rollback:** ' + s.antiNuke.rollbackMode.replace(/_/g, ' '),
     '**Raid protection:** ' + on(s.raid.enabled) + ' · auto-lockdown ' + on(s.raid.autoLockdown),
@@ -110,6 +114,7 @@ export function buildSecurityStatus(s: StatusInput) {
           : 'not granted (optional)'),
     (s.spanish ? '**Roles con Administrator:** ' : '**Roles with Administrator:** ') +
       s.administratorRoles,
+    ...(s.manageServer ? [] : [fullInviteHint(s.spanish)]),
   ];
   const todos: string[] = [];
   if (!s.antiNuke.enabled) todos.push('Turn on Anti-nuke: `/setup`');
@@ -185,6 +190,10 @@ async function collect(guild: Guild, spanish: boolean): Promise<StatusInput> {
   };
 }
 
+export function protectionSetupScoreLabel(spanish: boolean): string {
+  return spanish ? 'Puntuación de configuración de protección' : 'Protection setup score';
+}
+
 export async function handleSecurityCommand(i: ChatInputCommandInteraction): Promise<boolean> {
   if (i.commandName !== 'security') return false;
   if (!i.guild) return true;
@@ -192,7 +201,14 @@ export async function handleSecurityCommand(i: ChatInputCommandInteraction): Pro
     const spanish = isSpanishLocale(i.locale);
     const status = buildSecurityStatus(await collect(i.guild, spanish));
     const embed = new EmbedBuilder()
-      .setTitle(emoji('shieldOk') + ' Hexguard protection status · ' + status.score + '/100')
+      .setTitle(
+        emoji('shieldOk') +
+          ' Hexguard · ' +
+          protectionSetupScoreLabel(spanish) +
+          ' · ' +
+          status.score +
+          '/100',
+      )
       .setDescription(status.lines.join('\n'))
       .setColor(status.score >= 85 ? 0x2ecc71 : status.score >= 55 ? 0xe67e22 : 0xe74c3c)
       .setFooter({ text: 'Hexguard ' + BUILD_INFO.version + ' · ' + BUILD_INFO.commit });

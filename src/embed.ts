@@ -67,6 +67,10 @@ export function buildAuditPages(
     result.score +
     '/100**\n' +
     (spanish ? 'Solo lectura: no se ha cambiado nada.' : 'Read-only: no changes have been made.') +
+    '\n' +
+    (spanish
+      ? 'Puntuación de auditoría de seguridad: mide los hallazgos del servidor; distinta de la puntuación de configuración de protección de /security status.'
+      : 'Server security audit score: measures server findings; different from the protection setup score in /security status.') +
     '\n\n' +
     (spanish ? '**Prioridades**' : '**Top issues**') +
     (topIssues.length

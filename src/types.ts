@@ -83,6 +83,7 @@ export interface GuildSnapshot {
   automodRules?: number;
   webhookCount?: number;
   integrationNames?: string[];
+  auditBotCanManageServer?: boolean;
   inviteCount?: number;
   permanentInviteCount?: number;
   /** Permanent invites; inviterIsBot covers listing bots such as DISBOARD or Top.gg. */

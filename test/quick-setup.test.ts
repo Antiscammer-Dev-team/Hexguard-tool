@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { INVITE_LINKS } from '../src/invite-permissions.js';
 import { formatSnapshotTooLargeError, SnapshotTooLargeError } from '../src/snapshots.js';
 import { DEFAULT_ANTINUKE_SETTINGS } from '../src/antinuke.js';
 import { DEFAULT_RAID_SETTINGS } from '../src/raid.js';
@@ -95,6 +96,25 @@ describe('One-click setup log channel', () => {
 });
 
 describe('One-click setup summary', () => {
+  it('shows the Full invite in English and Spanish when Manage Server is missing', () => {
+    const { target } = buildQuickSetupTarget(fresh(), 'log');
+    const result = {
+      ok: true as const,
+      logChannelId: 'log',
+      logChannelSource: 'created' as const,
+      settingsChanged: false,
+      manageServer: false,
+      changes: [],
+      target,
+      snapshots: 'already' as const,
+      hierarchyWarning: '',
+    };
+    const english = buildQuickSetupEmbed(result, 'en').data.description ?? '';
+    const spanish = buildQuickSetupEmbed(result, 'es').data.description ?? '';
+    expect(english).toContain('[Full invite](' + INVITE_LINKS.full + ')');
+    expect(spanish).toContain('[Invitación Full](' + INVITE_LINKS.full + ')');
+  });
+
   it('shows the hierarchy fix when one is needed', () => {
     const { target } = buildQuickSetupTarget(fresh(), 'log');
     const embed = buildQuickSetupEmbed(
@@ -103,6 +123,7 @@ describe('One-click setup summary', () => {
         logChannelId: 'log',
         logChannelSource: 'created',
         settingsChanged: true,
+        manageServer: true,
         changes: [{ setting: 'Anti-nuke monitoring', before: 'false', after: 'true' }],
         target,
         snapshots: 'enabled',

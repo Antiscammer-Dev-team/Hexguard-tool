@@ -28,6 +28,11 @@ import {
   shouldRemoveBetaTesterRole,
 } from './community-roles.js';
 import { INVITE_LINKS, fullInviteHint } from './invite-permissions.js';
+import {
+  channelAccessFailureNotice,
+  channelVisibilityNotice,
+  humanizePermissionName,
+} from './check-visibility.js';
 import 'dotenv/config';
 import { flushTelemetry, initializeSentry } from './telemetry.js';
 import {
@@ -2796,8 +2801,13 @@ client.on(Events.InteractionCreate, async (i) => {
     const spanish = i.locale.toLowerCase().startsWith('es');
     const value = i.values[0] ?? 'overview';
     const category = isHelpCategory(value) ? value : 'overview';
+    const botMember = i.inCachedGuild()
+      ? (i.guild.members.me ?? (await i.guild.members.fetchMe()))
+      : null;
+    const needsFullInvite =
+      botMember !== null && !botMember.permissions.has(PermissionFlagsBits.ManageGuild);
     await i.update({
-      embeds: [buildHelpEmbed(commands, spanish, category)],
+      embeds: [buildHelpEmbed(commands, spanish, category, needsFullInvite)],
       components: [buildHelpMenu(spanish, category)],
     });
     return;
@@ -3230,9 +3240,13 @@ client.on(Events.InteractionCreate, async (i) => {
       return;
     }
     if (commandName === 'help') {
+      const spanish = i.locale.toLowerCase().startsWith('es');
+      const botMember = i.guild?.members.me ?? (i.guild ? await i.guild.members.fetchMe() : null);
+      const needsFullInvite =
+        botMember !== null && !botMember.permissions.has(PermissionFlagsBits.ManageGuild);
       await i.editReply({
-        embeds: [buildHelpEmbed(commands, i.locale.toLowerCase().startsWith('es'))],
-        components: [buildHelpMenu(i.locale.toLowerCase().startsWith('es'))],
+        embeds: [buildHelpEmbed(commands, spanish, 'overview', needsFullInvite)],
+        components: [buildHelpMenu(spanish)],
       });
       return;
     }
@@ -3501,7 +3515,8 @@ client.on(Events.InteractionCreate, async (i) => {
         SendPolls: ['Create Polls', 'Crear encuestas'],
         UseExternalApps: ['Use External Apps', 'Usar aplicaciones externas'],
       };
-      const permissionName = (name: string) => labels[name]?.[es ? 1 : 0] ?? name;
+      const permissionName = (name: string) =>
+        labels[name]?.[es ? 1 : 0] ?? humanizePermissionName(name, es);
       if (sub === 'role') {
         const role = i.options.getRole(i.options.get('role') ? 'role' : 'rol', true);
         const data = snap.roles.find((r) => r.id === role.id);
@@ -3534,9 +3549,28 @@ client.on(Events.InteractionCreate, async (i) => {
         );
         return;
       }
-      const channel = i.options.getChannel(i.options.get('channel') ? 'channel' : 'canal', true);
-      const data = snap.channels.find((c) => c.id === channel.id);
-      if (!data) {
+      const selectedChannel = i.options.getChannel(
+        i.options.get('channel') ? 'channel' : 'canal',
+        true,
+      );
+      let channel = null;
+      let channelFetchFailed = false;
+      try {
+        channel = await i.guild.channels.fetch(selectedChannel.id);
+      } catch {
+        channelFetchFailed = true;
+      }
+      const data = snap.channels.find((c) => c.id === selectedChannel.id);
+      const botMember = i.guild.members.me ?? (await i.guild.members.fetchMe());
+      const botCanViewChannel =
+        !channelFetchFailed &&
+        channel?.permissionsFor(botMember)?.has(PermissionFlagsBits.ViewChannel) === true;
+      const accessNotice = channelAccessFailureNotice(channelFetchFailed, botCanViewChannel, es);
+      if (accessNotice) {
+        await i.editReply(accessNotice);
+        return;
+      }
+      if (!data || !channel) {
         await i.editReply(
           es ? 'No se pudo recuperar el canal.' : 'Could not retrieve the channel.',
         );
@@ -3573,7 +3607,9 @@ client.on(Events.InteractionCreate, async (i) => {
           '**\n' +
           (es ? 'Permisos por sobrescritura: ' : 'Permission overwrites: ') +
           data.overwrites.length +
-          '\n\n' +
+          '\n' +
+          (channelVisibilityNotice(data.overwrites, i.guildId ?? '', botCanViewChannel, es) ?? '') +
+          '\n' +
           (es ? 'Riesgos:' : 'Risks:') +
           '\n' +
           riskText +

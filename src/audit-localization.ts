@@ -99,6 +99,17 @@ function localizeRuleName(value: string, locale: AuditLocale) {
   return match ? match[locale] : chooseBilingual(value, locale);
 }
 
+export function truncateAuditItem(item: string, maxLength: number): string {
+  if (item.length <= maxLength) return item;
+  const reasonStart = item.indexOf(' (');
+  const base = reasonStart >= 0 ? item.slice(0, reasonStart) : item;
+  const reason = reasonStart >= 0 ? item.slice(reasonStart) : '';
+  const available = Math.max(1, maxLength - reason.length - 1);
+  const boundary = base.indexOf(' ', available);
+  const shortened = (boundary > 0 ? base.slice(0, boundary) : base).trimEnd();
+  return shortened + '…' + reason;
+}
+
 function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
   const result = { ...finding };
   if (result.rule.startsWith('module-disabled-')) {
@@ -117,7 +128,11 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
     return result;
   }
 
-  if (result.title.startsWith('No comprobado: ')) {
+  if (
+    result.title.startsWith('No comprobado: ') &&
+    result.rule !== 'invite-hygiene' &&
+    result.rule !== 'integrations'
+  ) {
     const name = localizeRuleName(result.title.slice('No comprobado: '.length), locale);
     result.title = locale === 'es' ? 'No comprobado: ' + name : 'Not checked: ' + name;
     result.detail =
@@ -431,11 +446,18 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
     case 'invite-hygiene': {
       const count = result.title.match(/^(\d+) invitación\(es\) sin caducidad o límite$/)?.[1];
       if (result.title.startsWith('No comprobado')) {
-        result.title = locale === 'es' ? 'No comprobado: invitaciones' : 'Not checked: invites';
+        const needsManageServer = /Gestionar servidor|Manage Server/i.test(result.detail);
+        result.title = needsManageServer
+          ? locale === 'es'
+            ? 'No comprobado: invitaciones (requiere Gestionar servidor)'
+            : 'Not checked: invites (needs Manage Server)'
+          : locale === 'es'
+            ? 'No comprobado: invitaciones'
+            : 'Not checked: invites';
         result.detail =
           locale === 'es'
-            ? 'Se necesita Gestionar servidor o Ver registro de auditoría para consultar invitaciones. Invita a Hexguard con Revisión completa.'
-            : 'Manage Server or View Audit Log is required to inspect invites. Invite Hexguard with Full Review permissions.';
+            ? 'Se necesita Gestionar servidor para confirmar que no hay invitaciones permanentes. Invita a Hexguard con Revisión completa para inspeccionarlas.'
+            : 'Manage Server is required to verify that no permanent invites exist. Invite Hexguard with Full Review permissions to inspect invites.';
       } else if (count) {
         result.title =
           locale === 'es'
@@ -708,7 +730,7 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
       '\n• ' +
       result.items
         .slice(0, 8)
-        .map((item) => item.slice(0, 90))
+        .map((item) => truncateAuditItem(item, 90))
         .join('\n• ') +
       (result.items.length > 8 ? '\n• +' + (result.items.length - 8) : '');
   if (result.fixHint) result.fixHint = localizePermissionPairs(result.fixHint, locale);
@@ -737,7 +759,7 @@ export function formatScoreSummary(
   const warnings = findings.filter((finding) => finding.severity === 'warning').length;
   const ok = findings.filter((finding) => finding.severity === 'ok').length;
   return locale === 'es'
-    ? '**Puntuación de configuración: ' +
+    ? '**Puntuación de auditoría de seguridad del servidor: ' +
         score +
         '/100**\n' +
         critical +
@@ -745,8 +767,8 @@ export function formatScoreSummary(
         warnings +
         ' avisos · ' +
         ok +
-        ' correctos.\nPonderación según severidad y alcance de roles.'
-    : '**Configuration score: ' +
+        ' correctos.\nPonderación según severidad y alcance de roles. Esta puntuación mide los hallazgos de seguridad del servidor; es distinta de la puntuación de configuración de protección de /security status.'
+    : '**Server security audit score: ' +
         score +
         '/100**\n' +
         critical +
@@ -754,5 +776,5 @@ export function formatScoreSummary(
         warnings +
         ' warnings · ' +
         ok +
-        ' OK.\nWeighted by severity and role reach.';
+        ' OK.\nWeighted by severity and role reach. This measures server security findings; it differs from the protection setup score in /security status.';
 }

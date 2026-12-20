@@ -1,4 +1,7 @@
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   EmbedBuilder,
   MessageFlags,
   SlashCommandBuilder,
@@ -359,45 +362,141 @@ export async function claimFounding(
 export async function handleFoundingClaimCommand(i: ChatInputCommandInteraction): Promise<boolean> {
   if (i.commandName !== 'founding-claim' || !i.guild) return false;
   const es = i.locale.toLowerCase().startsWith('es');
-  // The router already defers guild commands; only defer when called on its own.
-  if (!i.deferred && !i.replied) await i.deferReply({ flags: MessageFlags.Ephemeral });
-  const result = await claimFounding(i.guild, i.user.id);
-  const perks = foundingPerks(es)
-    .map((p) => '• ' + p)
-    .join('\n');
-  const text: Record<ClaimResult, string> = es
-    ? {
-        granted:
-          emoji('ok') +
-          ' **' +
-          i.guild.name +
-          ' ya es un Founding Server.** Gracias por ayudar a dar forma a Hexguard.\n' +
-          perks +
-          '\nHexguard sigue siendo gratis y de código abierto.',
-        already:
-          emoji('info') + ' Este servidor ya es un Founding Server. Solo se reclama una vez.',
-        full: emoji('warning') + ' Las ' + FOUNDING_TOTAL + ' plazas están ocupadas.',
-        'not-owner': emoji('no') + ' Solo el dueño del servidor puede reclamar la plaza.',
-        unavailable: emoji('warning') + ' No se pudo guardar ahora. Prueba en un rato.',
-      }
-    : {
-        granted:
-          emoji('ok') +
-          ' **' +
-          i.guild.name +
-          ' is now a Founding Server.** Thanks for helping shape Hexguard.\n' +
-          perks +
-          '\nHexguard stays free and open source.',
-        already:
-          emoji('info') + ' This server is already a Founding Server. It can claim only once.',
-        full: emoji('warning') + ' All ' + FOUNDING_TOTAL + ' spots are taken.',
-        'not-owner': emoji('no') + ' Only the server owner can claim a spot.',
-        unavailable: emoji('warning') + ' Could not save it right now. Try again later.',
-      };
-  await i.editReply({ content: text[result], allowedMentions: { parse: [] } });
-  if (result === 'granted')
-    await refreshFoundingPost(i.client).catch((error) =>
-      console.warn('Founding counter post could not be refreshed:', error),
+  if (i.user.id !== i.guild.ownerId) {
+    const content = es
+      ? emoji('no') + ' Solo el dueño del servidor puede reclamar la plaza.'
+      : emoji('no') + ' Only the server owner can claim a spot.';
+    if (i.deferred || i.replied) await i.editReply({ content });
+    else await i.reply({ content, flags: MessageFlags.Ephemeral });
+    return true;
+  }
+
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId('founding-claim:confirm')
+      .setLabel(es ? 'Confirmar' : 'Confirm')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('founding-claim:cancel')
+      .setLabel(es ? 'Cancelar' : 'Cancel')
+      .setStyle(ButtonStyle.Secondary),
+  );
+  const embed = new EmbedBuilder()
+    .setColor(0x00e5ff)
+    .setTitle('Founding 100')
+    .setDescription(
+      es
+        ? '**¿Quieres reclamar una plaza para este servidor?**\n\n' +
+            foundingPerks(true)
+              .map((perk) => '• ' + perk)
+              .join('\n') +
+            '\n\nSolo se guardará la plaza si pulsas **Confirmar**. Esta confirmación caduca en 60 segundos.'
+        : '**Claim a Founding 100 spot for this server?**\n\n' +
+            foundingPerks(false)
+              .map((perk) => '• ' + perk)
+              .join('\n') +
+            '\n\nThe spot is only claimed if you press **Confirm**. This confirmation expires in 60 seconds.',
     );
+  const payload = { embeds: [embed], components: [row] };
+  const message =
+    i.deferred || i.replied
+      ? await i.editReply(payload)
+      : await i.reply({ ...payload, flags: MessageFlags.Ephemeral, fetchReply: true });
+  const collector = message.createMessageComponentCollector({ time: 60_000 });
+
+  collector.on('collect', async (button) => {
+    if (button.user.id !== i.guild!.ownerId) {
+      await button.reply({
+        content: es
+          ? 'Solo el dueño del servidor puede confirmar esta acción.'
+          : 'Only the server owner can confirm this action.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    if (button.customId === 'founding-claim:cancel') {
+      await button.update({
+        content: es
+          ? 'Reclamación cancelada. No se ha reservado ninguna plaza.'
+          : 'Claim cancelled. No spot was reserved.',
+        embeds: [],
+        components: [],
+      });
+      collector.stop('cancelled');
+      return;
+    }
+    if (button.customId !== 'founding-claim:confirm') return;
+    await button.deferUpdate();
+    const result = await claimFounding(i.guild!, i.user.id);
+    const perks = foundingPerks(es)
+      .map((perk) => '• ' + perk)
+      .join('\n');
+    const text: Record<ClaimResult, string> = es
+      ? {
+          granted:
+            emoji('ok') +
+            ' **' +
+            i.guild!.name +
+            ' ya es un Founding Server.** Gracias por ayudar a dar forma a Hexguard.\n' +
+            perks +
+            '\nHexguard sigue siendo gratis y de código abierto.',
+          already:
+            emoji('info') + ' Este servidor ya es un Founding Server. Solo se reclama una vez.',
+          full: emoji('warning') + ' Las ' + FOUNDING_TOTAL + ' plazas están ocupadas.',
+          'not-owner': emoji('no') + ' Solo el dueño del servidor puede reclamar la plaza.',
+          unavailable: emoji('warning') + ' No se pudo guardar ahora. Prueba en un rato.',
+        }
+      : {
+          granted:
+            emoji('ok') +
+            ' **' +
+            i.guild!.name +
+            ' is now a Founding Server.** Thanks for helping shape Hexguard.\n' +
+            perks +
+            '\nHexguard stays free and open source.',
+          already:
+            emoji('info') + ' This server is already a Founding Server. It can claim only once.',
+          full: emoji('warning') + ' All ' + FOUNDING_TOTAL + ' spots are taken.',
+          'not-owner': emoji('no') + ' Only the server owner can claim a spot.',
+          unavailable: emoji('warning') + ' Could not save it right now. Try again later.',
+        };
+    await button.editReply({
+      content: text[result],
+      embeds: [],
+      components: [],
+      allowedMentions: { parse: [] },
+    });
+    collector.stop('completed');
+    if (result === 'granted')
+      await refreshFoundingPost(i.client).catch((error) =>
+        console.warn('Founding counter post could not be refreshed:', error),
+      );
+  });
+
+  collector.on('end', (_collected, reason) => {
+    if (reason === 'time') {
+      const disabled = new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder()
+          .setCustomId('founding-claim:confirm')
+          .setLabel(es ? 'Confirmar' : 'Confirm')
+          .setStyle(ButtonStyle.Success)
+          .setDisabled(true),
+        new ButtonBuilder()
+          .setCustomId('founding-claim:cancel')
+          .setLabel(es ? 'Cancelar' : 'Cancel')
+          .setStyle(ButtonStyle.Secondary)
+          .setDisabled(true),
+      );
+      void message
+        .edit({
+          content: es
+            ? 'La confirmación ha caducado. No se ha reservado ninguna plaza.'
+            : 'Confirmation expired. No spot was reserved.',
+          embeds: [],
+          components: [disabled],
+        })
+        .catch(() => undefined);
+    }
+  });
   return true;
 }

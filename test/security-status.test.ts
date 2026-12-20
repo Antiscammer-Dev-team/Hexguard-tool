@@ -1,10 +1,12 @@
 import { PermissionFlagsBits } from 'discord.js';
+import { INVITE_LINKS } from '../src/invite-permissions.js';
 import { describe, expect, it } from 'vitest';
 import {
   buildSecurityStatus,
   countAdministratorRoles,
   securityCommand,
   type StatusInput,
+  protectionSetupScoreLabel,
 } from '../src/security-status.js';
 
 const base: StatusInput = {
@@ -43,7 +45,7 @@ describe('/security status', () => {
     });
     expect(s.todos).toHaveLength(4);
     expect(s.score).toBe(60);
-    expect(s.lines[0]).toContain('alert only');
+    expect(s.lines.find((line) => line.includes('Anti-nuke'))).toContain('alert only');
   });
   it('localizes new server-wide risk details in Spanish', () => {
     const s = buildSecurityStatus({
@@ -98,10 +100,25 @@ describe('/security status', () => {
     expect(spanish.score).toBe(100);
     expect(spanish.todos).toEqual([]);
     expect(spanish.lines.join(' ')).toContain('no concedido (opcional)');
+    expect(english.lines.join(' ')).toContain('[Full invite](' + INVITE_LINKS.full + ')');
+    expect(spanish.lines.join(' ')).toContain('[Invitación Full](' + INVITE_LINKS.full + ')');
   });
   it('registers a localized guild command', () => {
     const json = securityCommand.toJSON();
     expect(json.name).toBe('security');
     expect(json.name_localizations?.['es-ES']).toBe('seguridad');
+  });
+});
+
+describe('security score naming', () => {
+  it('labels /security status as a protection setup score in both locales', () => {
+    expect(protectionSetupScoreLabel(false)).toBe('Protection setup score');
+    expect(protectionSetupScoreLabel(true)).toBe('Puntuación de configuración de protección');
+    const english = buildSecurityStatus(base).lines.join(' ');
+    const spanish = buildSecurityStatus({ ...base, spanish: true }).lines.join(' ');
+    expect(english).toContain("how much of Hexguard's protection is configured");
+    expect(english).toContain('server security audit score in `/audit`');
+    expect(spanish).toContain('cuánto de la protección de Hexguard está configurado');
+    expect(spanish).toContain('puntuación de auditoría de seguridad del servidor de `/audit`');
   });
 });

@@ -4,6 +4,7 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
+  PermissionFlagsBits,
   StringSelectMenuBuilder,
   type ChatInputCommandInteraction,
   type MessageComponentInteraction,
@@ -19,8 +20,13 @@ import { buttonEmoji } from './emojis.js';
 import { buildQuickSetupEmbed, runQuickSetup } from './quick-setup.js';
 import { runSetupQuestionnaire } from './setup-questionnaire-ui.js';
 import { replyWarn } from './reply.js';
+import { fullInviteHint } from './invite-permissions.js';
 
 const WIZARD_TIMEOUT_MS = 120_000;
+
+export function buildSetupInviteHint(manageServer: boolean, spanish: boolean): string {
+  return manageServer ? '' : '\n\n' + fullInviteHint(spanish).trim();
+}
 
 export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise<void> {
   const guild = i.guild;
@@ -283,6 +289,11 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
       : '\n\nThere is not enough activity history to suggest thresholds yet. ' +
         'No threshold will be changed automatically.';
   const presetLabel = preset === 'watch' ? 'Vigilar' : preset === 'protect' ? 'Proteger' : 'Búnker';
+  const bot = guild.members.me ?? (await guild.members.fetchMe());
+  const inviteHint = buildSetupInviteHint(
+    bot.permissions.has(PermissionFlagsBits.ManageGuild),
+    spanish,
+  );
   const summary =
     (spanish
       ? '**Revisión final · Nada se ha aplicado todavía**\n'
@@ -311,7 +322,8 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
     baselineSummary +
     (spanish
       ? '\n\nConfirma expresamente para aplicar estos ajustes.'
-      : '\n\nExplicitly confirm to apply these settings.');
+      : '\n\nExplicitly confirm to apply these settings.') +
+    inviteHint;
   const confirmRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId('setup:confirm')

@@ -21,6 +21,7 @@ import {
 } from './security-presets.js';
 import { formatSnapshotTooLargeError, saveSnapshot, SnapshotTooLargeError } from './snapshots.js';
 import { checkGuildHierarchy, formatHierarchyWarning } from './role-hierarchy.js';
+import { fullInviteHint } from './invite-permissions.js';
 
 export const QUICK_SETUP_LOG_CHANNEL = 'hex-logs';
 
@@ -120,6 +121,7 @@ export type QuickSetupResult =
       logChannelId: string;
       logChannelSource: LogChannelSource;
       settingsChanged: boolean;
+      manageServer: boolean;
       changes: { setting: string; before: string; after: string }[];
       target: SecurityPresetSnapshot;
       snapshots: 'enabled' | 'already' | 'failed';
@@ -258,6 +260,7 @@ export async function runQuickSetup(
     logChannelId,
     logChannelSource,
     settingsChanged,
+    manageServer: me.permissions.has(PermissionFlagsBits.ManageGuild),
     changes,
     target,
     snapshots,
@@ -311,7 +314,7 @@ export function buildQuickSetupEmbed(
           : t('Hexguard is set up', 'Hexguard configurado')),
     )
     .setDescription(
-      result.settingsChanged
+      (result.settingsChanged
         ? t(
             'Recommended protection applied. Your thresholds, trusted users and other options were kept.',
             'Protección recomendada aplicada. Se han mantenido tus umbrales, usuarios de confianza y demás opciones.',
@@ -319,7 +322,7 @@ export function buildQuickSetupEmbed(
         : t(
             'Everything was already set up this way. Nothing changed.',
             'Todo estaba ya configurado así. No ha cambiado nada.',
-          ),
+          )) + (result.manageServer ? '' : '\n\n' + fullInviteHint(es).trim()),
     )
     .addFields(
       {
