@@ -23,6 +23,7 @@ import { getRaidSettings } from './raid-store.js';
 import { canRestore, logPrivilegedAction } from './restore-delegates.js';
 import { fitLines } from './new-commands.js';
 import { isSpanishLocale, replyError, replyInfo, replyOk } from './reply.js';
+import { optionalPermissionMessage } from './commands/helpers.js';
 
 /**
  * v1.2 Hardening: mass-mention guard, webhook guard, vanity watch, permission drift alerts
@@ -494,13 +495,17 @@ async function webhooksAudit(i: ChatInputCommandInteraction) {
   const guild = i.guild!;
   const es = isSpanishLocale(i.locale);
   if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageWebhooks)) {
+    await i.editReply(optionalPermissionMessage('Manage Webhooks', es));
+    return;
+  }
+  const hooks = await guild.fetchWebhooks().catch(() => null);
+  if (!hooks) {
     await replyError(i, {
-      en: 'I need Manage Webhooks to list webhooks.',
-      es: 'Necesito Gestionar webhooks para listarlos.',
+      en: 'Discord did not allow Hexguard to read webhooks. Check Manage Webhooks and try again.',
+      es: 'Discord no permitió a Hexguard leer los webhooks. Revisa Gestionar webhooks e inténtalo de nuevo.',
     });
     return;
   }
-  const hooks = await guild.fetchWebhooks();
   if (!hooks.size) {
     await replyOk(i, {
       en: 'This server has no webhooks.',
@@ -543,10 +548,7 @@ async function automodPack(i: ChatInputCommandInteraction) {
   const guild = i.guild!;
   const sub = i.options.getSubcommand();
   if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
-    await replyError(i, {
-      en: 'I need Manage Server to manage AutoMod rules.',
-      es: 'Necesito Gestionar servidor para gestionar reglas de AutoMod.',
-    });
+    await i.editReply(optionalPermissionMessage('Manage Server', isSpanishLocale(i.locale)));
     return;
   }
   const rules = await guild.autoModerationRules.fetch();

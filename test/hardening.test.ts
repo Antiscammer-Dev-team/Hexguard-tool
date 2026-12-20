@@ -77,6 +77,26 @@ describe('obfuscated link pack', () => {
 });
 
 describe('command handlers', () => {
+  it('uses a single optional-permission explanation and never reports an empty webhook list when access is missing', async () => {
+    const { handleHardeningCommand } = await import('../src/hardening.js');
+    for (const [cmd, sub, permission] of [
+      ['webhooks', 'audit', 'Manage Webhooks'],
+      ['automod-pack', 'status', 'Manage Server'],
+    ]) {
+      const replies: string[] = [];
+      const i = {
+        commandName: cmd,
+        guild: { members: { me: { permissions: { has: () => false } } } },
+        locale: 'en-US',
+        options: { getSubcommand: () => sub },
+        editReply: async (value: string) => replies.push(value),
+      };
+      expect(await handleHardeningCommand(i as never)).toBe(true);
+      expect(replies[0]).toContain(permission);
+      expect(replies[0]).toContain('optional');
+      expect(replies[0]).not.toContain('no webhooks');
+    }
+  });
   it('never defer again (the dispatcher already deferred)', async () => {
     const { handleHardeningCommand } = await import('../src/hardening.js');
     const guild = {

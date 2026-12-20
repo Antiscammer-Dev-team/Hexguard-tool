@@ -582,6 +582,19 @@ export async function handleHardening2Command(i: ChatInputCommandInteraction): P
           )
         : false;
     const es = isSpanishLocale(i.locale);
+    const bot = i.guild?.members.me;
+    const channelPermissions =
+      channel && bot && 'permissionsFor' in channel && typeof channel.permissionsFor === 'function'
+        ? channel.permissionsFor(bot)
+        : null;
+    const missing = [
+      ...(channelPermissions?.has(PermissionFlagsBits.SendMessages) === false
+        ? [es ? 'Enviar mensajes' : 'Send Messages']
+        : []),
+      ...(channelPermissions?.has(PermissionFlagsBits.EmbedLinks) === false
+        ? [es ? 'Insertar enlaces' : 'Embed Links']
+        : []),
+    ];
     // The command router defers replies, so edit the deferred reply when there is one.
     const respond = (payload: { content: string; ephemeral: boolean }) =>
       i.deferred || i.replied ? i.editReply({ content: payload.content }) : i.reply(payload);
@@ -593,8 +606,12 @@ export async function handleHardening2Command(i: ChatInputCommandInteraction): P
             : ' Guide posted. You can pin it in this channel.')
         : emoji('no') +
           (es
-            ? ' No pude publicar aquí. Revisa mis permisos (Enviar mensajes, Insertar enlaces).'
-            : " I couldn't post here. Check my permissions (Send Messages, Embed Links)."),
+            ? ' No pude publicar aquí. Permisos de canal que faltan: ' +
+              (missing.length ? missing.join(', ') : 'Enviar mensajes o Insertar enlaces') +
+              '. Prueba en otro canal donde Hexguard pueda enviar mensajes e insertar enlaces.'
+            : " I couldn't post here. Missing channel permissions: " +
+              (missing.length ? missing.join(', ') : 'Send Messages or Embed Links') +
+              '. Try another channel where Hexguard can send messages and embed links.'),
       ephemeral: true,
     });
     return true;

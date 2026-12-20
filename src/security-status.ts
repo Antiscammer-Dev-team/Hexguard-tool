@@ -1,5 +1,6 @@
 import {
   EmbedBuilder,
+  GuildMFALevel,
   InteractionContextType,
   PermissionFlagsBits,
   SlashCommandBuilder,
@@ -12,6 +13,7 @@ import { getAutoBanEnabled } from './ban-evasion.js';
 import { listRestoreDelegates } from './restore-delegates.js';
 import { BUILD_INFO } from './build-info.js';
 import { emoji } from './emojis.js';
+import { isSpanishLocale } from './reply.js';
 
 export const securityCommand = new SlashCommandBuilder()
   .setName('security')
@@ -43,6 +45,10 @@ export type StatusInput = {
   missingPermissions: string[];
   botIsAdmin: boolean;
   roleBelowDangerous: boolean;
+  manageServer: boolean;
+  twoFactorRequired: boolean;
+  administratorRoles: number;
+  spanish: boolean;
 };
 
 const REQUIRED: Array<[keyof typeof PermissionFlagsBits, string]> = [
@@ -55,6 +61,19 @@ const REQUIRED: Array<[keyof typeof PermissionFlagsBits, string]> = [
   ['ModerateMembers', 'Moderate Members'],
   ['ManageMessages', 'Manage Messages'],
 ];
+
+/** Counts human-managed roles that grant Administrator, excluding @everyone and integration roles. */
+export function countAdministratorRoles(
+  roles: Iterable<{ id: string; managed: boolean; permissions: { bitfield: bigint } }>,
+  guildId: string,
+): number {
+  return [...roles].filter(
+    (role) =>
+      role.id !== guildId &&
+      !role.managed &&
+      (role.permissions.bitfield & PermissionFlagsBits.Administrator) !== 0n,
+  ).length;
+}
 
 /** Pure: returns status lines and open to-dos. Exported for tests. */
 export function buildSecurityStatus(s: StatusInput) {
@@ -73,12 +92,36 @@ export function buildSecurityStatus(s: StatusInput) {
     '**Ban-evasion auto-ban:** ' + (s.autoBan ? 'on' : 'off (alerts only)'),
     '**Trusted admins for restore:** ' + s.delegates,
     '**Log channel:** ' + (s.raid.logChannelId ? '<#' + s.raid.logChannelId + '>' : 'not set'),
+    (s.spanish ? '**2FA para moderación:** ' : '**Moderation 2FA:** ') +
+      (s.twoFactorRequired
+        ? s.spanish
+          ? 'obligatoria'
+          : 'required'
+        : s.spanish
+          ? 'no obligatoria'
+          : 'not required'),
+    (s.spanish ? '**Gestionar servidor:** ' : '**Manage Server:** ') +
+      (s.manageServer
+        ? s.spanish
+          ? 'disponible'
+          : 'available'
+        : s.spanish
+          ? 'no concedido (opcional)'
+          : 'not granted (optional)'),
+    (s.spanish ? '**Roles con Administrator:** ' : '**Roles with Administrator:** ') +
+      s.administratorRoles,
   ];
   const todos: string[] = [];
   if (!s.antiNuke.enabled) todos.push('Turn on Anti-nuke: `/setup`');
   else if (s.antiNuke.dryRun || !s.antiNuke.actionsEnabled)
     todos.push('Anti-nuke only alerts. Enable an automatic response in `/setup` or the dashboard.');
   if (!s.raid.enabled) todos.push('Turn on raid protection: `/setup`');
+  else if (!s.raid.autoLockdown)
+    todos.push(
+      s.spanish
+        ? 'Activa el bloqueo automático de incursiones en `/setup` o en el panel.'
+        : 'Enable automatic raid lockdown in `/setup` or the dashboard.',
+    );
   if (!s.raid.logChannelId) todos.push('Set a private log channel: `/setup`');
   if (s.missingPermissions.length)
     todos.push('Hexguard is missing: ' + s.missingPermissions.join(', '));
@@ -88,11 +131,23 @@ export function buildSecurityStatus(s: StatusInput) {
     todos.push(
       'Hexguard has Administrator. It does not need it; the Recommended invite is enough.',
     );
-  const score = Math.max(0, 100 - todos.length * 15);
+  if (!s.twoFactorRequired)
+    todos.push(
+      s.spanish
+        ? 'Exige 2FA para las acciones de moderación en Ajustes del servidor → Configuración de seguridad.'
+        : 'Require 2FA for moderator actions in Server Settings → Safety Setup.',
+    );
+  if (s.administratorRoles > 0)
+    todos.push(
+      s.spanish
+        ? s.administratorRoles + ' rol(es) conceden Administrator. Revisa y reduce este acceso.'
+        : s.administratorRoles + ' role(s) grant Administrator. Review and reduce this access.',
+    );
+  const score = Math.max(0, 100 - todos.length * 10);
   return { lines, todos, score };
 }
 
-async function collect(guild: Guild): Promise<StatusInput> {
+async function collect(guild: Guild, spanish: boolean): Promise<StatusInput> {
   const [antiNuke, raid, lockdown, autoBan, delegates] = await Promise.all([
     getAntiNukeSettings(guild.id),
     getRaidSettings(guild.id),
@@ -101,6 +156,7 @@ async function collect(guild: Guild): Promise<StatusInput> {
     listRestoreDelegates(guild.id).catch(() => [] as string[]),
   ]);
   const me = guild.members.me ?? (await guild.members.fetchMe());
+  const roles = await guild.roles.fetch().catch(() => guild.roles.cache);
   const missingPermissions = REQUIRED.filter(
     ([flag]) => !me.permissions.has(PermissionFlagsBits[flag]),
   ).map(([, label]) => label);
@@ -110,7 +166,7 @@ async function collect(guild: Guild): Promise<StatusInput> {
     PermissionFlagsBits.ManageRoles |
     PermissionFlagsBits.BanMembers;
   const top = me.roles.highest.position;
-  const roleBelowDangerous = guild.roles.cache.some(
+  const roleBelowDangerous = roles.some(
     (r) => r.position > top && !r.managed && (r.permissions.bitfield & dangerous) !== 0n,
   );
   return {
@@ -122,6 +178,10 @@ async function collect(guild: Guild): Promise<StatusInput> {
     missingPermissions,
     botIsAdmin: me.permissions.has(PermissionFlagsBits.Administrator),
     roleBelowDangerous,
+    manageServer: me.permissions.has(PermissionFlagsBits.ManageGuild),
+    twoFactorRequired: guild.mfaLevel === GuildMFALevel.Elevated,
+    administratorRoles: countAdministratorRoles(roles.values(), guild.id),
+    spanish,
   };
 }
 
@@ -129,9 +189,10 @@ export async function handleSecurityCommand(i: ChatInputCommandInteraction): Pro
   if (i.commandName !== 'security') return false;
   if (!i.guild) return true;
   try {
-    const status = buildSecurityStatus(await collect(i.guild));
+    const spanish = isSpanishLocale(i.locale);
+    const status = buildSecurityStatus(await collect(i.guild, spanish));
     const embed = new EmbedBuilder()
-      .setTitle(emoji('shieldOk') + ' Security status · ' + status.score + '/100')
+      .setTitle(emoji('shieldOk') + ' Hexguard protection status · ' + status.score + '/100')
       .setDescription(status.lines.join('\n'))
       .setColor(status.score >= 85 ? 0x2ecc71 : status.score >= 55 ? 0xe67e22 : 0xe74c3c)
       .setFooter({ text: 'Hexguard ' + BUILD_INFO.version + ' · ' + BUILD_INFO.commit });

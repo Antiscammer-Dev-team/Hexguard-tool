@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PermissionFlagsBits } from 'discord.js';
 import { getPartnerBot, isPartnerBot } from '../src/partner-bots.js';
+import { optionalPermissionMessage } from '../src/commands/helpers.js';
 import {
   accountAgeDays,
   botCheckPartnerLine,
@@ -9,16 +10,35 @@ import {
   fitLines,
   grants,
   historyLines,
+  memberCacheNotice,
   isStaffBits,
   parseBotInvite,
   structureOnly,
 } from '../src/new-commands.js';
+
+describe('optional permission guidance', () => {
+  it('explains Manage Server and Manage Webhooks in English and Spanish', () => {
+    expect(optionalPermissionMessage('Manage Server', false)).toContain('optional');
+    expect(optionalPermissionMessage('Manage Server', true)).toContain('opcional');
+    expect(optionalPermissionMessage('Manage Webhooks', false)).toContain('Manage Webhooks');
+    expect(optionalPermissionMessage('Manage Webhooks', true)).toContain('Gestionar webhooks');
+  });
+});
 
 describe('/whocan', () => {
   it('counts Administrator as holding every permission', () => {
     expect(grants(PermissionFlagsBits.Administrator, 'BanMembers')).toBe(true);
     expect(grants(PermissionFlagsBits.BanMembers, 'BanMembers')).toBe(true);
     expect(grants(PermissionFlagsBits.KickMembers, 'BanMembers')).toBe(false);
+  });
+  it('reports incomplete member counts in English and Spanish', () => {
+    expect(memberCacheNotice(120, 85, false)).toBe(
+      'Incomplete count: some members are not cached.',
+    );
+    expect(memberCacheNotice(120, 85, true)).toBe(
+      'Recuento incompleto: faltan miembros en caché.',
+    );
+    expect(memberCacheNotice(85, 85, false)).toBeNull();
   });
   it('never cuts a line and says how many are left', () => {
     const lines = Array.from(

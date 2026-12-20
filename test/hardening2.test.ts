@@ -1,10 +1,46 @@
 import { describe, expect, it } from 'vitest';
+import { PermissionFlagsBits } from 'discord.js';
 import {
   SpreeTracker,
   detectScam,
   findCompromisedBots,
   spreeFingerprint,
 } from '../src/hardening2.js';
+
+describe('/scam-tips permission feedback', () => {
+  it('names missing channel permissions and suggests another channel in both locales', async () => {
+    const { handleHardening2Command } = await import('../src/hardening2.js');
+    for (const [locale, expected] of [
+      ['en-US', 'Try another channel'],
+      ['es-ES', 'Prueba en otro canal'],
+    ]) {
+      const replies: Array<{ content: string }> = [];
+      const i = {
+        commandName: 'scam-tips',
+        locale,
+        channel: {
+          send: async () => {
+            throw new Error('Missing Permissions');
+          },
+          permissionsFor: () => ({
+            has: (permission: bigint) => permission !== PermissionFlagsBits.SendMessages,
+          }),
+        },
+        guild: { members: { me: {} } },
+        options: { getString: () => null },
+        deferred: true,
+        replied: false,
+        editReply: async (value: { content: string }) => replies.push(value),
+        reply: async (value: { content: string }) => replies.push(value),
+      };
+      await handleHardening2Command(i as never);
+      expect(replies[0].content).toContain(expected);
+      expect(replies[0].content).toContain(
+        locale === 'en-US' ? 'Send Messages' : 'Enviar mensajes',
+      );
+    }
+  });
+});
 
 describe('compromised staff spree', () => {
   it('fingerprints links ignoring query strings', () => {

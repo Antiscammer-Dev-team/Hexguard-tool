@@ -19,6 +19,7 @@ import { emoji } from './emojis.js';
 import { getAntiNukeSettings, getGuildSnapshot, listGuildSnapshots } from './dashboard-api.js';
 import { formatReply, isSpanishLocale, replyError, replyInfo } from './reply.js';
 import { getPartnerBot } from './partner-bots.js';
+import { optionalPermissionMessage } from './commands/helpers.js';
 
 const COLOR = 0x172b3a;
 const MAX_FIELD = 1024;
@@ -60,6 +61,18 @@ export function grants(bits: bigint, permission: WhoCanPermission): boolean {
   return (bits & PermissionFlagsBits.Administrator) !== 0n || (bits & flag) === flag;
 }
 
+/** Explains when a member listing is incomplete after a best-effort fetch. */
+export function memberCacheNotice(
+  memberCount: number,
+  cachedCount: number,
+  spanish: boolean,
+): string | null {
+  if (memberCount <= cachedCount) return null;
+  return spanish
+    ? 'Recuento incompleto: faltan miembros en caché.'
+    : 'Incomplete count: some members are not cached.';
+}
+
 async function handleWhoCan(i: ChatInputCommandInteraction, guild: Guild) {
   const spanish = isSpanishLocale(i.locale);
   const permission = i.options.getString('permission', true) as WhoCanPermission;
@@ -68,7 +81,10 @@ async function handleWhoCan(i: ChatInputCommandInteraction, guild: Guild) {
     return;
   }
   const label = WHOCAN_PERMISSIONS[permission];
-  const [roles, members] = await Promise.all([guild.roles.fetch(), guild.members.fetch()]);
+  const [roles, members] = await Promise.all([
+    guild.roles.fetch().catch(() => guild.roles.cache),
+    guild.members.fetch().catch(() => guild.members.cache),
+  ]);
   const roleLines = [...roles.values()]
     .filter((role) => role.id !== guild.id && grants(role.permissions.bitfield, permission))
     .sort((a, b) => b.position - a.position)
@@ -95,6 +111,10 @@ async function handleWhoCan(i: ChatInputCommandInteraction, guild: Guild) {
     (member.id === guild.ownerId ? (spanish ? ' · propietario' : ' · owner') : '');
   const humans = holders.filter((member) => !member.user.bot).map(describe);
   const bots = holders.filter((member) => member.user.bot).map(describe);
+  const uncachedNotice = memberCacheNotice(guild.memberCount, members.size, spanish);
+  const uncachedField = uncachedNotice
+    ? [{ name: spanish ? 'Miembros no en caché' : 'Members not cached', value: uncachedNotice }]
+    : [];
   const embed = new EmbedBuilder()
     .setColor(COLOR)
     .setTitle(
@@ -125,6 +145,7 @@ async function handleWhoCan(i: ChatInputCommandInteraction, guild: Guild) {
         value: fitLines(humans, spanish),
       },
       { name: 'Bots (' + bots.length + ')', value: fitLines(bots, spanish) },
+      ...uncachedField,
     );
   await i.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
 }
@@ -374,10 +395,7 @@ async function handleInvitesAudit(i: ChatInputCommandInteraction, guild: Guild) 
   const spanish = isSpanishLocale(i.locale);
   const me = guild.members.me ?? (await guild.members.fetchMe());
   if (!me.permissions.has(PermissionFlagsBits.ManageGuild)) {
-    await replyError(i, {
-      en: 'Hexguard needs Manage Server to read and revoke invites.',
-      es: 'Hexguard necesita Gestionar servidor para leer y revocar invitaciones.',
-    });
+    await i.editReply(optionalPermissionMessage('Manage Server', spanish));
     return;
   }
   const invites = [...(await guild.invites.fetch()).values()];

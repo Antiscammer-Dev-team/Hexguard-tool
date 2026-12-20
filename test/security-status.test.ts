@@ -1,5 +1,11 @@
+import { PermissionFlagsBits } from 'discord.js';
 import { describe, expect, it } from 'vitest';
-import { buildSecurityStatus, securityCommand, type StatusInput } from '../src/security-status.js';
+import {
+  buildSecurityStatus,
+  countAdministratorRoles,
+  securityCommand,
+  type StatusInput,
+} from '../src/security-status.js';
 
 const base: StatusInput = {
   antiNuke: {
@@ -8,13 +14,17 @@ const base: StatusInput = {
     dryRun: false,
     rollbackMode: 'cleanup_and_restore',
   },
-  raid: { enabled: true, autoLockdown: false, logChannelId: '1' },
+  raid: { enabled: true, autoLockdown: true, logChannelId: '1' },
   lockdownUntil: null,
   autoBan: false,
   delegates: 0,
   missingPermissions: [],
   botIsAdmin: false,
   roleBelowDangerous: false,
+  manageServer: true,
+  twoFactorRequired: true,
+  administratorRoles: 0,
+  spanish: false,
 };
 
 describe('/security status', () => {
@@ -32,8 +42,62 @@ describe('/security status', () => {
       botIsAdmin: true,
     });
     expect(s.todos).toHaveLength(4);
-    expect(s.score).toBe(40);
+    expect(s.score).toBe(60);
     expect(s.lines[0]).toContain('alert only');
+  });
+  it('localizes new server-wide risk details in Spanish', () => {
+    const s = buildSecurityStatus({
+      ...base,
+      spanish: true,
+      raid: { ...base.raid, autoLockdown: false },
+      manageServer: false,
+      twoFactorRequired: false,
+      administratorRoles: 8,
+    });
+    expect(s.lines.join(' ')).toContain('2FA para moderación');
+    expect(s.lines.join(' ')).toContain('Gestionar servidor');
+    expect(s.lines.join(' ')).toContain('Roles con Administrator');
+    expect(s.todos.join(' ')).toContain('Activa el bloqueo automático');
+    expect(s.todos.join(' ')).toContain('Exige 2FA');
+    expect(s.todos.join(' ')).toContain('8 rol(es)');
+  });
+
+  it('does not report a perfect score when server-wide risks remain', () => {
+    const s = buildSecurityStatus({
+      ...base,
+      raid: { ...base.raid, autoLockdown: false },
+      manageServer: false,
+      twoFactorRequired: false,
+      administratorRoles: 8,
+    });
+    expect(s.score).toBe(70);
+    expect(s.lines.join(' ')).toContain('not granted (optional)');
+    expect(s.todos.join(' ')).not.toContain('Manage Server');
+    expect(s.todos.join(' ')).toContain('2FA');
+    expect(s.todos.join(' ')).toContain('8 role(s)');
+  });
+  it('excludes managed integration roles from Administrator role findings', () => {
+    expect(
+      countAdministratorRoles(
+        [
+          { id: 'guild', managed: false, permissions: { bitfield: PermissionFlagsBits.Administrator } },
+          { id: 'human-admin', managed: false, permissions: { bitfield: PermissionFlagsBits.Administrator } },
+          { id: 'bot-managed', managed: true, permissions: { bitfield: PermissionFlagsBits.Administrator } },
+          { id: 'ordinary', managed: false, permissions: { bitfield: PermissionFlagsBits.ViewChannel } },
+        ],
+        'guild',
+      ),
+    ).toBe(1);
+  });
+  it('does not penalize missing optional Manage Server in English or Spanish', () => {
+    const english = buildSecurityStatus({ ...base, manageServer: false });
+    const spanish = buildSecurityStatus({ ...base, manageServer: false, spanish: true });
+    expect(english.score).toBe(100);
+    expect(english.todos).toEqual([]);
+    expect(english.lines.join(' ')).toContain('not granted (optional)');
+    expect(spanish.score).toBe(100);
+    expect(spanish.todos).toEqual([]);
+    expect(spanish.lines.join(' ')).toContain('no concedido (opcional)');
   });
   it('registers a localized guild command', () => {
     const json = securityCommand.toJSON();

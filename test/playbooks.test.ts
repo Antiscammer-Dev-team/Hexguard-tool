@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildPlaybookPlan, getPlaybookTactic, isSameRoleSnapshot } from '../src/playbooks.js';
 
@@ -8,6 +7,8 @@ describe('reversible playbook definitions', () => {
     expect(buildPlaybookPlan('contain-nuke')).toEqual(['remove-roles', 'lockdown', 'pause-invites']);
     expect(buildPlaybookPlan('contain-raid')).toEqual(['lockdown', 'pause-invites']);
     expect(buildPlaybookPlan('suspicious-bot')).toEqual(['remove-roles']);
+    expect(buildPlaybookPlan('contain-raid', false)).toEqual(['lockdown']);
+    expect(buildPlaybookPlan('contain-nuke', false)).toEqual(['remove-roles', 'lockdown']);
   });
   it('assigns the tactic label to each named playbook', () => {
     expect(getPlaybookTactic('contain-nuke')).toBe('permission-escalation');

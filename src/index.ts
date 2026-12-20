@@ -3420,7 +3420,10 @@ client.on(Events.InteractionCreate, async (i) => {
           (es ? 'Filtro de contenido: ' : 'Explicit content filter: ') +
           filter +
           '\nAutoMod: ' +
-          (snap.automodRules ?? (es ? 'no disponible' : 'unavailable')) +
+          (snap.automodRules ??
+            (es
+              ? 'no disponible (necesita Gestionar servidor, opcional)'
+              : 'unavailable (needs Manage Server, optional)')) +
           ' ' +
           (es ? 'reglas' : 'rules') +
           '\n' +
@@ -3431,7 +3434,10 @@ client.on(Events.InteractionCreate, async (i) => {
           (snap.webhookCount ?? (es ? 'no disponible' : 'unavailable')) +
           ' · ' +
           (es ? 'Integraciones: ' : 'Integrations: ') +
-          (snap.integrationNames?.length ?? (es ? 'no disponible' : 'unavailable')) +
+          (snap.integrationNames?.length ??
+            (es
+              ? 'no disponible (necesita Gestionar servidor, opcional)'
+              : 'unavailable (needs Manage Server, optional)')) +
           '\n\n' +
           label +
           '\n' +
