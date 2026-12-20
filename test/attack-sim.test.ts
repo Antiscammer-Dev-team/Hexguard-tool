@@ -2,32 +2,54 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_GUILD_ID,
+  ALLOWED_GUILD_IDS,
   assertOnlyAllowedGuild,
   getScenarioSequence,
   parseArgs,
   RAID_SCENARIOS,
   NUKE_SCENARIOS,
   summarizeRun,
+  TEST_LAB_GUILD_ID,
+  TEST_LAB_XL_GUILD_ID,
 } from '../tools/attack-sim/attack.mjs';
 
 const baseArgs = ['--guild-id', ALLOWED_GUILD_ID];
 
 describe('Test Lab attack simulator safety', () => {
-  it('hard-codes the Test Lab as the only requested guild', () => {
-    expect(ALLOWED_GUILD_ID).toBe('1583030263045431399');
+  it('allows only the two explicitly approved test guilds', () => {
+    expect(TEST_LAB_GUILD_ID).toBe('1583030263045431399');
+    expect(TEST_LAB_XL_GUILD_ID).toBe('1584044224305700877');
+    expect(ALLOWED_GUILD_ID).toBe(TEST_LAB_GUILD_ID);
+    expect(ALLOWED_GUILD_IDS).toEqual([TEST_LAB_GUILD_ID, TEST_LAB_XL_GUILD_ID]);
+    expect(Object.isFrozen(ALLOWED_GUILD_IDS)).toBe(true);
+    expect(
+      parseArgs(['--guild-id', TEST_LAB_XL_GUILD_ID, '--scenario', 'channel-delete']).guildId,
+    ).toBe(TEST_LAB_XL_GUILD_ID);
     expect(() =>
       parseArgs(['--guild-id', '1583030263045431398', '--scenario', 'channel-delete']),
-    ).toThrow(/not the approved Hexguard Test Lab/);
+    ).toThrow(/not an approved Hexguard Test Lab/);
   });
 
-  it('aborts if the bot belongs to any other guild', () => {
-    expect(() => assertOnlyAllowedGuild([ALLOWED_GUILD_ID], ALLOWED_GUILD_ID)).not.toThrow();
+  it('aborts unless the bot belongs exclusively to the requested test guild', () => {
+    expect(() => assertOnlyAllowedGuild([TEST_LAB_GUILD_ID], TEST_LAB_GUILD_ID)).not.toThrow();
     expect(() =>
-      assertOnlyAllowedGuild([ALLOWED_GUILD_ID, '1583030263045431398'], ALLOWED_GUILD_ID),
-    ).toThrow(/must be in the Hexguard Test Lab only/);
-    expect(() => assertOnlyAllowedGuild([], ALLOWED_GUILD_ID)).toThrow(
-      /must be in the Hexguard Test Lab only/,
+      assertOnlyAllowedGuild([TEST_LAB_XL_GUILD_ID], TEST_LAB_XL_GUILD_ID),
+    ).not.toThrow();
+    expect(() =>
+      assertOnlyAllowedGuild([TEST_LAB_GUILD_ID, TEST_LAB_XL_GUILD_ID], TEST_LAB_XL_GUILD_ID),
+    ).toThrow(/must be in the requested Hexguard Test Lab only/);
+    expect(() => assertOnlyAllowedGuild([TEST_LAB_GUILD_ID], TEST_LAB_XL_GUILD_ID)).toThrow(
+      /must be in the requested Hexguard Test Lab only/,
     );
+    expect(() => assertOnlyAllowedGuild([], TEST_LAB_GUILD_ID)).toThrow(
+      /must be in the requested Hexguard Test Lab only/,
+    );
+    expect(() => assertOnlyAllowedGuild(['1583030263045431398'], TEST_LAB_GUILD_ID)).toThrow(
+      /must be in the requested Hexguard Test Lab only/,
+    );
+    expect(() =>
+      assertOnlyAllowedGuild(['1583030263045431398'], '1583030263045431398'),
+    ).toThrow(/not an approved Hexguard Test Lab/);
   });
 
   it('requires six distinct member IDs only for the standalone ban scenario', () => {
@@ -91,7 +113,13 @@ describe('Test Lab attack simulator safety', () => {
     expect(workflow).toContain('workflow_dispatch:');
     expect(workflow).toContain('ATTACK_SIM_TOKEN: ${{ secrets.ATTACK_SIM_TOKEN }}');
     expect(workflow).not.toMatch(/^\s+(push|pull_request):/m);
-    expect(workflow).toContain('--guild-id 1583030263045431399');
+    expect(workflow).toContain('default: test-lab-xl');
+    expect(workflow).toContain('ATTACK_SIM_GUILD: ${{ inputs.guild }}');
+    expect(workflow).toContain('case "$ATTACK_SIM_GUILD" in');
+    expect(workflow).toContain("test-lab-xl) GUILD_ID='1584044224305700877' ;;");
+    expect(workflow).toContain("test-lab) GUILD_ID='1583030263045431399' ;;");
+    expect(workflow).toContain('--guild-id "$GUILD_ID"');
+    expect(workflow).not.toContain('${{ inputs.guild }}" in');
     for (const scenario of [...RAID_SCENARIOS, 'raid', 'nuke', 'cleanup', 'all']) {
       expect(workflow).toContain('- ' + scenario);
     }

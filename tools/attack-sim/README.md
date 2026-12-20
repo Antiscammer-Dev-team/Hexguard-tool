@@ -4,10 +4,11 @@ This is a manual, destructive integration test for the Hexguard Anti-nuke respon
 
 ## Safety requirements
 
-- The bot must be installed in **only** the Hexguard Test Lab guild (`1583030263045431399`). The script aborts unless that is its sole guild and `--guild-id` matches the hard-coded allowlist.
+- Only two guilds are approved (hard-coded allowlist): **Hexguard Test Lab** (`1583030263045431399`) and **Hexguard Test Lab XL** (`1584044224305700877`).
+- The bot must be installed in **exactly one** guild, and it must be the guild passed in `--guild-id`. The script aborts if the bot is in both labs, in any other guild, or if `--guild-id` is not in the allowlist.
 - Set `ATTACK_SIM_TOKEN` in the environment; never put tokens in arguments or files.
 - The bot needs only Manage Channels, Manage Roles, Manage Webhooks and Ban Members for the selected scenarios; do not grant it Administrator.
-- Only the standalone `ban` scenario requires six distinct IDs of current Test Lab members. Aggregate scenarios skip the ban step when IDs are omitted.
+- Only the standalone `ban` scenario requires six distinct IDs of current members of the selected test guild. Aggregate scenarios skip the ban step when IDs are omitted.
 - RAID scenarios send test messages and controlled mentions only in `sim-raid`. Link indicators use fake invite paths or reserved `.example` domains.
 - Cleanup is restricted to simulator-managed `sim-` resources. It removes marked channels, simulator marker roles, and the simulator's named webhooks; it does not delete unrelated channels or roles.
 
@@ -20,6 +21,9 @@ This is a manual, destructive integration test for the Hexguard Anti-nuke respon
 ## Local run
 
 ```sh
+# Hexguard Test Lab XL
+ATTACK_SIM_TOKEN='…' node tools/attack-sim/attack.mjs --guild-id 1584044224305700877 --scenario raid
+# Hexguard Test Lab (original)
 ATTACK_SIM_TOKEN='…' node tools/attack-sim/attack.mjs --guild-id 1583030263045431399 --scenario raid
 ```
 
@@ -27,4 +31,4 @@ Pass `--ids id1,id2,id3,id4,id5,id6` for the standalone `ban` scenario. IDs are 
 
 ## GitHub Actions
 
-Use the manually dispatched **Attack simulator (Test Lab only)** workflow. Configure the repository secret `ATTACK_SIM_TOKEN`. The workflow accepts a scenario and optional comma-separated member IDs; it has no push or pull-request trigger.
+Use the manually dispatched **Attack simulator (Test Lab only)** workflow. Configure the repository secret `ATTACK_SIM_TOKEN`. The workflow accepts a `guild` choice (`test-lab-xl`, the default, or `test-lab`), which it maps to the hard-coded guild ID and rejects any other value, plus a scenario and optional comma-separated member IDs; it has no push or pull-request trigger.

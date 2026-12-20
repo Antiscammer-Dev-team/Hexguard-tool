@@ -3,6 +3,14 @@ name: Attack simulator (Test Lab only)
 on:
   workflow_dispatch:
     inputs:
+      guild:
+        description: Target test server (each maps to a hard-coded guild ID)
+        required: true
+        type: choice
+        default: test-lab-xl
+        options:
+          - test-lab-xl
+          - test-lab
       scenario:
         description: Test scenario to execute in the Hexguard Test Lab
         required: true
@@ -45,6 +53,17 @@ jobs:
       - name: Run Test Lab simulator
         env:
           ATTACK_SIM_TOKEN: ${{ secrets.ATTACK_SIM_TOKEN }}
+          ATTACK_SIM_GUILD: ${{ inputs.guild }}
           ATTACK_SIM_SCENARIO: ${{ inputs.scenario }}
           ATTACK_SIM_IDS: ${{ inputs.ids }}
-        run: node tools/attack-sim/attack.mjs --guild-id 1583030263045431399 --scenario "$ATTACK_SIM_SCENARIO" --ids "$ATTACK_SIM_IDS"
+        run: |
+          set -euo pipefail
+          case "$ATTACK_SIM_GUILD" in
+            test-lab-xl) GUILD_ID='1584044224305700877' ;;
+            test-lab) GUILD_ID='1583030263045431399' ;;
+            *)
+              echo 'Invalid attack-sim guild selection.' >&2
+              exit 1
+              ;;
+          esac
+          node tools/attack-sim/attack.mjs --guild-id "$GUILD_ID" --scenario "$ATTACK_SIM_SCENARIO" --ids "$ATTACK_SIM_IDS"

@@ -3,7 +3,11 @@ import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { ChannelType, Client, Events, GatewayIntentBits, PermissionFlagsBits } from 'discord.js';
 
-export const ALLOWED_GUILD_ID = '1583030263045431399';
+export const TEST_LAB_GUILD_ID = '1583030263045431399';
+export const TEST_LAB_XL_GUILD_ID = '1584044224305700877';
+export const ALLOWED_GUILD_IDS = Object.freeze([TEST_LAB_GUILD_ID, TEST_LAB_XL_GUILD_ID]);
+/** Backwards-compatible alias for the original Test Lab. */
+export const ALLOWED_GUILD_ID = TEST_LAB_GUILD_ID;
 export const RAID_SCENARIOS = [
   'raid-flood',
   'raid-mentions',
@@ -61,8 +65,8 @@ export function parseArgs(argv) {
   if (!parsed.scenario || !SCENARIOS.includes(parsed.scenario)) {
     throw new Error('--scenario must be one of: ' + SCENARIOS.join(', '));
   }
-  if (parsed.guildId !== ALLOWED_GUILD_ID) {
-    throw new Error('Requested guild is not the approved Hexguard Test Lab.');
+  if (!ALLOWED_GUILD_IDS.includes(parsed.guildId)) {
+    throw new Error('Requested guild is not an approved Hexguard Test Lab.');
   }
 
   const ids = parsed.ids
@@ -86,11 +90,11 @@ export function parseArgs(argv) {
 }
 
 export function assertOnlyAllowedGuild(guildIds, requestedGuildId) {
-  if (requestedGuildId !== ALLOWED_GUILD_ID) {
-    throw new Error('Requested guild is not the approved Hexguard Test Lab.');
+  if (!ALLOWED_GUILD_IDS.includes(requestedGuildId)) {
+    throw new Error('Requested guild is not an approved Hexguard Test Lab.');
   }
-  if (guildIds.length !== 1 || guildIds[0] !== ALLOWED_GUILD_ID) {
-    throw new Error('Safety stop: the bot must be in the Hexguard Test Lab only.');
+  if (guildIds.length !== 1 || guildIds[0] !== requestedGuildId) {
+    throw new Error('Safety stop: the bot must be in the requested Hexguard Test Lab only.');
   }
 }
 
@@ -503,8 +507,11 @@ export async function runAttackSim({
   log = createLogger(),
 }) {
   if (!token) throw new Error('ATTACK_SIM_TOKEN is required.');
-  assertOnlyAllowedGuild([...client.guilds.cache.keys()], guildId);
-  const guild = await client.guilds.fetch(ALLOWED_GUILD_ID);
+  // Use the REST guild list (source of truth) so a guild missing from the gateway cache
+  // cannot slip past the single-guild safety check.
+  const memberGuilds = await client.guilds.fetch();
+  assertOnlyAllowedGuild([...memberGuilds.keys()], guildId);
+  const guild = await client.guilds.fetch(guildId);
   log.action('safety.guard.passed', { guildId: guild.id, scenario });
 
   const sequence = getScenarioSequence(scenario);
@@ -534,7 +541,7 @@ export async function runAttackSim({
   }
 
   const summary = {
-    guildId: ALLOWED_GUILD_ID,
+    guildId: guild.id,
     requestedScenario: scenario,
     completedScenarios: sequence,
     actions: log.events.filter((entry) => entry.level === 'action').length,
