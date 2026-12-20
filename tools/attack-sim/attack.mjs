@@ -105,11 +105,15 @@ export function getScenarioSequence(scenario) {
   return [scenario];
 }
 
+export const GUILD_UNAVAILABLE = 'GUILD_UNAVAILABLE';
+
 const DEFENCE_ERRORS = [
   'Missing Access',
   'Missing Permissions',
   'Unknown Guild',
   'Unknown Channel',
+  // Sentinel logged by the simulator when create() resolves null (bot removed mid-request).
+  GUILD_UNAVAILABLE,
 ];
 
 /**
@@ -180,7 +184,7 @@ async function getRaidChannel(guild, log) {
   return created.result;
 }
 
-async function runNukeScenario(name, guild, ids, log) {
+export async function runNukeScenario(name, guild, ids, log) {
   if (name === 'restore-test') {
     // Deletes only owner-made restore-role-1..2 then restore-ch-1..3, so Hexguard must restore them.
     const roles = [...(await guild.roles.fetch()).values()]
@@ -215,7 +219,12 @@ async function runNukeScenario(name, guild, ids, log) {
           reason: 'attack-sim test',
         }),
       );
-      if (result.ok) created.push(result.result);
+      if (result.ok && result.result) {
+        created.push(result.result);
+      } else if (result.ok) {
+        // discord.js returns null if the bot was removed mid-request (defence kicked it).
+        log.error('channel.create', new Error(GUILD_UNAVAILABLE), { name: channelName });
+      }
     }
     for (const channel of created) {
       await attempt(log, 'channel.delete', { id: channel.id, name: channel.name }, () =>

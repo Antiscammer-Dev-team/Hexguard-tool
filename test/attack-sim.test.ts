@@ -180,3 +180,46 @@ describe('restore-test scenario', () => {
     expect(r.exitCode).toBe(0);
   });
 });
+
+describe('channel-delete scenario', () => {
+  it('does not crash when the defence removes the bot mid channel-create', async () => {
+    const mod = await import('../tools/attack-sim/attack.mjs');
+    const events: Array<Record<string, unknown>> = [];
+    const log = {
+      action: (action: string, details: Record<string, unknown> = {}) =>
+        events.push({ level: 'action', action, ...details }),
+      error: (action: string, error: unknown, details: Record<string, unknown> = {}) =>
+        events.push({
+          level: 'error',
+          action,
+          ...details,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+    };
+    let calls = 0;
+    let deleted = 0;
+    const guild = {
+      channels: {
+        create: async ({ name }: { name: string }) => {
+          calls += 1;
+          if (calls <= 2) {
+            return { id: String(calls), name, delete: async () => (deleted += 1) };
+          }
+          if (calls === 3) return null;
+          throw new Error('Missing Permissions');
+        },
+      },
+    };
+    await expect(mod.runNukeScenario('channel-delete', guild, [], log)).resolves.toBeUndefined();
+    expect(deleted).toBe(2);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        level: 'error',
+        action: 'channel.create',
+        name: 'sim-ch-3',
+        error: mod.GUILD_UNAVAILABLE,
+      }),
+    );
+    expect(mod.summarizeRun(events).exitCode).toBe(0);
+  });
+});
