@@ -65,6 +65,23 @@ describe("homepage responsive visual rules", () => {
 });
 
 describe("website client JavaScript", () => {
+  it("renders the AntiScammer partner section with a safe external link and local logo", async () => {
+    const { dom, errors } = await loadPage("community.html");
+    const { document } = dom.window;
+    const section = document.querySelector("#partners");
+    const link = section?.querySelector('a[href="https://antiscammer.app"]');
+    expect(section?.querySelector("h2")?.textContent).toBe("Partners");
+    expect(section?.querySelector("h2#partners-heading")).not.toBeNull();
+    expect(section?.querySelector('img[src="media/partners/antiscammer.png"]')).not.toBeNull();
+    expect(link?.textContent).toBe("Visit AntiScammer");
+    expect(link?.getAttribute("target")).toBe("_blank");
+    expect(link?.getAttribute("rel")).toBe("noopener");
+    expect(section?.textContent).toContain("Real-time scam detection for Discord. When a scammer is caught in one server, every protected server is warned.");
+    expect(section?.textContent).toContain("Partner since December 2026");
+    expect(errors).toEqual([]);
+    dom.window.close();
+  });
+
   it("loads all canonical pages without syntax or runtime errors", async () => {
     for (const page of pages) {
       const { dom, errors } = await loadPage(page);
