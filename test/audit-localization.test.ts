@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runAudit, DEFAULT_AUDIT_MODULES } from '../src/audit.js';
-import { formatScoreSummary, truncateAuditItem } from '../src/audit-localization.js';
+import { formatScoreSummary, truncateAuditItem, truncateAuditText } from '../src/audit-localization.js';
 import { messyGuild } from './fixtures.js';
 
 describe('/audit locale selection', () => {
@@ -82,19 +82,50 @@ describe('/score locale selection', () => {
 });
 
 describe('audit finding truncation and coverage honesty', () => {
-  it('keeps a long no-space token intact instead of cutting through it', () => {
+  it('hard-caps long no-space tokens, including the ellipsis', () => {
     const token = 'webhook-with-a-very-long-unbroken-identifier';
-    expect(truncateAuditItem(token, 16)).toBe(token + '…');
+    const truncated = truncateAuditText(token, 16);
+    expect(truncated.length).toBeLessThanOrEqual(16);
+    expect(truncated).toBe(token.slice(0, 15) + '…');
+    const item = truncateAuditItem(token, 16);
+    expect(item.length).toBeLessThanOrEqual(16);
+    expect(item.endsWith('…')).toBe(true);
   });
 
-  it('truncates at a word boundary while preserving the complete reason suffix', () => {
+  it('truncates long audit details only at complete word boundaries', () => {
+    const details = [
+      'Role Kaos has sensitive permissions. Permissions: Kick Members, Ban Members, Administrator, Manage Channels. Assigned members: 0. Its current reach is limited, so it is informational rather than a critical risk.',
+      '2FA is not required for moderation. The server does not require two-factor authentication for administrative actions. Roles that should be protected: Kaos (Kick Members, Ban Members, Administrator, Manage Channels, Manage Messages).',
+      'El rol Kaos tiene permisos sensibles. Permisos: Expulsar miembros, Banear miembros, Administrador, Gestionar canales. Miembros asignados: 0. Su alcance actual es reducido; por eso se muestra como información y no como riesgo crítico.',
+      '2FA no es obligatorio para moderación. El servidor no exige autenticación en dos factores para acciones administrativas. Roles que deberían estar protegidos: Kaos (Expulsar miembros, Banear miembros, Administrador, Gestionar canales, Gestionar mensajes).',
+    ];
+
+    for (const detail of details) {
+      const truncated = truncateAuditText(detail, 180);
+      expect(truncated.endsWith('…')).toBe(true);
+      const prefix = truncated.slice(0, -1);
+      expect(prefix.length).toBeGreaterThan(0);
+      expect(detail.startsWith(prefix)).toBe(true);
+      expect(detail[prefix.length]).toBe(' ');
+    }
+  });
+
+  it('truncates at a word boundary while preserving a reason suffix that fits', () => {
     const reason = ' (unknown creator; missing Manage Webhooks; public posting)';
     const value = '⚠ webhook-with-a-very-long-name-that-needs-to-be-shortened' + reason;
-    const truncated = truncateAuditItem(value, 32);
+    const truncated = truncateAuditItem(value, 90);
 
     expect(truncated).toContain('…' + reason);
     expect(truncated).not.toContain('unknown crea…');
-    expect(truncated.length).toBeGreaterThan(32);
+    expect(truncated.length).toBeLessThanOrEqual(90);
+  });
+
+  it('truncates the whole item when its reason suffix cannot fit', () => {
+    const value = 'Webhook (a very long reason that cannot fit)';
+    const truncated = truncateAuditItem(value, 12);
+
+    expect(truncated).toBe(truncateAuditText(value, 12));
+    expect(truncated.length).toBeLessThanOrEqual(12);
   });
 
   it('keeps integration findings fully localized, including JSON export data', () => {

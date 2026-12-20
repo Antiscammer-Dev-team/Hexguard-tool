@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   channelAccessFailureNotice,
   channelVisibilityNotice,
+  dedupePermissionNamesByBit,
   humanizePermissionName,
 } from '../src/check-visibility.js';
 
@@ -17,6 +18,32 @@ describe('/check permission readability and channel visibility', () => {
     expect(humanizePermissionName('ManageEmojisAndStickers', true)).toBe(
       'Gestionar emojis y stickers',
     );
+  });
+
+  it('deduplicates aliased permission flags by bit value in both locales', () => {
+    const permissions = [
+      'ManageGuildExpressions',
+      'ManageEmojisAndStickers',
+      'CreateGuildExpressions',
+      'ManageChannels',
+    ];
+    const bits: Record<string, bigint> = {
+      ManageGuildExpressions: 1n << 30n,
+      ManageEmojisAndStickers: 1n << 30n,
+      CreateGuildExpressions: 1n << 30n,
+      ManageChannels: 1n << 4n,
+    };
+    const unique = dedupePermissionNamesByBit(permissions, (name) => bits[name]);
+
+    expect(unique).toEqual(['ManageGuildExpressions', 'ManageChannels']);
+    expect(unique.map((name) => humanizePermissionName(name, false))).toEqual([
+      'Manage Expressions',
+      'Manage Channels',
+    ]);
+    expect(unique.map((name) => humanizePermissionName(name, true))).toEqual([
+      'Gestionar expresiones',
+      'Gestionar canales',
+    ]);
   });
 
   it('explains private-channel visibility in both locales when @everyone is denied', () => {

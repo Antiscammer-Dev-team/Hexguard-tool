@@ -2,6 +2,7 @@ import { EmbedBuilder } from 'discord.js';
 import type { AuditResult } from './audit.js';
 import type { AuditCategory, Finding } from './types.js';
 import { emoji } from './emojis.js';
+import { truncateAuditText } from './audit-localization.js';
 const CATEGORY_ORDER: AuditCategory[] = ['roles', 'channels', 'settings', 'bots', 'webhooks'];
 const categoryName = (category: AuditCategory, es: boolean) =>
   ({
@@ -58,8 +59,10 @@ export function buildAuditPages(
     .filter((finding) => finding.severity !== 'ok')
     .sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
   const topIssues = priority.slice(0, 5).map((finding) => {
-    const fix = finding.fixHint ? ' — ' + finding.fixHint.replace(/\s+/g, ' ').slice(0, 105) : '';
-    return severityEmoji(finding.severity) + ' ' + finding.title.slice(0, 105) + fix;
+    const fix = finding.fixHint
+      ? ' — ' + truncateAuditText(finding.fixHint.replace(/\s+/g, ' '), 105)
+      : '';
+    return severityEmoji(finding.severity) + ' ' + truncateAuditText(finding.title, 105) + fix;
   });
   const summaryDescription =
     scoreEmoji(result.score) +
@@ -78,7 +81,7 @@ export function buildAuditPages(
       : '\n' + (spanish ? 'Sin problemas detectados.' : 'No issues detected.'));
   const summary = makeEmbed(
     emoji('audit') + (spanish ? ' Auditoría: ' : ' Audit: ') + name,
-    summaryDescription.slice(0, 4000),
+    truncateAuditText(summaryDescription, 4000),
     result.score >= 80 ? 0x2ecc71 : result.score >= 50 ? 0xf1c40f : 0xe74c3c,
   );
   summary.addFields({
@@ -120,33 +123,41 @@ export function buildAuditPages(
     };
     const visibleFindings = findings.slice(0, 5);
     for (const finding of visibleFindings) {
-      const evidence = (finding.detail ?? '')
-        .split('\n• ')[0]
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 180);
+      const evidence = truncateAuditText(
+        (finding.detail ?? '').split('\n• ')[0].replace(/\s+/g, ' ').trim(),
+        180,
+      );
       const fix = finding.fixHint
-        ? (spanish ? 'Arreglo: ' : 'Fix: ') + finding.fixHint.replace(/\s+/g, ' ').slice(0, 150)
+        ? (spanish ? 'Arreglo: ' : 'Fix: ') +
+          truncateAuditText(finding.fixHint.replace(/\s+/g, ' '), 150)
         : '';
-      const itemLines = finding.webhookItems
-        ? finding.webhookItems
-            .slice(0, 5)
-            .map(
-              (item) =>
-                item.prefix + item.name.slice(0, 64) + ' → #' + item.channelName + item.suffix,
-            )
-        : (finding.items ?? []).slice(0, 5).map((item) => item.slice(0, 110));
-      if ((finding.items?.length ?? 0) > 5)
-        itemLines.push('+' + (finding.items!.length - 5) + (spanish ? ' más' : ' more'));
-      const value = [evidence, fix, ...itemLines].filter(Boolean).join('\n').slice(0, 900) || '—';
-      const label =
+      const allItems = finding.webhookItems
+        ? finding.webhookItems.map(
+            (item) => item.prefix + item.name + ' → #' + item.channelName + item.suffix,
+          )
+        : (finding.items ?? []);
+      const itemLines: string[] = [];
+      const baseLines = [evidence, fix].filter(Boolean);
+      for (let index = 0; index < Math.min(allItems.length, 5); index++) {
+        const candidate = [...baseLines, ...itemLines, allItems[index]].join('\n');
+        const remaining = allItems.length - index - 1;
+        const moreLine = '+' + remaining + (spanish ? ' más' : ' more');
+        if (candidate.length + (remaining ? moreLine.length + 1 : 0) > 900) break;
+        itemLines.push(allItems[index]);
+      }
+      const omitted = allItems.length - itemLines.length;
+      if (omitted > 0) itemLines.push('+' + omitted + (spanish ? ' más' : ' more'));
+      const value = truncateAuditText([...baseLines, ...itemLines].join('\n') || '—', 1024);
+      const label = truncateAuditText(
         severityEmoji(finding.severity) +
-        ' [' +
-        severityName(finding.severity, spanish) +
-        '] ' +
-        finding.title.slice(0, 190);
+          ' [' +
+          severityName(finding.severity, spanish) +
+          '] ' +
+          truncateAuditText(finding.title, 190),
+        256,
+      );
       if (fields >= 25 || chars + label.length + value.length > 5700) pushPage();
-      page.addFields({ name: label.slice(0, 256), value });
+      page.addFields({ name: label, value });
       fields++;
       chars += label.length + value.length;
     }

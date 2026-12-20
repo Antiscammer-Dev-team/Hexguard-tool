@@ -394,7 +394,10 @@ export async function handleAutoModPhishingCommand(
     }
     const bot = i.guild.members.me ?? (await i.guild.members.fetchMe());
     if (!bot.permissions.has(PermissionFlagsBits.ManageGuild)) {
-      await i.editReply(autoModAccessFailure(spanish));
+      await replyError(i, {
+        en: autoModAccessFailure(false),
+        es: autoModAccessFailure(true),
+      });
       return true;
     }
     const currentRules = await i.guild.autoModerationRules.fetch();

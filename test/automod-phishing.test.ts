@@ -7,6 +7,7 @@ import {
   getHexguardManagedRulesToRemove,
   handleAutoModPhishingCommand,
 } from '../src/automod-phishing.js';
+import { formatReply } from '../src/reply.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -77,10 +78,15 @@ describe('AutoMod access and preview diagnostics', () => {
   it('returns the real localized status reply and does not fetch without bot Manage Server', async () => {
     vi.stubEnv('SUPABASE_URL', '');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
-    for (const [locale, expected] of [
-      ['en-US', "Can't check AutoMod rules without Manage Server."],
-      ['es-ES', 'Hexguard no puede consultar las reglas de AutoMod sin Gestionar servidor.'],
-    ]) {
+    for (const [locale, spanish] of [
+      ['en-US', false],
+      ['es-ES', true],
+    ] as const) {
+      const message = {
+        en: "Can't check AutoMod rules without Manage Server.",
+        es: 'Hexguard no puede consultar las reglas de AutoMod sin Gestionar servidor.',
+      };
+      const expected = formatReply('no', locale, message);
       const fetchRules = vi.fn();
       const i = {
         commandName: 'automod-phishing',
@@ -99,6 +105,7 @@ describe('AutoMod access and preview diagnostics', () => {
       await expect(handleAutoModPhishingCommand(i as never)).resolves.toBe(true);
       expect(fetchRules).not.toHaveBeenCalled();
       expect(i.editReply).toHaveBeenCalledWith(expected);
+      expect(expected).toMatch(/^(?:❌|<a?:[^:]+:\d+>) /);
     }
   });
 

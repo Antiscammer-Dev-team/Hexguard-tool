@@ -31,6 +31,7 @@ import { INVITE_LINKS, fullInviteHint } from './invite-permissions.js';
 import {
   channelAccessFailureNotice,
   channelVisibilityNotice,
+  dedupePermissionNamesByBit,
   humanizePermissionName,
 } from './check-visibility.js';
 import 'dotenv/config';
@@ -3538,7 +3539,12 @@ client.on(Events.InteractionCreate, async (i) => {
                 data.position +
                 '\n' +
                 (es ? 'Permisos: ' : 'Permissions: ') +
-                (data.permissions.map(permissionName).join(', ') || (es ? 'ninguno' : 'none')) +
+                (dedupePermissionNamesByBit(
+                  data.permissions,
+                  (name) => PermissionFlagsBits[name as keyof typeof PermissionFlagsBits],
+                )
+                  .map(permissionName)
+                  .join(', ') || (es ? 'ninguno' : 'none')) +
                 '\n' +
                 (es ? 'Hallazgos: ' : 'Findings: ') +
                 '\n' +

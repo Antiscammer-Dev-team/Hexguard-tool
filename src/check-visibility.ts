@@ -55,7 +55,9 @@ const spanishPermissionNames: Record<string, string> = {
 };
 
 const englishOverrides: Record<string, string> = {
+  ManageGuildExpressions: 'Manage Expressions',
   ManageEmojisAndStickers: 'Manage Emojis and Stickers',
+  CreateGuildExpressions: 'Create Expressions',
 };
 
 export function humanizePermissionName(name: string, spanish: boolean): string {
@@ -102,4 +104,18 @@ export function channelAccessFailureNotice(
 ): string | null {
   if (!channelFetchFailed && botCanViewChannel) return null;
   return channelVisibilityNotice([], '', false, spanish);
+}
+
+export function dedupePermissionNamesByBit(
+  names: string[],
+  bitFor: (name: string) => bigint | undefined,
+): string[] {
+  const seen = new Set<bigint>();
+  return names.filter((name) => {
+    const bit = bitFor(name);
+    if (bit === undefined) return true;
+    if (seen.has(bit)) return false;
+    seen.add(bit);
+    return true;
+  });
 }
