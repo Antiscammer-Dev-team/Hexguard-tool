@@ -1,0 +1,46 @@
+name: Sentry Bot Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tsconfig.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/sentry-bot-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build with TypeScript source maps
+        run: npm run build
+      - name: Create Sentry release and upload source maps
+        if: env.SENTRY_AUTH_TOKEN != ''
+        uses: getsentry/action-release@v3
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: hexdrifter
+          SENTRY_PROJECT: hexguard-bot
+        with:
+          environment: production
+          release: hexguard-bot@${{ github.sha }}
+          sourcemaps: ./dist

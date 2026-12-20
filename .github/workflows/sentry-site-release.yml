@@ -1,0 +1,40 @@
+name: Sentry Site Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/telemetry.js"
+      - "docs/index.html"
+      - ".github/workflows/sentry-site-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Resolve browser release from telemetry cache version
+        id: release
+        run: |
+          VERSION="$(grep -oE 'telemetry[.]js[?]v=[^"]+' docs/index.html | head -n 1 | cut -d= -f2)"
+          test -n "$VERSION"
+          echo "name=hexguard-site@$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Create Sentry release
+        if: env.SENTRY_AUTH_TOKEN != ''
+        uses: getsentry/action-release@v3
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: hexdrifter
+          SENTRY_PROJECT: hexguard-site
+        with:
+          environment: production
+          release: ${{ steps.release.outputs.name }}

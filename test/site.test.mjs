@@ -83,7 +83,7 @@ describe("website client JavaScript", () => {
   it("loads the external privacy-safe telemetry bootstrap on canonical pages", async () => {
     for (const page of pages) {
       const html = await readFile(path.join(docs, page), "utf8");
-      expect(html, page).toContain("telemetry.js");
+      expect(html, page).toContain("telemetry.js?v=20261220");
     }
     const privacy = await readFile(path.join(docs, "privacy.html"), "utf8");
     expect(privacy).toContain("Version 1.14");
@@ -93,6 +93,10 @@ describe("website client JavaScript", () => {
     expect(telemetryJs).toContain("disable_session_recording: true");
     expect(telemetryJs).toContain("respect_dnt: true");
     expect(telemetryJs).toContain("beforeSend: (event) => scrub(event)");
+    expect(telemetryJs).toContain("bundle.tracing.min.js");
+    expect(telemetryJs).toContain("browserTracingIntegration()");
+    expect(telemetryJs).toContain("tracesSampleRate: 0.1");
+    expect(telemetryJs).not.toContain("replayIntegration");
   });
 
   it("keeps one proof on the homepage and moves the drill to the speed page", async () => {
