@@ -12,6 +12,24 @@ export interface Finding {
   channelId?: string;
   /** Short list shown under the detail (e.g. each webhook or invite). */
   items?: string[];
+  /** Structured webhook metadata; reason codes are localized without parsing user-controlled names. */
+  itemReasons?: {
+    name: string;
+    channelName?: string;
+    trusted: boolean;
+    ownerMade?: boolean;
+    creatorName?: string;
+    reasons: (
+      | 'member-made'
+      | 'unknown-creator'
+      | 'unverified-bot'
+      | 'bot-lacks-manage-webhooks'
+      | 'everyone-can-post'
+      | 'channel-unknown'
+    )[];
+  }[];
+  /** Render-ready webhook rows with the user-controlled name kept separate from its reason suffix. */
+  webhookItems?: { name: string; channelName: string; prefix: string; suffix: string }[];
 }
 export interface RoleSnap {
   id: string;

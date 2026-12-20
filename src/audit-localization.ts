@@ -252,16 +252,16 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
         result.title = locale === 'es' ? n + ' webhook(s) de confianza' : n + ' trusted webhook(s)';
         result.detail =
           locale === 'es'
-            ? 'Creados por el propietario, Hexguard o una integración, y publican en canales donde @everyone no puede escribir.'
-            : 'Created by the owner, Hexguard or an integration, and posting into channels where @everyone cannot write.';
+            ? 'Los webhooks del propietario y Hexguard son de confianza; los bots verificados requieren un canal donde @everyone no pueda publicar.'
+            : 'Owner- and Hexguard-created webhooks are trusted; verified bots require a channel where @everyone cannot post.';
       } else if (/^\d+ webhook\(s\) sin verificar$/.test(result.title)) {
         const n = result.title.split(' ')[0];
         result.title =
           locale === 'es' ? n + ' webhook(s) sin verificar' : n + ' unverified webhook(s)';
         result.detail =
           locale === 'es'
-            ? 'Creados por otros miembros, con creador desconocido o en canales donde @everyone puede escribir. Revisa si siguen siendo necesarios.'
-            : 'Created by other members, with an unknown creator, or in channels where @everyone can write. Check they are still needed.';
+            ? 'El motivo de cada elemento aparece entre paréntesis.'
+            : 'The reason for each item appears in parentheses.';
         result.fixHint =
           locale === 'es'
             ? 'Elimina los webhooks desconocidos o que ya no se utilicen.'
@@ -283,6 +283,16 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
       }
       break;
     }
+    case 'webhook-public-owner-note':
+      result.title =
+        locale === 'es'
+          ? 'Webhook del propietario en un canal público'
+          : 'Owner webhook in a public channel';
+      result.detail =
+        locale === 'es'
+          ? 'Cualquier persona con Gestionar webhooks puede leer su URL.'
+          : 'Anyone with Manage Webhooks can read its URL.';
+      break;
     case 'moderator-2fa': {
       const summaryMatch =
         result.detail.match(/Roles con permisos sensibles: ([\s\S]*?)\. \/ /)?.[1] ??
@@ -662,6 +672,34 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
       break;
   }
 
+  if (result.itemReasons?.length) {
+    const reasonLabels: Record<string, { es: string; en: string }> = {
+      'member-made': { es: 'creado por un miembro', en: 'member-made' },
+      'unknown-creator': { es: 'creador desconocido', en: 'unknown creator' },
+      'unverified-bot': { es: 'bot no verificado', en: 'unverified bot' },
+      'bot-lacks-manage-webhooks': {
+        es: 'el bot no tiene Gestionar webhooks',
+        en: 'bot lacks Manage Webhooks',
+      },
+      'everyone-can-post': { es: '@everyone puede publicar aquí', en: '@everyone can post here' },
+      'channel-unknown': { es: 'canal desconocido', en: 'channel unknown' },
+    };
+    result.webhookItems = result.itemReasons.map((item) => {
+      const labels = item.reasons.map((reason) => reasonLabels[reason][locale]);
+      if (item.ownerMade)
+        labels.unshift(locale === 'es' ? 'creado por el propietario' : 'created by owner');
+      const suffix = labels.length ? ' (' + labels.join('; ') + ')' : '';
+      return {
+        name: item.name,
+        channelName: item.channelName ?? '?',
+        prefix: item.trusted ? '✓ ' : '⚠ ',
+        suffix,
+      };
+    });
+    result.items = result.webhookItems.map(
+      (item) => item.prefix + item.name + ' → #' + item.channelName + item.suffix,
+    );
+  }
   result.title = localizePermissionPairs(result.title, locale);
   result.detail = localizePermissionPairs(result.detail, locale);
   if (result.items?.length && !result.detail.includes('\n• '))

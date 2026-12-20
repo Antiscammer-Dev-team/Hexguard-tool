@@ -588,7 +588,7 @@ describe('invites, webhooks and 2FA list (community report 2)', () => {
     const f = run(g).find((x) => x.rule === 'webhooks');
     expect(f?.severity).toBe('info');
     expect(f?.title).toBe('2 trusted webhook(s)');
-    expect(f?.detail).toContain('✓ Announcer → #announcements (owner)');
+    expect(f?.detail).toContain('✓ Announcer → #announcements (created by owner)');
   });
   it('member-made webhook in a writable channel warns; recent ones are critical', () => {
     const g = g0();
@@ -605,6 +605,7 @@ describe('invites, webhooks and 2FA list (community report 2)', () => {
         channelName: 'general',
         creatorName: 'member',
         creatorId: '2',
+        creatorIsBot: false,
         everyoneCanSend: true,
         createdAt: 0,
       },
@@ -612,7 +613,7 @@ describe('invites, webhooks and 2FA list (community report 2)', () => {
     let f = run(g).find((x) => x.rule === 'webhooks');
     expect(f?.severity).toBe('warning');
     expect(f?.title).toBe('1 unverified webhook(s)');
-    expect(f?.detail).toContain('⚠ Spam → #general (member)');
+    expect(f?.detail).toContain('⚠ Spam → #general (member-made; @everyone can post here)');
     expect(f?.detail).toContain('✓ Announcer');
     g.webhooks[1].createdAt = Date.now() - 60_000;
     f = run(g).find((x) => x.rule === 'webhooks');
@@ -634,7 +635,7 @@ describe('invites, webhooks and 2FA list (community report 2)', () => {
     ];
     expect(run(g).find((x) => x.rule === 'webhooks')?.severity).toBe('warning');
   });
-  it('owner webhook in a channel everyone can write, or unknown creator, needs review', () => {
+  it('owner webhook stays trusted in a writable channel; unknown creator needs review', () => {
     const g = g0();
     g.webhookCount = 2;
     g.webhooks = [
@@ -643,7 +644,7 @@ describe('invites, webhooks and 2FA list (community report 2)', () => {
     ];
     const f = run(g).find((x) => x.rule === 'webhooks');
     expect(f?.severity).toBe('warning');
-    expect(f?.title).toBe('2 unverified webhook(s)');
+    expect(f?.title).toBe('1 unverified webhook(s)');
   });
   it('does not list managed bot roles in the 2FA warning', () => {
     const f = run(g0()).find((x) => x.rule === 'moderator-2fa');
