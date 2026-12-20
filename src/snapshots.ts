@@ -14,6 +14,33 @@ import {
 
 export const SNAPSHOT_RETENTION_COUNT = 7;
 export const MAX_SNAPSHOT_BYTES = 24 * 1024;
+
+export class SnapshotTooLargeError extends Error {
+  constructor(
+    readonly byteSize: number,
+    readonly limit: number,
+  ) {
+    super('Snapshot exceeds the configured size limit.');
+    this.name = 'SnapshotTooLargeError';
+  }
+}
+
+export function formatSnapshotTooLargeError(error: SnapshotTooLargeError, locale: string) {
+  const spanish = locale.toLowerCase().startsWith('es');
+  const size = Math.ceil(error.byteSize / 1024);
+  const limit = error.limit / 1024;
+  return spanish
+    ? 'El snapshot ocupa ' +
+        size +
+        ' KiB; el límite por snapshot es ' +
+        limit +
+        ' KiB. No se ha guardado una captura parcial.'
+    : 'The snapshot is ' +
+        size +
+        ' KiB; the per-snapshot limit is ' +
+        limit +
+        ' KiB. No partial snapshot was saved.';
+}
 export const DAILY_SNAPSHOT_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 type SnapshotRole = {
@@ -164,13 +191,7 @@ export async function saveSnapshot(guild: Guild) {
   const snapshot = await captureGuildStructure(guild);
   const byteSize = snapshotByteSize(snapshot);
   if (byteSize > MAX_SNAPSHOT_BYTES) {
-    throw new Error(
-      'El snapshot ocupa ' +
-        Math.ceil(byteSize / 1024) +
-        ' KiB; el límite por snapshot es ' +
-        MAX_SNAPSHOT_BYTES / 1024 +
-        ' KiB. No se ha guardado una captura parcial.',
-    );
+    throw new SnapshotTooLargeError(byteSize, MAX_SNAPSHOT_BYTES);
   }
   return createGuildSnapshot(guild.id, snapshot, byteSize);
 }
@@ -195,6 +216,10 @@ export async function handleSnapshotCommand(i: ChatInputCommandInteraction) {
       );
     } catch (error) {
       await setGuildSnapshotEnabled(guild.id, false, i.user.id);
+      if (error instanceof SnapshotTooLargeError) {
+        await i.editReply(formatSnapshotTooLargeError(error, i.locale));
+        return;
+      }
       throw error;
     }
     return;
@@ -209,7 +234,14 @@ export async function handleSnapshotCommand(i: ChatInputCommandInteraction) {
     return;
   }
   if (subcommand === 'now') {
-    const saved = await saveSnapshot(guild);
+    let saved: Awaited<ReturnType<typeof saveSnapshot>>;
+    try {
+      saved = await saveSnapshot(guild);
+    } catch (error) {
+      if (!(error instanceof SnapshotTooLargeError)) throw error;
+      await i.editReply(formatSnapshotTooLargeError(error, i.locale));
+      return;
+    }
     await i.editReply(
       spanish
         ? 'Snapshot guardado: ' +

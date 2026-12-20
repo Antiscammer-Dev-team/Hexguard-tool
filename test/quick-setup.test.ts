@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatSnapshotTooLargeError, SnapshotTooLargeError } from '../src/snapshots.js';
 import { DEFAULT_ANTINUKE_SETTINGS } from '../src/antinuke.js';
 import { DEFAULT_RAID_SETTINGS } from '../src/raid.js';
 import {
@@ -116,5 +117,16 @@ describe('One-click setup summary', () => {
     expect(fields['Log channel']).toContain('created, private to admins');
     expect(fields['Daily snapshots']).toContain('first snapshot saved');
     expect(fields['Role hierarchy']).toContain('drag the Hexguard role');
+  });
+});
+
+describe('quick setup snapshot size error localization', () => {
+  const error = new SnapshotTooLargeError(40 * 1024, 24 * 1024);
+
+  it.each([
+    ['en', 'The snapshot is 40 KiB; the per-snapshot limit is 24 KiB. No partial snapshot was saved.'],
+    ['es', 'El snapshot ocupa 40 KiB; el límite por snapshot es 24 KiB. No se ha guardado una captura parcial.'],
+  ] as const)('formats quick setup errors in %s', (locale, expected) => {
+    expect(formatSnapshotTooLargeError(error, locale)).toBe(expected);
   });
 });

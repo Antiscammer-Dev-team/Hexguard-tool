@@ -187,7 +187,12 @@ import {
 } from './guild-modes.js';
 import { handleDrillButton, handleDrillCommand, registerDrillCleanup } from './drill.js';
 import { handleAutoModPhishingButton, handleAutoModPhishingCommand } from './automod-phishing.js';
-import { handleSnapshotCommand, maintainDailySnapshots } from './snapshots.js';
+import {
+  formatSnapshotTooLargeError,
+  handleSnapshotCommand,
+  maintainDailySnapshots,
+  SnapshotTooLargeError,
+} from './snapshots.js';
 import { handleSnapshotRestoreButton } from './snapshot-restore.js';
 import { canRestore, handleDelegateCommand, logPrivilegedAction } from './restore-delegates.js';
 import { restoreIncidentStructure, undoIncidentRollback } from './incident-rollback.js';
@@ -2919,7 +2924,12 @@ client.on(Events.InteractionCreate, async (i) => {
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   try {
     if (i.commandName === 'snapshot') {
-      await handleSnapshotCommand(i);
+      try {
+        await handleSnapshotCommand(i);
+      } catch (error) {
+        if (!(error instanceof SnapshotTooLargeError)) throw error;
+        await i.editReply(formatSnapshotTooLargeError(error, i.locale));
+      }
       return;
     }
     if (i.commandName === 'ghost-pings') {

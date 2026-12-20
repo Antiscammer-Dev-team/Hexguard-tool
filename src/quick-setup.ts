@@ -19,7 +19,7 @@ import {
   type SecurityPresetName,
   type SecurityPresetSnapshot,
 } from './security-presets.js';
-import { saveSnapshot } from './snapshots.js';
+import { formatSnapshotTooLargeError, saveSnapshot, SnapshotTooLargeError } from './snapshots.js';
 import { checkGuildHierarchy, formatHierarchyWarning } from './role-hierarchy.js';
 
 export const QUICK_SETUP_LOG_CHANNEL = 'hex-logs';
@@ -242,7 +242,12 @@ export async function runQuickSetup(
     }
   } catch (error) {
     snapshots = 'failed';
-    snapshotError = error instanceof Error ? error.message : 'unexpected error';
+    snapshotError =
+      error instanceof SnapshotTooLargeError
+        ? formatSnapshotTooLargeError(error, locale)
+        : error instanceof Error
+          ? error.message
+          : 'unexpected error';
   }
 
   const hierarchy = checkGuildHierarchy(guild);
