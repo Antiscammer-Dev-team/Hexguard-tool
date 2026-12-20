@@ -14,23 +14,35 @@ describe('panic notifications', () => {
     expect(t).toContain('S1');
     expect(t).toContain('#7');
     expect(t).toContain('15 min');
+    expect(t).toContain('**Automatic containment (already applied):**');
+    expect(t).toContain('**Can be restored:** deleted channels (with their permission overrides).');
+    expect(t).toContain('**Cannot be restored:** deleted messages.');
+    expect(t).toContain('**Not restored automatically:** roles (restoration not yet tested) and bans made by other users or bots.');
     expect(t).toContain('60 min');
-    expect(t).toMatch(/roles \(not live-tested/);
-    expect(t).toMatch(/owner or a trusted admin/);
+    expect(t).toContain('restoration not yet tested');
+    expect(t).toContain('newly added bots and webhooks');
+    expect(t).toContain('only the server owner or a trusted admin can restore or undo');
   });
-  it('report text reflects lockdown state', () => {
-    const r = buildPanicReportText(
-      panicPolicy('S2', 'raid'),
-      { threat: 'raid', summary: 'Join flood' },
-      { active: true, channels: 4, expiresAt: 'x' },
-    );
-    expect(r).toContain('active on 4 channel(s)');
+  it('report text uses singular and plural channel labels', () => {
+    const policy = panicPolicy('S2', 'raid');
+    const event = { threat: 'raid' as const, summary: 'Join flood' };
+    const singular = buildPanicReportText(policy, event, {
+      active: true,
+      channels: 1,
+      expiresAt: 'x',
+    });
+    const plural = buildPanicReportText(policy, event, {
+      active: true,
+      channels: 2,
+      expiresAt: 'x',
+    });
+    expect(singular).toContain('active in 1 channel until x');
+    expect(singular).not.toContain('active in 1 channels');
+    expect(plural).toContain('active in 2 channels until x');
+    expect(plural).not.toContain('active in 2 channel until x');
+    expect(buildPanicReportText(policy, event, { active: true })).toContain('run a restore or undo if needed');
     expect(
-      buildPanicReportText(
-        panicPolicy('S3', 'raid'),
-        { threat: 'raid', summary: 's' },
-        { active: false },
-      ),
+      buildPanicReportText(panicPolicy('S3', 'raid'), event, { active: false }),
     ).toContain('not active');
   });
 });

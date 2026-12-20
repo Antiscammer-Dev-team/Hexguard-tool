@@ -162,19 +162,23 @@ describe('post-mortem card', () => {
   });
   it('builds a chronological timeline with the ID receipt', () => {
     const { summary, text } = buildPostMortem(input);
-    expect(summary.indexOf('channel deleted')).toBeLessThan(summary.indexOf('Contained'));
-    expect(summary).toContain('First damage to contained: 2.5 s');
+    expect(summary.indexOf('channel deleted')).toBeLessThan(summary.indexOf('Containment: '));
+    expect(summary).toContain('Time to contain: 2.5 s');
     expect(summary).toContain('#general: `100` → <#200>');
     expect(summary).toContain('@Mods: `300` → `400`');
     expect(summary.length).toBeLessThanOrEqual(1900);
     expect(text).toContain('10:00:00  <@1>'.replace('<@1>', '1'));
+    expect(text).toContain('ID mapping (old -> new)');
     expect(text).toContain('channel  general  100 -> 200');
     expect(idReceipt(input)).toHaveLength(3);
   });
   it('marks drills and speaks Spanish', () => {
-    const { summary } = buildPostMortem({ ...input, locale: 'es', drill: true });
+    const { summary, text } = buildPostMortem({ ...input, locale: 'es', drill: true });
     expect(summary.startsWith('**[DRILL] Informe del incidente')).toBe(true);
-    expect(summary).toContain('Recibo de IDs');
+    expect(summary).toContain('Tiempo hasta la contención: 2.5 s');
+    expect(summary).toContain('Contención: ');
+    expect(summary).toContain('Tiempo hasta la contención: 2.5 s');
+    expect(text).toContain('Mapa de IDs (antiguo -> nuevo)');
     expect(summary).toContain('ningún miembro real');
   });
 });

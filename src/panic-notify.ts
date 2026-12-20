@@ -18,7 +18,7 @@ export function buildPanicActivationText(policy: PanicPolicy, event: PanicEvent)
   const lines = [
     '**Level:** ' + policy.level + ' · ' + event.threat,
     '**What happened:** ' + event.summary,
-    '**Already done (automatic):** ' + policy.containment.join('; '),
+    '**Automatic containment (already applied):** ' + policy.containment.join('; '),
     '**Lockdown:** ' +
       (policy.lockdown === 'none'
         ? 'none'
@@ -26,10 +26,10 @@ export function buildPanicActivationText(policy: PanicPolicy, event: PanicEvent)
           ', auto-reverts in ' +
           policy.revertMinutes +
           ' min (exact previous permissions)'),
-    '**Check now:** audit log, roles with dangerous permissions, new bots and webhooks.',
+    '**Check now:** review the audit log, roles with dangerous permissions, newly added bots and webhooks.',
     '**Detailed report:** in about ' + policy.analysisMinutes + ' min.',
-    '**Can be restored:** deleted channels (with their overrides). **Not automatic:** roles (not live-tested yet), deleted messages, bans made by others.',
-    '**Restore/undo:** server owner or a trusted admin only.',
+    '**Can be restored:** deleted channels (with their permission overrides). **Cannot be restored:** deleted messages. **Not restored automatically:** roles (restoration not yet tested) and bans made by other users or bots.',
+    '**Restore/undo:** only the server owner or a trusted admin can restore or undo.',
   ];
   if (event.caseNumber) lines.unshift('**Case:** #' + event.caseNumber);
   return lines.join('\n');
@@ -40,6 +40,7 @@ export function buildPanicReportText(
   event: PanicEvent,
   lockdown: { active: boolean; expiresAt?: string; channels?: number },
 ) {
+  const channelCount = lockdown.channels ?? 0;
   return [
     '**Level:** ' +
       policy.level +
@@ -47,15 +48,16 @@ export function buildPanicReportText(
       event.threat +
       (event.caseNumber ? ' · case #' + event.caseNumber : ''),
     '**Summary:** ' + event.summary,
-    '**Containment applied:** ' + policy.containment.join('; '),
+    '**Containment:** ' + policy.containment.join('; '),
     '**Lockdown:** ' +
       (lockdown.active
-        ? 'active on ' +
-          (lockdown.channels ?? 0) +
-          ' channel(s) until ' +
+        ? 'active in ' +
+          channelCount +
+          (channelCount === 1 ? ' channel' : ' channels') +
+          ' until ' +
           (lockdown.expiresAt ?? '?')
         : 'not active'),
-    '**Next steps:** review the incident report in this channel or the dashboard; apply restore or undo if needed; `/lockdown off` to lift early.',
+    '**Next steps:** review the incident report in this channel or the dashboard; run a restore or undo if needed; use `/lockdown off` to lift the lockdown early.',
   ].join('\n');
 }
 

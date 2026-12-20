@@ -173,8 +173,8 @@ export async function handleDrillCommand(i: ChatInputCommandInteraction): Promis
     await restored
       .send(
         es
-          ? '[DRILL] Este canal fue borrado y recreado por el simulacro. Se borra solo en 5 minutos.'
-          : '[DRILL] This channel was deleted and re-created by the drill. It deletes itself in 5 minutes.',
+          ? '[DRILL] El simulacro borró y recreó este canal. Se eliminará automáticamente en 5 minutos.'
+          : '[DRILL] This channel was deleted and re-created by the drill. It will be deleted automatically in 5 minutes.',
       )
       .catch(() => undefined);
 
@@ -221,17 +221,17 @@ export async function handleDrillCommand(i: ChatInputCommandInteraction): Promis
         (es
           ? 'Esto es un simulacro en **' +
             guild.name +
-            '**. Así llegará el aviso real: elige Sí, No o Deshacer.\n'
+            '**. Así será el aviso real: elige Sí, No o Deshacer.\n'
           : 'This is a drill in **' +
             guild.name +
-            '**. This is how the real alert arrives: choose Yes, No or Undo.\n') +
-          (es ? 'Daño a contenido: ' : 'Damage to contained: ') +
+            '**. This is what the real alert will look like: choose Yes, No or Undo.\n') +
+          (es ? 'Contención en: ' : 'Contained in: ') +
           ((containedAt - damageAt) / 1000).toFixed(1) +
           ' s · ' +
-          (es ? 'rollback: ' : 'rollback: ') +
+          (es ? 'restauración: ' : 'rollback: ') +
           ((completedAt - rollbackStartedAt) / 1000).toFixed(1) +
           ' s\n' +
-          (es ? 'Recibo de IDs: `' : 'ID receipt: `') +
+          (es ? 'Mapa de IDs: `' : 'ID mapping: `') +
           oldId +
           '` → `' +
           restored.id +
@@ -272,8 +272,8 @@ export async function handleDrillCommand(i: ChatInputCommandInteraction): Promis
             : '• No log channel is set for the report.') +
         '\n' +
         (es
-          ? '• Ningún miembro real fue tocado. El canal se borra solo en 5 minutos.'
-          : '• No real member was touched. The channel deletes itself in 5 minutes.'),
+          ? '• Ningún miembro real ha sido afectado. El canal se eliminará automáticamente en 5 minutos.'
+          : '• No real member was affected. The channel will be deleted automatically in 5 minutes.'),
     );
   } catch (error) {
     await cleanup(guild).catch(() => undefined);
@@ -302,9 +302,9 @@ export async function handleDrillButton(i: ButtonInteraction) {
   if (action === 'undo') {
     const removed = await cleanup(guild);
     text = es
-      ? '[DRILL] En un incidente real, Deshacer revierte el rollback y la contención. Aquí he borrado ya el canal de prueba' +
+      ? '[DRILL] En un incidente real, Deshacer revierte la restauración y libera la contención. En este simulacro, el canal de prueba ya se ha borrado' +
         (removed ? '.' : ' (ya no existía).')
-      : '[DRILL] In a real incident, Undo reverts the rollback and the containment. Here the test channel was deleted now' +
+      : '[DRILL] In a real incident, Undo reverses the rollback and releases containment. In this drill, the test channel has already been deleted' +
         (removed ? '.' : ' (it was already gone).');
   } else if (action === 'yes') {
     text = es
@@ -312,8 +312,8 @@ export async function handleDrillButton(i: ButtonInteraction) {
       : '[DRILL] In a real incident, Yes confirms the case and keeps the attacker contained.';
   } else {
     text = es
-      ? '[DRILL] En un incidente real, No libera al miembro y marca el caso como falsa alarma.'
-      : '[DRILL] In a real incident, No releases the member and marks the case as a false alarm.';
+      ? '[DRILL] En un incidente real, No libera al miembro contenido y marca el caso como falsa alarma.'
+      : '[DRILL] In a real incident, No releases the contained member and marks the case as a false alarm.';
   }
   // Answer once: the DM's Yes/No/Undo buttons are disabled after the first press.
   await i.update({ components: disableAllButtons(i.message.components) });
