@@ -1,18 +1,21 @@
 import {
   accountAgeDays,
   DEFAULT_RAID_SETTINGS,
+  CommandCooldowns,
   formatRaidStatus,
   isBelowMinimumAccountAge,
   isLockdownExpired,
   isRaidThresholdReached,
   commandCooldownKey,
+  formatCommandCooldownMessage,
   isRaidCommandCooldownExempt,
   mutateWithRollback,
   NewAccountAlertBatch,
   persistSnapshotsBeforeMutation,
   RaidJoinWindow,
 } from '../src/raid.js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+afterEach(() => vi.useRealTimers());
 describe('/raid status wording', () => {
   it('renders human-readable values in English and Spanish', () => {
     const settings = {
@@ -131,13 +134,54 @@ describe('Raid Mode operational safeguards', () => {
     });
   });
 
-  it('exempts emergency Raid and lockdown commands from the per-guild cooldown only', () => {
+  it('formats the remaining cooldown as a locale-aware Discord relative timestamp', () => {
+    expect(formatCommandCooldownMessage(1_800_000_000, false)).toBe(
+      'This command will be available <t:1800000000:R>.',
+    );
+    expect(formatCommandCooldownMessage(1_800_000_000, true)).toBe(
+      'Este comando estará disponible <t:1800000000:R>.',
+    );
+  });
+
+  it('keys cooldowns by guild, user and command', () => {
+    expect(commandCooldownKey('g1', 'u1', 'modroles')).not.toBe(
+      commandCooldownKey('g1', 'u1', 'drill'),
+    );
+    expect(commandCooldownKey('g1', 'u1', 'modroles')).not.toBe(
+      commandCooldownKey('g1', 'u2', 'modroles'),
+    );
+  });
+
+  it('does not extend a cooldown when an attempt is rejected', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-20T12:00:00.000Z'));
+    const cooldowns = new CommandCooldowns();
+    const key = commandCooldownKey('g', 'u', 'modroles');
+    expect(cooldowns.claim(key, 10_000)).toBe(0);
+    vi.advanceTimersByTime(9_000);
+    expect(cooldowns.claim(key, 10_000)).toBe(1_000);
+    vi.advanceTimersByTime(1_000);
+    expect(cooldowns.remaining(key, 10_000)).toBe(0);
+    expect(cooldowns.claim(key, 10_000)).toBe(0);
+  });
+
+  it('keeps different commands independent for the same user', () => {
+    vi.useFakeTimers();
+    const cooldowns = new CommandCooldowns();
+    expect(cooldowns.claim(commandCooldownKey('g', 'u', 'modroles'), 10_000)).toBe(0);
+    expect(cooldowns.claim(commandCooldownKey('g', 'u', 'drill'), 10_000)).toBe(0);
+  });
+
+  it('exempts commands with dedicated safety or cooldown handling from the generic cooldown', () => {
     expect(isRaidCommandCooldownExempt('raid')).toBe(true);
     expect(isRaidCommandCooldownExempt('lockdown')).toBe(true);
+    expect(isRaidCommandCooldownExempt('modroles')).toBe(true);
     expect(isRaidCommandCooldownExempt('audit')).toBe(false);
     expect(isRaidCommandCooldownExempt('tickets')).toBe(false);
     for (const name of ['raidmode', 'antinuke', 'snapshot', 'playbook'])
       expect(isRaidCommandCooldownExempt(name)).toBe(true);
-    expect(commandCooldownKey('g1', 'u1')).not.toBe(commandCooldownKey('g1', 'u2'));
+    expect(commandCooldownKey('g1', 'u1', 'audit')).not.toBe(
+      commandCooldownKey('g1', 'u2', 'audit'),
+    );
   });
 });

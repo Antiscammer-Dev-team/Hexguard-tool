@@ -135,12 +135,9 @@ export const invitesCommand = new SlashCommandBuilder()
 export const historyCommand = new SlashCommandBuilder()
   .setName('history')
   .setNameLocalizations(names('historial'))
-  .setDescription("A member's Hexguard cases in this server")
+  .setDescription("A member's Hexguard events")
   .setDescriptionLocalizations(
-    descriptions(
-      "A member's Hexguard cases in this server",
-      'Casos de Hexguard de un miembro en este servidor',
-    ),
+    descriptions("A member's Hexguard events", 'Eventos de Hexguard de un miembro'),
   )
   .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
   .setContexts(InteractionContextType.Guild)

@@ -17,6 +17,7 @@ import {
 } from 'discord.js';
 import { emoji } from './emojis.js';
 import { emptyCaseHistoryMessage } from './reply.js';
+import { CommandCooldowns, commandCooldownKey, formatCommandCooldownMessage } from './raid.js';
 import { logChannel } from './guild-modes.js';
 import {
   addModCaseNote,
@@ -39,6 +40,8 @@ export const MODERATION_COMMANDS = ['ban', 'kick', 'timeout', 'unban', 'case', '
 export const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1000;
 export const MAX_TEMP_BAN_MS = 365 * 24 * 60 * 60 * 1000;
 export const MIN_TEMP_BAN_MS = 60 * 1000;
+const MODROLES_COOLDOWN_MS = 10_000;
+const modRolesCooldowns = new CommandCooldowns();
 
 // ---------- Anti-nuke attribution ----------
 
@@ -299,10 +302,27 @@ export async function handleModerationCommand(i: ChatInputCommandInteraction): P
   const guild = i.guild;
   if (!guild) return true;
   const es = i.locale.toLowerCase().startsWith('es');
+  const modRolesKey = commandCooldownKey(guild.id, i.user.id, i.commandName);
+  if (i.commandName === 'modroles') {
+    modRolesCooldowns.prune();
+    const left = modRolesCooldowns.remaining(modRolesKey, MODROLES_COOLDOWN_MS);
+    if (left > 0) {
+      await reply(
+        i,
+        emoji('warning') +
+          ' ' +
+          formatCommandCooldownMessage(Math.ceil((Date.now() + left) / 1000), es),
+      );
+      return true;
+    }
+  }
   if (!i.deferred && !i.replied) await i.deferReply({ flags: MessageFlags.Ephemeral });
   try {
-    if (i.commandName === 'modroles') await handleModRoles(i, guild, es);
-    else if (i.commandName === 'case') await handleCase(i, guild, es);
+    if (i.commandName === 'modroles') {
+      const succeeded = await handleModRoles(i, guild, es);
+      if (succeeded && ['add', 'remove'].includes(i.options.getSubcommand()))
+        modRolesCooldowns.claim(modRolesKey, MODROLES_COOLDOWN_MS);
+    } else if (i.commandName === 'case') await handleCase(i, guild, es);
     else await handleAction(i, guild, es);
   } catch (error) {
     console.warn('Moderation command failed in ' + guild.id + ':', error);
@@ -645,14 +665,18 @@ async function handleCase(i: ChatInputCommandInteraction, guild: Guild, es: bool
   );
 }
 
-async function handleModRoles(i: ChatInputCommandInteraction, guild: Guild, es: boolean) {
+async function handleModRoles(
+  i: ChatInputCommandInteraction,
+  guild: Guild,
+  es: boolean,
+): Promise<boolean> {
   const actor = await guild.members.fetch(i.user.id).catch(() => null);
   if (i.user.id !== guild.ownerId && !actor?.permissions.has(PermissionFlagsBits.ManageGuild)) {
     await reply(
       i,
       emoji('no') + (es ? ' Necesitas Gestionar servidor.' : ' You need Manage Server.'),
     );
-    return;
+    return false;
   }
   const sub = i.options.getSubcommand();
   if (sub === 'notices') {
@@ -676,7 +700,7 @@ async function handleModRoles(i: ChatInputCommandInteraction, guild: Guild, es: 
           ? '\nLas apelaciones llegan al canal de alertas de Hexguard. No se envían DMs durante panic, un lockdown de raid o ráfagas de moderación.'
           : '\nAppeals arrive in the Hexguard alert channel. No DMs are sent during panic, a raid lockdown or moderation bursts.'),
     );
-    return;
+    return true;
   }
   if (sub === 'list') {
     const roles = await listModRoles(guild.id);
@@ -696,7 +720,7 @@ async function handleModRoles(i: ChatInputCommandInteraction, guild: Guild, es: 
               ? ' Todavía no hay roles de mod. Añade uno con /modroles add.'
               : ' No mod roles yet. Add one with /modroles add.'),
     );
-    return;
+    return true;
   }
   const role = i.options.getRole('role', true);
   if (role.id === guild.id || ('managed' in role && role.managed)) {
@@ -707,7 +731,7 @@ async function handleModRoles(i: ChatInputCommandInteraction, guild: Guild, es: 
           ? ' Elige un rol normal (no @everyone ni el rol de un bot).'
           : ' Pick a normal role (not @everyone or a bot role).'),
     );
-    return;
+    return false;
   }
   if (sub === 'add') {
     const result = await addModRole(guild.id, role.id, i.user.id);
@@ -730,7 +754,7 @@ async function handleModRoles(i: ChatInputCommandInteraction, guild: Guild, es: 
       i,
       (result === 'added' ? emoji('ok') : emoji('info')) + ' ' + text[result][es ? 1 : 0],
     );
-    return;
+    return result === 'added';
   }
   const removed = await removeModRole(guild.id, role.id);
   await reply(
@@ -745,4 +769,5 @@ async function handleModRoles(i: ChatInputCommandInteraction, guild: Guild, es: 
           role.id +
           (es ? '> no era un rol de mod.' : "> wasn't a mod role."),
   );
+  return removed;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PermissionFlagsBits } from 'discord.js';
 import { getPartnerBot, isPartnerBot } from '../src/partner-bots.js';
+import { historyCommand } from '../src/commands/user-app.js';
 import { optionalPermissionMessage } from '../src/commands/helpers.js';
 import {
   accountAgeDays,
@@ -199,5 +200,15 @@ describe('/history', () => {
     );
     expect(lines).toHaveLength(1);
     expect(lines[0].text).toContain('Canales bloqueados ×3');
+  });
+});
+
+describe('/history command description', () => {
+  it('describes member events in English and Spanish', () => {
+    const command = historyCommand.toJSON();
+    expect(command.description).toBe("A member's Hexguard events");
+    expect(command.description_localizations?.['es-ES']).toBe(
+      'Eventos de Hexguard de un miembro',
+    );
   });
 });
