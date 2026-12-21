@@ -77,8 +77,23 @@ describe('Sentry initialization', () => {
         dsn: 'https://public@example.ingest.sentry.io/1',
         environment: 'test',
         tracesSampleRate: 0.1,
-        sendDefaultPii: false,
+        dataCollection: expect.objectContaining({
+          userInfo: false,
+          cookies: false,
+          httpBodies: [],
+          stackFrameVariables: false,
+        }),
       }),
     );
+  });
+
+  it('scrubs IDs from performance spans', () => {
+    initializeSentry({ SENTRY_DSN: 'https://public@example.ingest.sentry.io/1' });
+    const options = vi.mocked(Sentry.init).mock.calls[0]![0]!;
+    const span = options.beforeSendSpan!({
+      name: 'GET /api/guilds/123456789012345678',
+      attributes: { 'url.full': 'https://x.test/?user_id=eq.123456789012345678' },
+    } as never);
+    expect(JSON.stringify(span)).not.toContain('123456789012345678');
   });
 });

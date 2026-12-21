@@ -59,10 +59,23 @@ export function initializeSentry(env: NodeJS.ProcessEnv = process.env): boolean 
     environment: env.NODE_ENV,
     release: gitCommit ? `hexguard-bot@${gitCommit}` : undefined,
     tracesSampleRate: 0.1,
-    sendDefaultPii: false,
+    // Sentry 11 collects request, cookie and query data unless told otherwise.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: { request: false, response: false },
+      httpBodies: [],
+      urlQueryParams: false,
+      databaseQueryData: false,
+      genAI: { inputs: false, outputs: false },
+      graphQL: { document: false, variables: false },
+      mcp: { inputs: false, outputs: false },
+      queues: false,
+      stackFrameVariables: false,
+    },
     beforeSend: (event) => scrubTelemetryData(event, discordToken),
     // Performance traces carry API paths and database URLs with server and user IDs.
-    beforeSendTransaction: (event) => scrubTelemetryData(event, discordToken),
+    beforeSendSpan: (span) => scrubTelemetryData(span, discordToken),
     beforeBreadcrumb: (breadcrumb) => scrubTelemetryData(breadcrumb, discordToken),
     integrations: (defaults) =>
       defaults.filter(
@@ -70,7 +83,7 @@ export function initializeSentry(env: NodeJS.ProcessEnv = process.env): boolean 
           integration.name !== 'OnUncaughtException' && integration.name !== 'OnUnhandledRejection',
       ),
   });
-  // The trace name is also sent in the envelope header, which beforeSendTransaction does not cover.
+  // The trace name is also sent in the envelope header, which beforeSendSpan does not cover.
   client?.on('createDsc', (context) => {
     if (context.transaction)
       context.transaction = scrubTelemetryText(context.transaction, discordToken);
