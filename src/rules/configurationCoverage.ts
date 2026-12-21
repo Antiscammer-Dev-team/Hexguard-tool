@@ -375,10 +375,10 @@ export const configurationCoverage: Rule = {
           }
         : g.permanentInviteCount
           ? (() => {
-              // Owner-made and listing-bot invites (DISBOARD, Top.gg…) are the server's official links.
+              // Owner-made, listing-bot (DISBOARD, Top.gg…) and approved invites are the official links.
               const list = g.permanentInvites ?? [];
               const official = (i: (typeof list)[number]) =>
-                i.inviterId === g.ownerId || i.inviterIsBot === true;
+                i.approved === true || i.inviterId === g.ownerId || i.inviterIsBot === true;
               const describe = (i: (typeof list)[number]) =>
                 i.code +
                 ' → #' +
@@ -392,7 +392,7 @@ export const configurationCoverage: Rule = {
                   category: 'settings' as const,
                   title: `${list.length} invitación(es) oficiales permanentes`,
                   detail:
-                    'Creadas por el propietario o por un bot de listados; se consideran enlaces oficiales.',
+                    'Creadas por el propietario o por un bot de listados, o aprobadas en el panel; se consideran enlaces oficiales.',
                   items: list.slice(0, 15).map(describe),
                 };
               const count = unofficial ? unofficial.length : g.permanentInviteCount;
@@ -402,7 +402,8 @@ export const configurationCoverage: Rule = {
                 category: 'settings' as const,
                 title: `${count} invitación(es) sin caducidad o límite`,
                 detail: 'Las invitaciones permanentes pueden seguir circulando.',
-                fixHint: 'Revoca invitaciones antiguas y limita duración y usos.',
+                fixHint:
+                  'Revoca invitaciones antiguas y limita duración y usos, o aprueba en el panel las que quieras conservar.',
                 ...(unofficial ? { items: unofficial.slice(0, 15).map(describe) } : {}),
               };
             })()

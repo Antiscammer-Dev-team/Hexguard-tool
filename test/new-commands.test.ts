@@ -36,9 +36,7 @@ describe('/whocan', () => {
     expect(memberCacheNotice(120, 85, false)).toBe(
       'Incomplete count: some members are not cached.',
     );
-    expect(memberCacheNotice(120, 85, true)).toBe(
-      'Recuento incompleto: faltan miembros en caché.',
-    );
+    expect(memberCacheNotice(120, 85, true)).toBe('Recuento incompleto: faltan miembros en caché.');
     expect(memberCacheNotice(85, 85, false)).toBeNull();
   });
   it('never cuts a line and says how many are left', () => {
@@ -119,6 +117,17 @@ describe('/invites audit', () => {
         creatorIsStaff: true,
       }),
     ).toBe('staff-permanent');
+  });
+  it('never offers approved invites, whoever made them', () => {
+    expect(
+      classifyInvite({
+        permanent: true,
+        unlimited: true,
+        creatorPresent: false,
+        creatorIsStaff: false,
+        approved: true,
+      }),
+    ).toBe('ok');
   });
   it('leaves temporary limited invites alone', () => {
     expect(
@@ -207,8 +216,6 @@ describe('/history command description', () => {
   it('describes member events in English and Spanish', () => {
     const command = historyCommand.toJSON();
     expect(command.description).toBe("A member's Hexguard events");
-    expect(command.description_localizations?.['es-ES']).toBe(
-      'Eventos de Hexguard de un miembro',
-    );
+    expect(command.description_localizations?.['es-ES']).toBe('Eventos de Hexguard de un miembro');
   });
 });

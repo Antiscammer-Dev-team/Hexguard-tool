@@ -1,3 +1,10 @@
+import {
+  ApprovedInvitesSchemaError,
+  isInviteCode,
+  listApprovedInvites,
+  listPermanentInvites,
+  setInviteApproval,
+} from './approved-invites.js';
 import { DM_AI_POLICY_VERSION } from './dm-assistant.js';
 import { decodeSnapshot, encodeSnapshot } from './snapshot-codec.js';
 import { checkGuildHierarchy } from './role-hierarchy.js';
@@ -700,6 +707,7 @@ const GUILD_DATA_TABLES = [
   'antinuke_settings',
   'guild_temp_modes',
   'honeypot_settings',
+  'approved_invites',
   'founding_guilds',
   'mod_cases',
   'mod_roles',
@@ -727,6 +735,7 @@ const GUILD_PRESENCE_TABLES = [
   'tickets_settings',
   'join_gate_settings',
   'honeypot_settings',
+  'approved_invites',
   'mod_settings',
   'bot_screening_settings',
   'ban_evasion_settings',
@@ -2054,7 +2063,7 @@ export function startDashboardServer(
         return;
       }
       const match = url.pathname.match(
-        /^\/api\/guilds\/(\d+)(?:\/(settings|history|changes|channels|tickets|data|raid|antinuke|antinuke\/cases|presets|presets\/preview|presets\/confirm|audit|fix\/actions|fix\/preview|fix\/confirm|fix\/undo))?$/,
+        /^\/api\/guilds\/(\d+)(?:\/(settings|history|changes|channels|tickets|data|raid|antinuke|antinuke\/cases|presets|presets\/preview|presets\/confirm|audit|fix\/actions|fix\/preview|fix\/confirm|fix\/undo|invites))?$/,
       );
       if (match) {
         const id = match[1]!,
@@ -2067,6 +2076,88 @@ export function startDashboardServer(
         const serverGuild = client.guilds.cache.get(id);
         if (!serverGuild) {
           json(res, 403, { error: 'Hexguard must be present in this server' });
+          return;
+        }
+        if (section === 'invites' && (req.method === 'GET' || req.method === 'POST')) {
+          const spanish = (req.headers['accept-language'] ?? '').toLowerCase().startsWith('es');
+          const say = (en: string, es: string) => (spanish ? es : en);
+          const canApprove = await canRestore(serverGuild, current.value.user.id);
+          if (
+            req.method === 'POST' &&
+            !validDashboardMutation(
+              req.headers.origin,
+              req.headers.host,
+              req.headers['x-csrf-token'],
+              current.value.csrf,
+            )
+          ) {
+            json(res, 403, { error: 'CSRF validation failed' });
+            return;
+          }
+          let change: { code: string; approved: boolean } | null = null;
+          if (req.method === 'POST') {
+            const body = await readBody(req);
+            if (!isInviteCode(body.code) || typeof body.approved !== 'boolean') {
+              json(res, 400, { error: say('Invalid invite.', 'Invitación no válida.') });
+              return;
+            }
+            change = { code: body.code, approved: body.approved };
+          }
+          // Approving hides an audit warning; removing an approval only makes the audit stricter.
+          if (change?.approved && !canApprove) {
+            json(res, 403, {
+              error: say(
+                'Only the server owner or a trusted admin (/antinuke delegate) can approve permanent invites.',
+                'Solo el propietario o un admin de confianza (/antinuke delegate) puede aprobar invitaciones permanentes.',
+              ),
+            });
+            return;
+          }
+          if (!serverGuild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+            json(res, 409, {
+              error: say(
+                'Hexguard needs Manage Server to see the invites.',
+                'Hexguard necesita Gestionar servidor para ver las invitaciones.',
+              ),
+            });
+            return;
+          }
+          try {
+            if (change) {
+              const { code } = change;
+              if (change.approved) {
+                const invites = await listPermanentInvites(serverGuild, new Set());
+                if (!invites.some((invite) => invite.code === code)) {
+                  json(res, 404, {
+                    error: say(
+                      'This invite no longer exists or is not permanent.',
+                      'Esta invitación ya no existe o no es permanente.',
+                    ),
+                  });
+                  return;
+                }
+              }
+              await setInviteApproval(id, code, change.approved);
+              await recordDashboardChange(
+                id,
+                current.value.user,
+                change.approved ? 'invite.approved' : 'invite.unapproved',
+                (change.approved ? 'Permanent invite approved: ' : 'Invite approval removed: ') +
+                  code,
+                { code },
+              );
+            }
+            const invites = await listPermanentInvites(serverGuild, await listApprovedInvites(id));
+            json(res, 200, { invites, canApprove });
+          } catch (error) {
+            if (!(error instanceof ApprovedInvitesSchemaError)) throw error;
+            json(res, 503, {
+              error: say(
+                'Approved invites are not installed yet. Apply supabase/approved-invites.sql first.',
+                'Las invitaciones aprobadas aún no están instaladas. Aplica primero supabase/approved-invites.sql.',
+              ),
+            });
+          }
           return;
         }
         if (req.method === 'GET' && section === 'raid') {

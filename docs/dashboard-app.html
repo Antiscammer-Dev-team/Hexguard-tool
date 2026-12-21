@@ -320,6 +320,35 @@ function renderSecurityNotices(parent,findings){
  }
  parent.append(section);
 }
+/** Permanent invites with an Approve button; loaded separately so a slow Discord answer never blocks the overview. */
+async function loadPermanentInvites(parent,change,button){
+ const guild=selected;let section=parent.querySelector(".permanent-invites");
+ if(!section){section=node("section","security-notices permanent-invites");parent.append(section);section.append(node("h3","",t("Permanent invites","Invitaciones permanentes")),node("p","muted",t("Loading…","Cargando…")))}
+ if(button)button.disabled=true;
+ try{
+  const path="/api/guilds/"+guild+"/invites",data=change?await post(path,change):await api(path,{headers:{"Accept-Language":language}});
+  if(guild!==selected||!section.isConnected)return;
+  const invites=Array.isArray(data.invites)?data.invites:[];
+  section.replaceChildren(node("h3","",t("Permanent invites","Invitaciones permanentes")),node("p","muted",invites.length?t("Approve the invites that should stay permanent. Audits stop warning about them and /invites audit never suggests revoking them.","Aprueba las invitaciones que deben seguir siendo permanentes. Las auditorías dejan de avisar y /invites audit nunca sugiere revocarlas."):t("This server has no permanent invites.","Este servidor no tiene invitaciones permanentes.")));
+  if(invites.length&&!data.canApprove)section.append(node("p","muted",t("Only the server owner or a trusted admin can approve invites.","Solo el propietario o un admin de confianza puede aprobar invitaciones.")));
+  const labels={approved:t("Approved","Aprobada"),owner:t("Official: made by the owner","Oficial: creada por el propietario"),bot:t("Official: made by a bot","Oficial: creada por un bot"),unapproved:t("Not approved","Sin aprobar")};
+  for(const invite of invites){
+   const item=node("article","security-notice"),copy=node("div","security-notice-copy"),approved=invite.status==="approved";
+   copy.append(node("b","","discord.gg/"+invite.code),node("span","severity-label severity-"+(invite.status==="unapproved"?"warning":"ok"),labels[invite.status]||invite.status),node("p","",[invite.channelName?"#"+invite.channelName:"",invite.inviterName?t("by ","de ")+invite.inviterName:"",nf(invite.uses)+t(" uses"," usos")].filter(Boolean).join(" · ")));
+   item.append(copy);
+   if(approved||(invite.status==="unapproved"&&data.canApprove)){
+    const action=node("button",approved?"":"primary",approved?t("Remove approval","Quitar aprobación"):t("Approve","Aprobar"));action.type="button";action.setAttribute("aria-label",action.textContent+" "+invite.code);
+    action.addEventListener("click",()=>loadPermanentInvites(parent,{code:invite.code,approved:!approved},action));item.append(action);
+   }
+   section.append(item);
+  }
+  if(change)actionMessage((change.approved?t("Invite approved.","Invitación aprobada."):t("Approval removed.","Aprobación quitada."))+" "+t("Run the audit again to update the alerts and score.","Ejecuta otra vez la auditoría para actualizar los avisos y la puntuación."));
+ }catch(error){
+  if(guild!==selected||!section.isConnected)return;
+  if(change){if(button)button.disabled=false;actionMessage(error.message,true)}
+  else section.replaceChildren(node("h3","",t("Permanent invites","Invitaciones permanentes")),node("p","muted",error.message));
+ }
+}
 let fixActionCache=null;
 function fixActionIds(){if(!fixActionCache||fixActionCache.guild!==selected){const guild=selected;fixActionCache={guild,promise:post("/api/guilds/"+guild+"/fix/actions").then(data=>new Set((data.actions||[]).map(a=>a.id))).catch(e=>{fixActionCache=null;throw e})}}return fixActionCache.promise}
 async function openFindingFix(finding,button){
@@ -351,6 +380,8 @@ function renderChangeHistory(data){
    else if(entry.action==="log_channel.updated")summary=entry.details?.after?"Canal de registros actualizado":"Canal de registros eliminado";
    else if(entry.action==="settings.updated")summary="Ajustes del panel actualizados";
    else if(entry.action==="fix.applied")summary="Arreglo aplicado: "+summary;
+   else if(entry.action==="invite.approved")summary="Invitación permanente aprobada: "+(entry.details?.code||"");
+   else if(entry.action==="invite.unapproved")summary="Aprobación de invitación quitada: "+(entry.details?.code||"");
    else if(entry.action==="fix.undone")summary="Arreglo deshecho: "+summary;
   }
   copy.append(node("b","",summary));
@@ -414,6 +445,7 @@ async function selectGuild(id,name){
    const empty=node("div","audit-empty");empty.append(node("b","",t("No audit data yet","Todavía no hay datos de auditoría")),node("p","",t("Run an audit to calculate the real security score and show findings for this server.","Ejecuta una auditoría para calcular la puntuación real y mostrar los hallazgos de este servidor.")));
    const run=node("button","primary",t("Run audit","Ejecutar auditoría"));run.type="button";run.addEventListener("click",()=>$("audit-now").click());empty.append(run);$("overview").append(empty);
   }
+  void loadPermanentInvites($("overview"));
   $("history").replaceChildren();
   $("clear-audit-history").disabled=!Array.isArray(history.history)||history.history.length===0;
   if(!history.history?.length)$("history").append(node("p","muted",t("No audit history yet.","Todavía no hay historial de auditorías.")));

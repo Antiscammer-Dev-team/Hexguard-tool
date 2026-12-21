@@ -136,4 +136,39 @@ describe('dashboard page', () => {
     $('fix-undo').click();
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith('/fix/undo'))).toBe(true));
   });
+
+  it('approves a permanent invite from the security overview', async () => {
+    let status = 'unapproved';
+    const { $, calls } = await boot((url, options) => {
+      if (!url.endsWith('/1/invites')) return null;
+      if (options.method === 'POST') status = 'approved';
+      return {
+        ok: true,
+        json: async () => ({
+          canApprove: true,
+          invites: [{ code: '<b>x', channelName: 'web', inviterName: 'mod', uses: 4, status }],
+        }),
+      };
+    });
+    const button = () => $('overview').querySelector('.permanent-invites button');
+    await vi.waitFor(() => expect(button()?.textContent).toBe('Approve'));
+    expect($('overview').textContent).toContain('discord.gg/<b>x');
+    button().click();
+    await vi.waitFor(() => expect(button().textContent).toBe('Remove approval'));
+    const sent = calls.find((c) => c.url.endsWith('/invites') && c.options.method === 'POST');
+    expect(JSON.parse(sent.options.body)).toEqual({ code: '<b>x', approved: true });
+    expect(sent.options.headers['X-CSRF-Token']).toBe('c');
+  });
+
+  it('shows why invites are unavailable without breaking the overview', async () => {
+    const { $ } = await boot((url) =>
+      url.endsWith('/invites')
+        ? { ok: false, status: 503, json: async () => ({ error: 'Apply the SQL' }) }
+        : null,
+    );
+    await ready($);
+    await vi.waitFor(() =>
+      expect($('overview').querySelector('.permanent-invites').textContent).toContain('Apply the SQL'),
+    );
+  });
 });

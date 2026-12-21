@@ -467,7 +467,7 @@ describe('server data deletion', () => {
         'ban_evasion_signals', 'ban_evasion_settings', 'restore_delegates',
         'ghost_ping_settings', 'antinuke_counter_samples', 'antinuke_trusted_roles', 'raid_settings', 'raid_lockdowns', 'raid_events',
         'guild_security_presets', 'bot_screening_settings', 'bot_screening_cases', 'security_playbooks', 'antinuke_cases',
-        'guild_temp_modes', 'honeypot_settings', 'founding_guilds',
+        'guild_temp_modes', 'honeypot_settings', 'approved_invites', 'founding_guilds',
       'mod_cases',
       'mod_roles', 'mod_settings', 'join_gate_settings', 'join_gate_pending', 'automod_phishing_settings',
         'guild_snapshots',
@@ -479,7 +479,7 @@ describe('server data deletion', () => {
       expect(body.skippedTables).toEqual([
         'antinuke_trusted_users', 'antinuke_settings', 'dashboard_change_history',
       ]);
-      expect(deletes).toHaveLength(34);
+      expect(deletes).toHaveLength(35);
       expect(deletes.every((url) => url.includes('guild_id=eq.123'))).toBe(true);
       expect(deletes.some((url) => url.includes('dm_ai_usage'))).toBe(false);
       expect(deletes.some((url) => url.includes('tickets_transcripts'))).toBe(false);
@@ -492,7 +492,7 @@ describe('server data deletion', () => {
         body: JSON.stringify({ confirmation: 'Test server' }),
       });
       expect(unauthorized.status).toBe(403);
-      expect(deletes).toHaveLength(34);
+      expect(deletes).toHaveLength(35);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));

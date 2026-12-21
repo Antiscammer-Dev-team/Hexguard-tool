@@ -477,8 +477,8 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
             : 'Permanent invites may continue circulating.';
         result.fixHint =
           locale === 'es'
-            ? 'Revoca invitaciones antiguas y limita su duración y número de usos.'
-            : 'Revoke old invites and limit their duration and number of uses.';
+            ? 'Revoca invitaciones antiguas y limita su duración y número de usos, o aprueba en el panel las que quieras conservar.'
+            : 'Revoke old invites and limit their duration and number of uses, or approve the ones you want to keep in the dashboard.';
       } else {
         const official = result.title.match(/^(\d+) invitación\(es\) oficiales permanentes$/)?.[1];
         if (official) {
@@ -488,8 +488,8 @@ function localizeFinding(finding: Finding, locale: AuditLocale): Finding {
               : official + ' official permanent invite(s)';
           result.detail =
             locale === 'es'
-              ? 'Creadas por el propietario o por un bot de listados; se consideran enlaces oficiales.'
-              : 'Created by the owner or a listing bot, so they are treated as official links.';
+              ? 'Creadas por el propietario o por un bot de listados, o aprobadas en el panel; se consideran enlaces oficiales.'
+              : 'Created by the owner or a listing bot, or approved in the dashboard, so they are treated as official links.';
           break;
         }
         result.title =

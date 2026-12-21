@@ -28,6 +28,8 @@ alter table public.dashboard_change_history
       'automod_phishing.applied',
       'automod_phishing.removed',
       'honeypot.enabled',
-      'honeypot.disabled'
+      'honeypot.disabled',
+      'invite.approved',
+      'invite.unapproved'
     )
   );

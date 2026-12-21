@@ -564,6 +564,20 @@ describe('invites, webhooks and 2FA list (community report 2)', () => {
     expect(f?.detail).toContain('leak → #general (member)');
     expect(f?.detail).not.toContain('abc');
   });
+  it('stops warning about permanent invites approved in the dashboard', () => {
+    const g = g0();
+    g.inviteCount = 2;
+    g.permanentInviteCount = 2;
+    g.permanentInvites = [
+      { code: 'site', inviterId: '2', inviterName: 'member', approved: true },
+      { code: 'leak', inviterId: '2', inviterName: 'member' },
+    ];
+    const one = run(g).find((x) => x.rule === 'invite-hygiene');
+    expect(one?.title).toBe('1 invite(s) without expiry or use limit');
+    expect(one?.detail).not.toContain('site');
+    g.permanentInvites[1]!.approved = true;
+    expect(run(g).find((x) => x.rule === 'invite-hygiene')?.severity).toBe('info');
+  });
   it('owner-made webhooks in read-only channels are trusted info', () => {
     const g = g0();
     g.webhookCount = 2;

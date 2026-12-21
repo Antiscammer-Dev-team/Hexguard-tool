@@ -1,4 +1,5 @@
 import { ChannelType, OverwriteType, PermissionsBitField, UserFlags, type Guild } from 'discord.js';
+import { isPermanentInvite, withApprovedInvites } from './approved-invites.js';
 import type { GuildSnapshot } from './types.js';
 const names = (b: PermissionsBitField | Readonly<PermissionsBitField>) => b.toArray() as string[];
 export function everyoneCanSend(
@@ -45,16 +46,14 @@ async function collectFresh(guild: Guild, presencesAvailable: boolean): Promise<
     auditBotCanManageServer:
       guild.members.me?.permissions.has(PermissionsBitField.Flags.ManageGuild) ?? false,
     inviteCount: invites?.size,
-    permanentInviteCount: inviteList.filter((i) => i.maxAge === 0 || i.maxUses === 0).length,
-    permanentInvites: inviteList
-      .filter((i) => i.maxAge === 0 || i.maxUses === 0)
-      .map((i) => ({
-        code: i.code,
-        channelName: i.channel && 'name' in i.channel ? (i.channel.name ?? undefined) : undefined,
-        inviterId: i.inviterId ?? undefined,
-        inviterName: i.inviter?.username,
-        inviterIsBot: i.inviter?.bot ?? false,
-      })),
+    permanentInviteCount: inviteList.filter(isPermanentInvite).length,
+    permanentInvites: inviteList.filter(isPermanentInvite).map((i) => ({
+      code: i.code,
+      channelName: i.channel && 'name' in i.channel ? (i.channel.name ?? undefined) : undefined,
+      inviterId: i.inviterId ?? undefined,
+      inviterName: i.inviter?.username,
+      inviterIsBot: i.inviter?.bot ?? false,
+    })),
     webhooks: webhooks
       ? [...webhooks.values()].map((w) => ({
           name: w.name,
@@ -136,7 +135,11 @@ const inFlight = new Map<string, Promise<GuildSnapshot>>();
 const lastFetchStarted = new Map<string, number>();
 const CACHE_TTL = 60_000;
 const FETCH_COOLDOWN = 10_000;
+/** Approvals are added after the cache, so a new approval counts in the very next audit. */
 export async function collect(guild: Guild, presencesAvailable: boolean): Promise<GuildSnapshot> {
+  return withApprovedInvites(await collectCached(guild, presencesAvailable));
+}
+async function collectCached(guild: Guild, presencesAvailable: boolean): Promise<GuildSnapshot> {
   const now = Date.now(),
     cached = snapshotCache.get(guild.id);
   if (cached && now < cached.expiresAt) return cached.snapshot;
