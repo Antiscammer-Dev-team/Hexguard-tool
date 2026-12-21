@@ -3,11 +3,7 @@ export const COUNTER_BASELINE_MINIMUM_BUCKETS = 20;
 export const COUNTER_BASELINE_BUCKET_SECONDS = 60;
 
 export type CounterBaselineEventKind =
-  | 'channel-delete'
-  | 'channel-create'
-  | 'role-delete'
-  | 'role-create'
-  | 'ban-kick';
+  'channel-delete' | 'channel-create' | 'role-delete' | 'role-create' | 'ban-kick';
 export type CounterBaselineRow = {
   event_kind: string;
   sample_buckets: number;

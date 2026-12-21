@@ -1048,8 +1048,7 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
           autoLockdown: i.options.getBoolean('auto_lockdown') ?? current.autoLockdown,
           newAccountAction:
             (i.options.getString('new_account_action') as
-              | RaidSettings['newAccountAction']
-              | null) ?? current.newAccountAction,
+              RaidSettings['newAccountAction'] | null) ?? current.newAccountAction,
           logChannelId: log.id,
         };
         await saveRaidSettings(guild.id, settings, i.user.id);
