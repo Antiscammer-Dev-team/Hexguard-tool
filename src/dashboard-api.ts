@@ -2839,7 +2839,10 @@ export function startDashboardServer(
               (limit + 1),
           );
           const list = Array.isArray(rows) ? rows : [];
-          json(res, 200, { cases: list.slice(0, limit), hasMore: list.length > limit });
+          json(res, 200, {
+            cases: await withExecutorNames(client, list.slice(0, limit)),
+            hasMore: list.length > limit,
+          });
           return;
         }
         if (req.method === 'GET' && section === 'antinuke') {
@@ -2877,7 +2880,7 @@ export function startDashboardServer(
             'ban-kick': ['banKickThreshold', Number(row.ban_kick_threshold ?? 5)],
           } as const;
           json(res, 200, {
-            cases: Array.isArray(cases) ? cases : [],
+            cases: await withExecutorNames(client, cases),
             baselineSuggestions: baselineSuggestions.map((suggestion) => ({
               ...suggestion,
               settingKey: thresholdKeys[suggestion.eventKind][0],
@@ -3444,4 +3447,29 @@ export async function revokeDmAiConsent(userId: string) {
     method: 'DELETE',
     headers: { Prefer: 'return=minimal' },
   });
+}
+
+/**
+ * Adds a readable executor name to Anti-nuke cases for the Logs page. Uses the bot's user
+ * cache first and fetches at most a few unknown IDs, so a removed attacker still shows a
+ * name instead of a raw snowflake. Never fails the request.
+ */
+export async function withExecutorNames(client: Client, cases: unknown) {
+  const list = Array.isArray(cases) ? (cases as Array<Record<string, unknown>>) : [];
+  const names = new Map<string, string | null>();
+  let fetches = 0;
+  for (const row of list) {
+    const id = typeof row.executor_id === 'string' ? row.executor_id : '';
+    if (!/^\d{17,20}$/.test(id) || names.has(id)) continue;
+    let user = client.users.cache.get(id) ?? null;
+    if (!user && fetches < 5) {
+      fetches++;
+      user = await client.users.fetch(id).catch(() => null);
+    }
+    names.set(id, user ? (user.bot ? user.username + ' [bot]' : user.username) : null);
+  }
+  return list.map((row) => ({
+    ...row,
+    executor_username: names.get(String(row.executor_id ?? '')) ?? null,
+  }));
 }

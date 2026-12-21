@@ -215,8 +215,8 @@ button:not(.primary):hover{border-color:#00cfc7}
 <div class="footer-column"><b data-en="Product" data-es="Producto">Product</b><a href="https://hexguard.pages.dev/index.html#funciones" data-en="Features" data-es="Funciones">Features</a><a href="https://hexguard.pages.dev/dashboard.html" data-en="Dashboard" data-es="Panel">Dashboard</a><a href="https://hexguard.pages.dev/roadmap.html" data-en="Roadmap" data-es="Hoja de ruta">Roadmap</a><a href="https://hexguard.pages.dev/changelog.html" data-en="Changelog" data-es="Novedades">Changelog</a></div>
 <div class="footer-column"><b data-en="Resources" data-es="Recursos">Resources</b><a href="https://hexguard.pages.dev/guide.html" data-en="Getting started" data-es="Primeros pasos">Getting started</a><a href="https://hexguard.pages.dev/commands.html" data-en="Commands" data-es="Comandos">Commands</a><a href="https://hexguard.pages.dev/features.html" data-en="Audit checks" data-es="Comprobaciones">Audit checks</a><a href="https://github.com/HexDrifter0/Hexguard-Discord-Bot/blob/main/LICENSE" target="_blank" rel="noopener" data-en="MIT license" data-es="Licencia MIT">MIT license</a></div>
 <div class="footer-column"><b data-en="Community" data-es="Comunidad">Community</b><a href="https://discord.gg/MTAwtMN7Fz" target="_blank" rel="noopener">Discord ↗</a><a href="https://github.com/HexDrifter0/Hexguard-Discord-Bot" target="_blank" rel="noopener">GitHub ↗</a><a href="https://www.instagram.com/hexguard.bot/" target="_blank" rel="noopener">Instagram · @hexguard.bot</a><a href="https://www.tiktok.com/@hexguardbot" target="_blank" rel="noopener">TikTok · @hexguardbot</a></div>
-<div class="footer-column"><b data-en="Trust &amp; Safety" data-es="Confianza y seguridad">Trust &amp; Safety</b><a href="trust.html" data-en="Trust &amp; permissions" data-es="Confianza y permisos">Trust &amp; permissions</a><a href="is-it-safe.html" data-en="Is it safe?" data-es="¿Es seguro?">Is it safe?</a><a href="speed.html" data-en="Speed" data-es="Velocidad">Speed</a><a href="faq.html" data-en="FAQ" data-es="Preguntas frecuentes">FAQ</a>
-      <a href="founding.html">Founding 100</a><a href="security.html" data-en="Security" data-es="Seguridad">Security</a><a href="privacy.html" data-en="Privacy" data-es="Privacidad">Privacy</a><a href="status.html" data-en="Status" data-es="Estado">Status</a></div>
+<div class="footer-column"><b data-en="Trust &amp; Safety" data-es="Confianza y seguridad">Trust &amp; Safety</b><a href="https://hexguard.pages.dev/trust.html" data-en="Trust &amp; permissions" data-es="Confianza y permisos">Trust &amp; permissions</a><a href="https://hexguard.pages.dev/is-it-safe.html" data-en="Is it safe?" data-es="¿Es seguro?">Is it safe?</a><a href="https://hexguard.pages.dev/speed.html" data-en="Speed" data-es="Velocidad">Speed</a><a href="https://hexguard.pages.dev/faq.html" data-en="FAQ" data-es="Preguntas frecuentes">FAQ</a>
+      <a href="https://hexguard.pages.dev/founding.html">Founding 100</a><a href="https://hexguard.pages.dev/security.html" data-en="Security" data-es="Seguridad">Security</a><a href="https://hexguard.pages.dev/privacy.html" data-en="Privacy" data-es="Privacidad">Privacy</a><a href="https://hexguard.pages.dev/status.html" data-en="Status" data-es="Estado">Status</a></div>
 <div class="footer-column"><b data-en="Legal" data-es="Legal">Legal</b><a href="https://hexguard.pages.dev/privacy.html" data-en="Privacy" data-es="Privacidad">Privacy</a><a href="https://hexguard.pages.dev/terms.html" data-en="Terms" data-es="Términos">Terms</a><a href="https://hexguard.pages.dev/legal.html" data-en="Legal notice" data-es="Aviso legal">Legal notice</a><a href="mailto:hexguard.bot@gmail.com" data-en="Contact" data-es="Contacto">Contact</a><a href="https://hexguard.pages.dev/commands.html" data-en="Commands" data-es="Comandos">Commands</a><a href="https://hexguard.pages.dev/changelog.html" data-en="Changelog" data-es="Novedades">Changelog</a></div>
 <div class="footer-bottom"><span>© 2026 Hexguard · HexDrifter0</span><span data-en="Not affiliated with Discord Inc." data-es="No afiliado a Discord Inc.">Not affiliated with Discord Inc.</span><span>EN / ES</span></div></footer><script src="https://hexguard.pages.dev/home.js?v=20261219m" defer></script><link rel="stylesheet" href="https://hexguard.pages.dev/motion.css?v=20261219m"><script src="https://hexguard.pages.dev/motion.js?v=20261219m" defer></script>
 <script src="https://hexguard.pages.dev/micro.js?v=20261221" defer></script>
@@ -376,7 +376,7 @@ function renderSecurityLogs(changeData,antiNukeData,hasMore){securityLogData={ch
  const root=$("security-logs");root.replaceChildren();
  const events=[];
  for(const entry of Array.isArray(changeData.history)?changeData.history:[])events.push({...entry,eventType:"change"});
- for(const entry of Array.isArray(antiNukeData.cases)?antiNukeData.cases:[])events.push({review:entry.review,case_number:entry.case_number,created_at:entry.created_at,actor_id:entry.executor_id,action:"antinuke.case",event_kind:entry.event_kind,severity:entry.severity,action_status:entry.action_status,eventType:"antinuke"});
+ for(const entry of Array.isArray(antiNukeData.cases)?antiNukeData.cases:[])events.push({review:entry.review,case_number:entry.case_number,created_at:entry.created_at,actor_id:entry.executor_id,actor_username:entry.executor_username||null,action:"antinuke.case",event_kind:entry.event_kind,severity:entry.severity,action_status:entry.action_status,eventType:"antinuke"});
  events.sort((a,b)=>Date.parse(b.created_at||"")-Date.parse(a.created_at||""));
  if(!events.length){root.append(node("p","muted",t("No security events recorded yet.","Todavía no hay eventos de seguridad registrados.")));return}
  for(const entry of events){
@@ -643,7 +643,7 @@ function renderAntiNukeSettings(data){
   head.append(node("span","pill",item.action_status||"unknown"));
   row.append(head);
   row.append(node("p","muted",String(item.event_kind||"activity")+" · "+String(item.event_count||0)+" / "+String(item.window_seconds||0)+"s"));
-  row.append(node("p","muted",t("Actor: ","Actor: ")+String(item.executor_id||"")));
+  row.append(node("p","muted",t("Actor: ","Actor: ")+(item.executor_username?item.executor_username+" ("+item.executor_id+")":String(item.executor_id||""))));
   row.append(node("p","muted",new Date(item.created_at).toLocaleString(language==="es"?"es-ES":"en-US")));
   root.append(row);
  }
@@ -743,6 +743,12 @@ main.wrap{max-width:1440px;width:100%;padding-inline:clamp(12px,2.5vw,32px)}
 .security-score-date{margin-top:4px}
 #security-preset-status:empty{display:none}
 .privacy-export{padding:16px;border:1px solid #29404e;border-radius:12px;margin:0 0 16px}
+/* Mobile fix: the two-column grid above must not apply once the sidebar becomes a drawer. */
+@media(max-width:860px){.dashboard-shell{grid-template-columns:minmax(0,1fr)}}
+.dashboard-content-head>button{flex:none;white-space:nowrap}
+@media(max-width:520px){.dashboard-content-head{flex-wrap:wrap}.dashboard-content-head>button{width:100%;min-height:44px}}
+.dashboard-shell input[type=number]{box-sizing:border-box;width:6.5em;max-width:100%;min-height:40px;padding:8px 10px;border:1px solid #365061;border-radius:8px;background:#0b141d;color:#edf6fa;font-variant-numeric:tabular-nums}
+#antinuke-settings :where(select,input,label,div){max-width:100%;min-width:0;box-sizing:border-box}
 @media(max-width:700px){.dashboard-shell{font-size:16px}.dashboard-shell .muted,.dashboard-shell p{font-size:1rem}.dashboard-shell small{font-size:.9375rem}.panel{padding:14px}}
 </style><script src="https://hexguard.pages.dev/telemetry.js?v=20261221" defer></script>
 </body></html>

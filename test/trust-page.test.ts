@@ -97,14 +97,15 @@ describe('Trust & Safety page', () => {
       const content = readFileSync(resolve(docsDirectory, page), 'utf8');
 
       if (content.includes('<nav id="home-navigation"')) {
-        expect(content, `${page} is missing the Trust & Safety navigation link`).toContain(
-          'href="trust.html"',
+        expect(content, `${page} is missing the Trust & Safety navigation link`).toMatch(
+          /href="(?:https:\/\/hexguard\.pages\.dev\/)?trust\.html"/,
         );
       }
 
       if (content.includes('<nav class="footer-trust"')) {
-        expect(content, `${page} is missing the Trust & Safety footer link`).toContain(
-          'href="trust.html"',
+        // The dashboard is also served from the bot host, so its footer uses absolute site URLs.
+        expect(content, `${page} is missing the Trust & Safety footer link`).toMatch(
+          /href="(?:https:\/\/hexguard\.pages\.dev\/)?trust\.html"/,
         );
       }
     }

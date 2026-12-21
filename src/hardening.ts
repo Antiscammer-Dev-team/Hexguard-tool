@@ -17,6 +17,7 @@ import {
   type Message,
 } from 'discord.js';
 import { buttonEmoji, emoji } from './emojis.js';
+import { formatActorLabel } from './actor-label.js';
 import { getAntiNukeSettings } from './dashboard-api.js';
 import { postRaidLog } from './raid-runtime.js';
 import { getRaidSettings } from './raid-store.js';
@@ -352,9 +353,12 @@ async function onAuditEntry(entry: GuildAuditLogsEntry, guild: Guild) {
       guild,
       'Hexguard · Webhook ' +
         (entry.action === AuditLogEvent.WebhookCreate ? 'created' : 'changed'),
-      'By <@' +
-        executorId +
-        '>' +
+      'By ' +
+        formatActorLabel({
+          id: executorId,
+          tag: entry.executor?.tag,
+          bot: entry.executor?.bot ?? false,
+        }) +
         (channelId ? ' in <#' + channelId + '>' : '') +
         '. Webhook `' +
         entry.targetId +
@@ -402,12 +406,19 @@ async function onAuditEntry(entry: GuildAuditLogsEntry, guild: Guild) {
       .setColor(wide ? 0xe74c3c : 0xf1c40f)
       .setTitle(emoji('warning') + ' Hexguard · Permission drift')
       .setDescription(
-        '<@' +
-          executorId +
-          '> gave **' +
+        // Plain labels, not mentions: a removed bot or a deleted role renders as a raw ID
+        // or "@unknown-role" once it is gone, which is exactly when this log gets read.
+        formatActorLabel({
+          id: executorId,
+          tag: entry.executor?.tag,
+          bot: entry.executor?.bot ?? false,
+        }) +
+          ' gave **' +
           added.join(', ') +
           '** to ' +
-          (role ? '<@&' + role.id + '>' : 'role `' + entry.targetId + '`') +
+          (role
+            ? 'role ' + formatActorLabel({ id: role.id, tag: role.name })
+            : 'role `' + entry.targetId + '`') +
           ' (' +
           members +
           ' members).' +

@@ -13,22 +13,39 @@ export type PanicEvent = {
   caseNumber?: number;
 };
 
+/** What actually happened to the server lockdown, so the alert never announces one that did not run. */
+export type PanicLockdownState = 'applied' | 'off' | 'failed';
+
+function lockdownLine(policy: PanicPolicy, state: PanicLockdownState) {
+  if (policy.lockdown === 'none') return 'none';
+  if (state === 'off')
+    return 'not applied (automatic lockdown is off for this server). Use `/lockdown on` to lock now, or turn on `auto_lockdown` in `/raid on`.';
+  if (state === 'failed')
+    return 'could not be applied (check that Hexguard can manage channels). Use `/lockdown on` to try again.';
+  return (
+    policy.lockdown +
+    ', auto-reverts in ' +
+    policy.revertMinutes +
+    ' min (exact previous permissions)'
+  );
+}
+
 /** Pure text builder, exported for tests. */
-export function buildPanicActivationText(policy: PanicPolicy, event: PanicEvent) {
+export function buildPanicActivationText(
+  policy: PanicPolicy,
+  event: PanicEvent,
+  lockdown: PanicLockdownState,
+) {
   const lines = [
     '**Level:** ' + policy.level + ' · ' + event.threat,
     '**What happened:** ' + event.summary,
     '**Automatic containment for this level (see the case for what was applied):** ' +
       policy.containment.join('; '),
-    '**Lockdown:** ' +
-      (policy.lockdown === 'none'
-        ? 'none'
-        : policy.lockdown +
-          ', auto-reverts in ' +
-          policy.revertMinutes +
-          ' min (exact previous permissions)'),
+    '**Lockdown:** ' + lockdownLine(policy, lockdown),
     '**Check now:** review the audit log, roles with dangerous permissions, newly added bots and webhooks.',
-    '**Detailed report:** in about ' + policy.analysisMinutes + ' min.',
+    '**Reports:** incident and case reports are posted in the server log channel as soon as containment finishes; panic follow-up in about ' +
+      policy.analysisMinutes +
+      ' min.',
     '**Can be restored:** deleted channels (with their permission overrides). **Cannot be restored:** deleted messages. **Not restored automatically:** roles (restoration not yet tested) and bans made by other users or bots.',
     '**Restore/undo:** only the server owner or a trusted admin can restore or undo.',
   ];
@@ -83,7 +100,12 @@ async function adminRecipients(guild: Guild) {
   return [...ids];
 }
 
-export async function notifyPanicActivation(guild: Guild, policy: PanicPolicy, event: PanicEvent) {
+export async function notifyPanicActivation(
+  guild: Guild,
+  policy: PanicPolicy,
+  event: PanicEvent,
+  lockdown: PanicLockdownState,
+) {
   const icon =
     event.threat === 'nuke'
       ? emoji('nuke')
@@ -91,7 +113,7 @@ export async function notifyPanicActivation(guild: Guild, policy: PanicPolicy, e
         ? emoji('raid')
         : emoji('siren');
   const title = 'Hexguard · Panic ' + policy.level + ' activated';
-  const text = buildPanicActivationText(policy, event);
+  const text = buildPanicActivationText(policy, event, lockdown);
   await postRaidLog(guild, title, icon + ' ' + text, COLORS[policy.level]);
   const embed = new EmbedBuilder()
     .setTitle(title + ' in ' + guild.name)

@@ -121,3 +121,12 @@ export function describeReversibility(input: {
     return 'Rollback only: use Undo rollback (the kick/ban itself cannot be undone)';
   return 'No';
 }
+
+/** Owner confirm/deny button labels; a bot cannot be "me", so bot actors ask about authorisation. */
+export function confirmButtonLabels(es: boolean, bot: boolean): { yes: string; no: string } {
+  if (bot)
+    return es
+      ? { yes: 'Lo autoricé yo', no: 'No lo autoricé' }
+      : { yes: 'I authorised it', no: 'Not authorised' };
+  return es ? { yes: 'Sí, fui yo', no: 'No fui yo' } : { yes: 'Yes, it was me', no: 'No, not me' };
+}

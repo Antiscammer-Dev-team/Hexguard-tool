@@ -12,6 +12,7 @@ import {
   buildNearLimitLogLine,
   describeContainment,
   describeReversibility,
+  confirmButtonLabels,
   formatActorLabel,
   isRollbackUndoAvailable,
 } from './actor-label.js';
@@ -177,7 +178,11 @@ import {
 } from './raid-runtime.js';
 import { getRaidSettings } from './raid-store.js';
 import { panicPolicy } from './panic-tiers.js';
-import { notifyPanicActivation, scheduleAnalysisReport } from './panic-notify.js';
+import {
+  notifyPanicActivation,
+  scheduleAnalysisReport,
+  type PanicLockdownState,
+} from './panic-notify.js';
 import { registerMessageFloodProtection } from './message-flood-runtime.js';
 import { handleRaidAutoModCommand } from './raid-automod.js';
 import { handlePlaybookButton, handlePlaybookCommand } from './playbooks.js';
@@ -675,12 +680,13 @@ async function rollbackBurstAccomplice(
         : 'Hexguard · case #' + caseRecord.caseNumber + ' (multi-actor attack)',
     )
     .setDescription(
-      (locale === 'es' ? 'Actor: ' : 'Actor: ') +
-        '<@' +
-        accomplice.actorId +
-        '> (' +
-        accomplice.actorId +
-        ')\n' +
+      'Actor: ' +
+        formatActorLabel({
+          id: accomplice.actorId,
+          tag: accomplice.member?.user.tag,
+          bot: accomplice.member?.user.bot ?? false,
+        }) +
+        '\n' +
         (locale === 'es' ? 'Acción: ' : 'Action: ') +
         result.status +
         ' · ' +
@@ -690,15 +696,16 @@ async function rollbackBurstAccomplice(
           : ''),
     )
     .setTimestamp(new Date());
+  const labels = confirmButtonLabels(locale === 'es', accomplice.member?.user.bot ?? false);
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId('antinuke:confirm:' + caseRecord.id)
-      .setLabel(locale === 'es' ? 'Sí, fui yo' : 'Yes, it was me')
+      .setLabel(labels.yes)
       .setEmoji(buttonEmoji('ok'))
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId('antinuke:deny:' + caseRecord.id)
-      .setLabel(locale === 'es' ? 'No fui yo' : 'No, not me')
+      .setLabel(labels.no)
       .setEmoji(buttonEmoji('siren'))
       .setStyle(ButtonStyle.Danger),
   );
@@ -1044,16 +1051,23 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       const policy = panicPolicy(severity, 'nuke');
       const event = {
         threat: 'nuke' as const,
-        summary: alert.count + ' × ' + alert.kind + ' by <@' + executorId + '>',
+        // Plain label, not a mention: a kicked attacker renders as a raw <@id> in embeds and DMs.
+        summary: alert.count + ' × ' + alert.kind + ' by ' + actorLabel,
         caseNumber: caseRecord?.caseNumber,
       };
+      let lockdownState: PanicLockdownState = 'failed';
       void getRaidSettings(guild.id)
-        .then((raid) =>
-          raid.autoLockdown ? applyPanicLockdown(guild.client, guild, policy, 'panic-auto') : null,
-        )
+        .then(async (raid) => {
+          if (!raid.autoLockdown) {
+            lockdownState = 'off';
+            return;
+          }
+          if (await applyPanicLockdown(guild.client, guild, policy, 'panic-auto'))
+            lockdownState = 'applied';
+        })
         .catch((error) => console.warn('Panic lockdown skipped for ' + guild.id + ':', error))
         .finally(() => {
-          void notifyPanicActivation(guild, policy, event).catch(() => undefined);
+          void notifyPanicActivation(guild, policy, event, lockdownState).catch(() => undefined);
           scheduleAnalysisReport(guild, policy, event);
         });
     }
@@ -1289,15 +1303,19 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       const owner = await guild.fetchOwner();
       const components = [];
       if (caseRecord) {
+        const labels = confirmButtonLabels(
+          locale === 'es',
+          executor?.user.bot ?? entry.executor?.bot ?? false,
+        );
         const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder()
             .setCustomId('antinuke:confirm:' + caseRecord.id)
-            .setLabel(locale === 'es' ? 'Sí, fui yo' : 'Yes, it was me')
+            .setLabel(labels.yes)
             .setEmoji(buttonEmoji('ok'))
             .setStyle(ButtonStyle.Success),
           new ButtonBuilder()
             .setCustomId('antinuke:deny:' + caseRecord.id)
-            .setLabel(locale === 'es' ? 'No fui yo' : 'No, not me')
+            .setLabel(labels.no)
             .setEmoji(buttonEmoji('siren'))
             .setStyle(ButtonStyle.Danger),
         );
