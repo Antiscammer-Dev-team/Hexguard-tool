@@ -88,11 +88,61 @@ export function describeDiscordError(error: unknown): string {
   );
 }
 
-function writable(channel: GuildBasedChannel) {
+type LockableChannel = Extract<
+  GuildBasedChannel,
+  {
+    type:
+      | ChannelType.GuildText
+      | ChannelType.GuildAnnouncement
+      | ChannelType.GuildForum
+      | ChannelType.GuildMedia
+      | ChannelType.GuildVoice
+      | ChannelType.GuildStageVoice;
+  }
+>;
+function isVoice(channel: GuildBasedChannel) {
+  return channel.type === ChannelType.GuildVoice || channel.type === ChannelType.GuildStageVoice;
+}
+/** Every channel members can write in, including the text chat of voice channels. */
+function writable(channel: GuildBasedChannel): channel is LockableChannel {
   return (
     channel.type === ChannelType.GuildText ||
     channel.type === ChannelType.GuildAnnouncement ||
-    channel.type === ChannelType.GuildForum
+    channel.type === ChannelType.GuildForum ||
+    channel.type === ChannelType.GuildMedia ||
+    isVoice(channel)
+  );
+}
+
+/** What a lockdown denies to @everyone. Threads have their own permissions in Discord. */
+const LOCKDOWN_DENIES = [
+  'SendMessages',
+  'SendMessagesInThreads',
+  'CreatePublicThreads',
+  'CreatePrivateThreads',
+] as const;
+const LOCKDOWN_BITS = LOCKDOWN_DENIES.reduce((bits, name) => bits | PermissionFlagsBits[name], 0n);
+/** Discord only lets a bot deny permissions it holds itself. */
+function lockdownDenies(guild: Guild) {
+  const own = guild.members?.me?.permissions;
+  return LOCKDOWN_DENIES.filter(
+    (name) => name === 'SendMessages' || own?.has(PermissionFlagsBits[name]),
+  );
+}
+/** Only the lockdown's own bits differ, so restoring cannot undo someone else's change. */
+export function isLockdownOf(
+  current: { allow: bigint; deny: bigint },
+  snapshot: Pick<RaidOverwriteSnapshot, 'allow' | 'deny'>,
+) {
+  const allow = BigInt(snapshot.allow);
+  const deny = BigInt(snapshot.deny);
+  return (
+    ((current.allow ^ allow) & ~LOCKDOWN_BITS) === 0n &&
+    ((current.deny ^ deny) & ~LOCKDOWN_BITS) === 0n &&
+    (current.deny & PermissionFlagsBits.SendMessages) !== 0n &&
+    // Each lockdown bit is either untouched or denied by the lockdown.
+    ((current.allow & ~allow) | (deny & ~current.deny)) === 0n &&
+    (allow & ~current.allow & ~current.deny) === 0n
   );
 }
 /** The channel raid/lockdown logs go to (kept writable during lockdowns). */
@@ -156,10 +206,13 @@ async function sendLog(
 }
 function previousOverwriteOptions(
   snapshot: RaidOverwriteSnapshot,
+  currentDeny = 0n,
 ): Partial<Record<keyof typeof PermissionFlagsBits, boolean | null>> {
   const options: Partial<Record<keyof typeof PermissionFlagsBits, boolean | null>> = {
     SendMessages: null,
   };
+  for (const name of LOCKDOWN_DENIES)
+    if ((currentDeny & PermissionFlagsBits[name]) !== 0n) options[name] = null;
   for (const permission of new PermissionsBitField(BigInt(snapshot.allow)).toArray())
     options[permission] = true;
   for (const permission of new PermissionsBitField(BigInt(snapshot.deny)).toArray())
@@ -198,16 +251,8 @@ async function restoreSnapshots(
     if (strict) {
       const allow = current?.allow.bitfield ?? 0n;
       const deny = current?.deny.bitfield ?? 0n;
-      const currentAllow = allow.toString();
-      const currentDeny = deny.toString();
-      if (currentAllow === snapshot.allow && currentDeny === snapshot.deny) continue;
-      const expectedAllow = (
-        BigInt(snapshot.allow) & ~BigInt(PermissionFlagsBits.SendMessages)
-      ).toString();
-      const expectedDeny = (
-        BigInt(snapshot.deny) | BigInt(PermissionFlagsBits.SendMessages)
-      ).toString();
-      if (currentAllow !== expectedAllow || currentDeny !== expectedDeny) {
+      if (allow.toString() === snapshot.allow && deny.toString() === snapshot.deny) continue;
+      if (!isLockdownOf({ allow, deny }, snapshot)) {
         failures.push(snapshot.channelId + ': permissions changed after the playbook');
         continue;
       }
@@ -216,7 +261,7 @@ async function restoreSnapshots(
       if (snapshot.existed) {
         await channel.permissionOverwrites.edit(
           guild.roles.everyone,
-          previousOverwriteOptions(snapshot),
+          previousOverwriteOptions(snapshot, current?.deny.bitfield),
           { reason },
         );
       } else if (current) {
@@ -236,6 +281,7 @@ export async function applyChannelLockdownSnapshots(
   snapshots: RaidOverwriteSnapshot[],
   reason: string,
 ) {
+  const denies = lockdownDenies(guild);
   try {
     for (const snapshot of snapshots) {
       const channel = await guild.channels.fetch(snapshot.channelId).catch(() => null);
@@ -251,7 +297,7 @@ export async function applyChannelLockdownSnapshots(
       try {
         await channel.permissionOverwrites.edit(
           guild.roles.everyone,
-          { SendMessages: false },
+          Object.fromEntries(denies.map((name) => [name, false])),
           { reason },
         );
       } catch (error) {
@@ -267,10 +313,21 @@ export async function applyChannelLockdownSnapshots(
         (error instanceof Error ? error.message : 'Lockdown failed') +
           '; partial rollback failed: ' +
           failures.join('; '),
+        { cause: 'partial-rollback' },
       );
     }
     throw error;
   }
+}
+
+/** Channels a lockdown can cover and Hexguard may edit. */
+export function isLockableChannel(channel: GuildBasedChannel, me: GuildMember) {
+  if (!writable(channel)) return false;
+  const permissions = channel.permissionsFor(me);
+  return (
+    canLockChannel(permissions) &&
+    (!isVoice(channel) || permissions.has(PermissionFlagsBits.Connect))
+  );
 }
 
 export async function restoreChannelLockdownSnapshots(
@@ -304,7 +361,9 @@ async function restoreLockdown(guild: Guild, actor: string) {
   });
   return true;
 }
-function scheduleUnlock(client: Client, record: RaidLockdownRecord) {
+const UNLOCK_RETRY_MS = 60_000;
+const MAX_UNLOCK_RETRIES = 10;
+function scheduleUnlock(client: Client, record: RaidLockdownRecord, retry = 0) {
   const old = unlockTimers.get(record.guildId);
   if (old) clearTimeout(old);
   const timer = setTimeout(
@@ -329,9 +388,12 @@ function scheduleUnlock(client: Client, record: RaidLockdownRecord) {
         }
       } catch (error) {
         console.error('Raid auto-unlock failed for ' + guild.id, error);
+        // Channels already restored are left alone, so trying again is safe.
+        if (retry < MAX_UNLOCK_RETRIES && !unlockTimers.has(guild.id))
+          scheduleUnlock(client, record, retry + 1);
       }
     },
-    Math.max(0, Date.parse(record.expiresAt) - Date.now()),
+    retry ? UNLOCK_RETRY_MS * retry : Math.max(0, Date.parse(record.expiresAt) - Date.now()),
   );
   timer.unref();
   unlockTimers.set(record.guildId, timer);
@@ -343,7 +405,8 @@ type LockdownSkipReason =
   | 'missing-view'
   | 'missing-manage-channels'
   | 'missing-manage-roles'
-  | 'missing-send-messages';
+  | 'missing-send-messages'
+  | 'missing-connect';
 
 type LockdownSkippedChannel = { channelId: string; reason: LockdownSkipReason };
 type LockdownPlan = { snapshots: RaidOverwriteSnapshot[]; skipped: LockdownSkippedChannel[] };
@@ -389,6 +452,7 @@ const LOCKDOWN_SKIP_LABELS: Record<LockdownSkipReason, [string, string]> = {
   'missing-manage-channels': ['Missing Manage Channels', 'Falta Gestionar canales'],
   'missing-manage-roles': ['Missing Manage Roles', 'Falta Gestionar roles'],
   'missing-send-messages': ['Missing Send Messages', 'Falta Enviar mensajes'],
+  'missing-connect': ['Missing Connect', 'Falta Conectar'],
 };
 
 function groupedSkippedChannels(skipped: LockdownSkippedChannel[], spanish: boolean): string[] {
@@ -593,6 +657,8 @@ export async function buildLockdownPlan(guild: Guild, bot: GuildMember): Promise
       [PermissionFlagsBits.ManageRoles, 'missing-manage-roles'],
       [PermissionFlagsBits.SendMessages, 'missing-send-messages'],
     ];
+    // Discord hides voice channels a bot cannot connect to from permission edits.
+    if (isVoice(channel)) required.push([PermissionFlagsBits.Connect, 'missing-connect']);
     const missing = required.filter(([permission]) => !permissions?.has(permission));
     if (missing.length || !canLockChannel(permissions)) {
       for (const [, reason] of missing) skipped.push({ channelId: channel.id, reason });

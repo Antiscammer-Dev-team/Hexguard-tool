@@ -571,7 +571,9 @@ export async function handleInviteAuditComponent(
       });
       return true;
     }
-    await i.update({
+    // Discord drops the interaction after 3 s, and each revoke is its own request.
+    await i.deferUpdate();
+    await i.editReply({
       content: await revokeCodes(i.guild, i.values, i.user.id, spanish),
       embeds: [],
       components: [],
@@ -597,7 +599,8 @@ export async function handleInviteAuditComponent(
       return true;
     }
     pendingRevokes.delete(i.customId.slice('invaudit:revoke:'.length));
-    await i.update({
+    await i.deferUpdate();
+    await i.editReply({
       content: await revokeCodes(i.guild, pending.codes, i.user.id, spanish),
       embeds: [],
       components: [],
@@ -682,6 +685,7 @@ async function rest(path: string): Promise<any[]> {
     key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key) throw new Error('Supabase is not configured');
   const r = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     headers: { apikey: key, Authorization: 'Bearer ' + key },
   });
   if (!r.ok) throw new Error('History query failed (' + r.status + ')');

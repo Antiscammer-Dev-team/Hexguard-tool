@@ -61,6 +61,7 @@ const RESTORABLE_CHANNEL_TYPES = new Set<number>([
   ChannelType.GuildVoice,
   ChannelType.GuildStageVoice,
   ChannelType.GuildForum,
+  ChannelType.GuildMedia,
 ]);
 
 const overwriteKey = (o: { id: string; allow: string; deny: string }) =>
@@ -644,6 +645,15 @@ export async function applyRestore(
       };
       if (channel.topic) options.topic = channel.topic;
       if (channel.slowmode) options.rateLimitPerUser = channel.slowmode;
+      // A server that lost boosts may no longer allow the old bitrate.
+      if (channel.bitrate) options.bitrate = Math.min(channel.bitrate, guild.maximumBitrate);
+      if (channel.user_limit) options.userLimit = channel.user_limit;
+      if (channel.tags?.length)
+        options.availableTags = channel.tags.map((tag) => ({
+          name: tag.name,
+          moderated: tag.moderated,
+          emoji: tag.emoji_id || tag.emoji_name ? { id: tag.emoji_id, name: tag.emoji_name } : null,
+        }));
       const created = await guild.channels.create(options);
       channelIdMap.set(channel.id, created.id);
       report.channelsCreated++;

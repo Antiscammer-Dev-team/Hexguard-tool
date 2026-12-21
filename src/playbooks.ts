@@ -7,20 +7,18 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  ChannelType,
   EmbedBuilder,
   MessageFlags,
   PermissionFlagsBits,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type Guild,
-  type GuildBasedChannel,
   type GuildMember,
 } from 'discord.js';
 import { restoreExactRoles } from './bot-screening.js';
 import {
   applyChannelLockdownSnapshots,
-  canLockChannel,
+  isLockableChannel,
   restoreChannelLockdownSnapshots,
 } from './raid-runtime.js';
 import { formatSecurityTactic, type SecurityTactic } from './tactics.js';
@@ -150,6 +148,7 @@ async function databaseRequest(path: string, init: RequestInit = {}) {
   }
 
   const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     headers: {
       apikey: key,
@@ -210,6 +209,30 @@ async function updateRun(
   );
 }
 
+/**
+ * Takes the run for undoing in one database step, so two clicks cannot undo it twice. A run left
+ * in `reverting` by a crash can be taken again after 10 minutes (every undo step is repeatable).
+ */
+async function claimRunForUndo(id: string, guildId: string): Promise<boolean> {
+  const stale = new Date(Date.now() - 10 * 60_000).toISOString();
+  const rows = await databaseRequest(
+    'security_playbooks?id=eq.' +
+      encodeURIComponent(id) +
+      '&guild_id=eq.' +
+      encodeURIComponent(guildId) +
+      '&or=' +
+      encodeURIComponent(
+        '(status.in.(applied,partial),and(status.eq.reverting,updated_at.lt."' + stale + '"))',
+      ),
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ status: 'reverting', updated_at: new Date().toISOString() }),
+    },
+  );
+  return Array.isArray(rows) && rows.length > 0;
+}
+
 async function getRun(id: string, guildId: string): Promise<Run | null> {
   const rows = await databaseRequest(
     'security_playbooks?id=eq.' +
@@ -235,14 +258,6 @@ async function getRun(id: string, guildId: string): Promise<Run | null> {
     snapshot: row.snapshot,
     applied_steps: Array.isArray(row.applied_steps) ? row.applied_steps : [],
   };
-}
-
-function isWritableChannel(channel: GuildBasedChannel) {
-  return (
-    channel.type === ChannelType.GuildText ||
-    channel.type === ChannelType.GuildAnnouncement ||
-    channel.type === ChannelType.GuildForum
-  );
 }
 
 function getDefinition(key: PlaybookKey, locale: 'es' | 'en') {
@@ -337,9 +352,9 @@ async function createSnapshot(
     // Same as /lockdown: keep the log channel writable so Hexguard can still post there.
     const logChannelId = await raidLogChannelId(guild);
     for (const channel of channels.values()) {
-      if (!channel || !isWritableChannel(channel)) continue;
+      if (!channel) continue;
       if (channel.id === logChannelId) continue;
-      if (!canLockChannel(channel.permissionsFor(bot))) continue;
+      if (!isLockableChannel(channel, bot)) continue;
 
       const previous = channel.permissionOverwrites.cache.get(guild.roles.everyone.id);
       const allow = previous?.allow.bitfield ?? 0n;
@@ -547,7 +562,7 @@ export async function handlePlaybookCommand(i: ChatInputCommandInteraction): Pro
     try {
       const runId = i.options.getString('run_id', true);
       const run = await getRun(runId, guild.id);
-      if (!run || !['applied', 'partial'].includes(run.status)) {
+      if (!run || !['applied', 'partial', 'reverting'].includes(run.status)) {
         throw new Error(
           spanish
             ? 'Este playbook no está disponible, ha caducado o ya se ha revertido.'
@@ -592,7 +607,12 @@ export async function handlePlaybookCommand(i: ChatInputCommandInteraction): Pro
             : 'Manage Roles is required to restore the target roles.',
         );
       }
-      await updateRun(run.id, guild.id, { status: 'reverting' });
+      if (!(await claimRunForUndo(run.id, guild.id)))
+        throw new Error(
+          spanish
+            ? 'Este playbook ya se está deshaciendo o ya se deshizo.'
+            : 'This playbook is already being undone or was undone.',
+        );
       const remaining: Step[] = [];
       const failures: string[] = [];
       for (const step of [...run.applied_steps].reverse()) {
@@ -975,7 +995,7 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
     await i.deferUpdate();
     try {
       const run = await getRun(id, i.guild.id);
-      if (!run || !['applied', 'partial'].includes(run.status)) {
+      if (!run || !['applied', 'partial', 'reverting'].includes(run.status)) {
         throw new Error(
           isSpanish
             ? 'Este playbook no está disponible, ha caducado o ya se ha revertido.'
@@ -990,7 +1010,12 @@ export async function handlePlaybookButton(i: ButtonInteraction) {
         );
       }
 
-      await updateRun(run.id, i.guild.id, { status: 'reverting' });
+      if (!(await claimRunForUndo(run.id, i.guild.id)))
+        throw new Error(
+          isSpanish
+            ? 'Este playbook ya se está deshaciendo o ya se deshizo.'
+            : 'This playbook is already being undone or was undone.',
+        );
       const remaining: Step[] = [];
       const failures: string[] = [];
       for (const step of [...run.applied_steps].reverse()) {

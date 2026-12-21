@@ -113,6 +113,9 @@ function isBotTarget(entry: GuildAuditLogsEntry): boolean {
   return Boolean(target && typeof target === 'object' && target.bot === true);
 }
 
+/** Members removed by a single prune from which it counts as a mass kick on its own. */
+export const MASS_PRUNE_MEMBERS = 10;
+
 export function classifyAntiNukeEntry(
   entry: GuildAuditLogsEntry,
   guild: Guild,
@@ -145,6 +148,11 @@ export function classifyAntiNukeEntry(
     case AuditLogEvent.MemberKick:
       // Removing a bot (often the protection bot) is treated as immediate.
       return { kind: 'ban-kick', immediate: isBotTarget(entry) };
+    case AuditLogEvent.MemberPrune: {
+      // One entry can remove hundreds of members, so the size decides, not the entry count.
+      const removed = Number((entry.extra as { removed?: unknown } | null)?.removed ?? 0);
+      return { kind: 'ban-kick', immediate: removed >= MASS_PRUNE_MEMBERS };
+    }
     case AuditLogEvent.BotAdd:
       return { kind: 'bot-add', immediate: true };
     case AuditLogEvent.WebhookCreate:
@@ -766,6 +774,30 @@ export function validateAntiNukeSettings(
   };
 }
 
+/**
+ * What a settings change would weaken. Only the owner or a trusted admin may do these from the
+ * dashboard, matching the bot's own rule for rollback mode.
+ */
+export function weakenedAntiNukeProtections(
+  before: AntiNukeSettings,
+  after: AntiNukeSettings,
+  permanentTrustedUserIds: readonly string[] = before.trustedUserIds,
+): string[] {
+  const weakened: string[] = [];
+  if (after.trustedUserIds.some((id) => !permanentTrustedUserIds.includes(id)))
+    weakened.push('trustedUserIds');
+  if (after.trustedRoleIds.some((id) => !before.trustedRoleIds.includes(id)))
+    weakened.push('trustedRoleIds');
+  if (after.rollbackMode !== before.rollbackMode) weakened.push('rollbackMode');
+  if (before.enabled) {
+    if (!after.enabled) weakened.push('enabled');
+    const acted = before.actionsEnabled && !before.dryRun && before.responseAction !== 'none';
+    if (acted && !(after.actionsEnabled && !after.dryRun && after.responseAction !== 'none'))
+      weakened.push('responseAction');
+  }
+  return weakened;
+}
+
 export type AntiNukeSeverity = 'S1' | 'S2' | 'S3' | 'S4';
 
 export function getAntiNukeSeverity(
@@ -780,7 +812,16 @@ export function getAntiNukeSeverity(
     }
     return 'S2';
   }
-  if (alert.kind === 'channel-create' || alert.kind === 'role-create') {
+  // Administrator is a full takeover: treat it like a destructive burst.
+  if (alert.kind === 'administrator-grant') return 'S2';
+  if (
+    alert.kind === 'channel-create' ||
+    alert.kind === 'role-create' ||
+    alert.kind === 'channel-update' ||
+    alert.kind === 'bot-add' ||
+    alert.kind === 'dangerous-permission-grant' ||
+    (alert.kind === 'webhook-create' && alert.count > 1)
+  ) {
     return 'S3';
   }
   return 'S4';

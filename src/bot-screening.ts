@@ -52,7 +52,7 @@ export function shouldQuarantineBot(
     settings.enabled &&
     settings.autoQuarantine &&
     hasManageableRoles &&
-    !(settings.ignoreOwnerAdded && (adderId === null || adderId === ownerId))
+    !(settings.ignoreOwnerAdded && adderId === ownerId)
   );
 }
 export async function persistBotRoleSnapshotBeforeRemoval(

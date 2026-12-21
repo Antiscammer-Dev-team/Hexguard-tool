@@ -756,40 +756,38 @@ export async function handleTicketModal(i: ModalSubmitInteraction) {
   if (parts[1] === 'decision') {
     const decision = parts[2] as 'approve' | 'deny';
     const id = Number(parts[3]);
+    // Saving the transcript takes longer than the 3 s Discord allows for a first answer.
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
     const ticket = await getTicketCase(id);
     if (!ticket || ticket.guild_id !== i.guild.id || !ticket.thread_id) {
-      await i.reply({
+      await i.editReply({
         content: isSpanish(i.locale) ? 'No se encuentra este caso.' : 'Ticket not found.',
-        flags: MessageFlags.Ephemeral,
       });
       return;
     }
 
     const settings = await getTicketSettings(i.guild.id);
     if (!(await isTicketStaff(i.guild, i.user.id, settings.staff_role_ids))) {
-      await i.reply({
+      await i.editReply({
         content: isSpanish(i.locale)
           ? 'Solo el equipo de soporte puede decidir este caso.'
           : 'Only ticket staff can decide this ticket.',
-        flags: MessageFlags.Ephemeral,
       });
       return;
     }
     if (!['open', 'claimed'].includes(ticket.status)) {
-      await i.reply({
+      await i.editReply({
         content: isSpanish(i.locale)
           ? 'Este caso ya no admite decisiones.'
           : 'This ticket can no longer be decided.',
-        flags: MessageFlags.Ephemeral,
       });
       return;
     }
 
     const reason = i.fields.getTextInputValue('reason').trim();
     if (!reason) {
-      await i.reply({
+      await i.editReply({
         content: isSpanish(i.locale) ? 'El motivo es obligatorio.' : 'A reason is required.',
-        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -866,7 +864,7 @@ export async function handleTicketModal(i: ModalSubmitInteraction) {
         console.error('Public ticket decision notice failed:', error);
       }
     }
-    await i.reply({
+    await i.editReply({
       content: isSpanish(i.locale)
         ? publicNoticeSent
           ? 'Decisión guardada y publicada. Transcript guardado.'
@@ -874,7 +872,6 @@ export async function handleTicketModal(i: ModalSubmitInteraction) {
         : publicNoticeSent
           ? 'Decision saved and published. Transcript saved.'
           : 'Decision saved. The public notice could not be posted.',
-      flags: MessageFlags.Ephemeral,
     });
   }
 }

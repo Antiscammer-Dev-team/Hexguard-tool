@@ -11,9 +11,10 @@ import {
   getGuildSnapshotSettings,
   listGuildSnapshots,
   setGuildSnapshotEnabled,
+  SNAPSHOT_RETENTION_COUNT,
 } from './dashboard-api.js';
 
-export const SNAPSHOT_RETENTION_COUNT = 7;
+export { SNAPSHOT_RETENTION_COUNT };
 export const MAX_SNAPSHOT_BYTES = MAX_STORED_SNAPSHOT_BYTES;
 
 export class SnapshotTooLargeError extends Error {
@@ -65,7 +66,18 @@ type SnapshotChannel = {
   topic: string | null;
   slowmode: number;
   nsfw: boolean;
+  /** Voice and stage channels only. Absent in older snapshots. */
+  bitrate?: number;
+  user_limit?: number;
+  /** Forum and media channels only. */
+  tags?: SnapshotForumTag[];
   overwrites: SnapshotOverwrite[];
+};
+export type SnapshotForumTag = {
+  name: string;
+  moderated: boolean;
+  emoji_id: string | null;
+  emoji_name: string | null;
 };
 export type GuildStructureSnapshot = {
   schema_version: 1;
@@ -102,6 +114,11 @@ export function isRoleOverwrite(type: number) {
 
 export function snapshotByteSize(snapshot: unknown) {
   return storedSnapshotByteSize(snapshot as object);
+}
+
+/** Incident snapshots show the damaged server, so they never count as the daily backup. */
+export function latestCleanSnapshot<T extends { origin?: string | null }>(snapshots: T[]) {
+  return snapshots.find((snapshot) => snapshot.origin !== 'incident');
 }
 
 export function isDailySnapshotDue(latestCreatedAt: string | null, now = Date.now()): boolean {
@@ -151,6 +168,19 @@ export async function captureGuildStructure(guild: Guild): Promise<GuildStructur
           ? channel.rateLimitPerUser
           : 0,
       nsfw: 'nsfw' in channel && typeof channel.nsfw === 'boolean' ? channel.nsfw : false,
+      ...('bitrate' in channel && typeof channel.bitrate === 'number'
+        ? { bitrate: channel.bitrate, user_limit: channel.userLimit ?? 0 }
+        : {}),
+      ...('availableTags' in channel && channel.availableTags?.length
+        ? {
+            tags: channel.availableTags.map((tag) => ({
+              name: tag.name,
+              moderated: tag.moderated,
+              emoji_id: tag.emoji?.id ?? null,
+              emoji_name: tag.emoji?.name ?? null,
+            })),
+          }
+        : {}),
       overwrites: [...channel.permissionOverwrites.cache.values()]
         .filter((overwrite) => isRoleOverwrite(overwrite.type))
         .map((overwrite) => ({
@@ -320,7 +350,7 @@ export async function maintainDailySnapshots(client: Client) {
       const settings = await getGuildSnapshotSettings(guild.id);
       if (!settings?.enabled) continue;
       const snapshots = await listGuildSnapshots(guild.id);
-      if (!isDailySnapshotDue(snapshots[0]?.created_at ?? null)) continue;
+      if (!isDailySnapshotDue(latestCleanSnapshot(snapshots)?.created_at ?? null)) continue;
       await saveSnapshot(guild);
     } catch (error) {
       console.error('Daily structure snapshot failed for guild ' + guild.id + ':', error);

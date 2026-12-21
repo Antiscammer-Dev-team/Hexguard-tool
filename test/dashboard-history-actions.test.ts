@@ -8,6 +8,7 @@ const sourceFiles = [
   '../src/raid-automod.ts',
   '../src/join-gate.ts',
   '../src/automod-phishing.ts',
+  '../src/honeypot.ts',
 ];
 
 describe('dashboard change history constraint', () => {

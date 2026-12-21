@@ -525,6 +525,7 @@ async function ticketsDb(path: string, init: RequestInit = {}) {
   }
 
   const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     headers: {
       apikey: key,

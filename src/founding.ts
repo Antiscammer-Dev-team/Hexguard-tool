@@ -63,6 +63,7 @@ async function db(path: string, init: RequestInit = {}, fetcher: Fetcher = fetch
     key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key) throw new Error('Supabase is not configured');
   const response = await fetcher(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     headers: {
       apikey: key,

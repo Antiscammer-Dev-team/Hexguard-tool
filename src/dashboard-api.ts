@@ -4,7 +4,7 @@ import { checkGuildHierarchy } from './role-hierarchy.js';
 import { BUILD_INFO, runtimeStatus } from './build-info.js';
 import type { SecurityTactic } from './tactics.js';
 import { getCounterBaselineSuggestions } from './counter-baselines.js';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   decryptDashboardSession,
   encryptDashboardSession,
@@ -46,6 +46,7 @@ import {
   isMissingAuditHistoryRetentionColumnError,
 } from './audit-history.js';
 import { verifyTurnstileToken } from './turnstile.js';
+import { canRestore, logPrivilegedAction } from './restore-delegates.js';
 import { securityFingerprint, securityPresetConflict } from './security-preset-fingerprint.js';
 import { signDashboardPresetToken, verifyDashboardPresetToken } from './security-preset-token.js';
 import { getHealthStatus } from './health.js';
@@ -65,6 +66,7 @@ import {
 import {
   DEFAULT_ANTINUKE_SETTINGS,
   validateAntiNukeSettings,
+  weakenedAntiNukeProtections,
   type AntiNukeSettings,
 } from './antinuke.js';
 const SESSION_TTL = 12 * 60 * 60 * 1000,
@@ -212,6 +214,28 @@ export function safeTokenEqual(token: string | string[] | undefined, expected: s
     b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+/**
+ * Policy for the signed-in dashboard page: only its own inline script (by hash) and the files
+ * it loads from the Hexguard site may run.
+ */
+export function dashboardPageCsp(html: string) {
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    (match) => "'sha256-" + createHash('sha256').update(match[1]!).digest('base64') + "'",
+  );
+  const site = 'https://hexguard.pages.dev';
+  return [
+    "default-src 'self'",
+    ['script-src', "'self'", site, ...hashes].join(' '),
+    "style-src 'self' 'unsafe-inline' " + site + ' https://fonts.googleapis.com',
+    "font-src 'self' data: " + site + ' https://fonts.gstatic.com',
+    "img-src 'self' data: blob: " + site + ' https://cdn.discordapp.com',
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self'",
+  ].join('; ');
+}
 /** Headers that stop the Render-served dashboard from being framed or sniffed. */
 export const DASHBOARD_SECURITY_HEADERS = {
   'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
@@ -260,11 +284,42 @@ function canManage(guild: { permissions: string }) {
   const bits = BigInt(guild.permissions);
   return (bits & 0x20n) === 0x20n || (bits & 0x8n) === 0x8n;
 }
+/** 403 text when a Manage Server user tries to weaken protection from the dashboard. */
+function trustedAdminRequired(locale: string | undefined) {
+  return locale?.toLowerCase().startsWith('es')
+    ? 'Solo el propietario o un admin de confianza (/antinuke delegate) puede debilitar Anti-nuke, cambiar el modo de rollback o añadir usuarios y roles de confianza.'
+    : 'Only the server owner or a trusted admin (/antinuke delegate) can weaken Anti-nuke, change the rollback mode or add trusted users and roles.';
+}
+/** Replaces a guild's list without a moment (or a failure) in which the old one is gone. */
+async function replaceGuildList(
+  table: string,
+  guildId: string,
+  column: 'user_id' | 'role_id',
+  ids: string[],
+  extra: Record<string, unknown> = {},
+  filter = '',
+) {
+  if (ids.length)
+    await db(table + '?on_conflict=guild_id,' + column, {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(ids.map((id) => ({ guild_id: guildId, [column]: id, ...extra }))),
+    });
+  await db(
+    table +
+      '?guild_id=eq.' +
+      guildId +
+      filter +
+      (ids.length ? '&' + column + '=not.in.(' + ids.join(',') + ')' : ''),
+    { method: 'DELETE', headers: { Prefer: 'return=minimal' } },
+  );
+}
 async function db(path: string, init: RequestInit = {}) {
   const base = process.env.SUPABASE_URL,
     key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key) throw new Error('Supabase is not configured');
   const r = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     headers: {
       apikey: key,
@@ -425,13 +480,29 @@ async function loadLegacyAntiNukeSettings(guildId: string): Promise<AntiNukeSett
   };
 }
 
+/** Uncached; throws instead of falling back, so a save never compares against made-up values. */
+async function loadCurrentAntiNukeSettings(guildId: string): Promise<AntiNukeSettings> {
+  try {
+    return await loadFullAntiNukeSettings(guildId);
+  } catch (error) {
+    if (!isMissingAntiNukeSchemaError(error)) throw error;
+    return loadLegacyAntiNukeSettings(guildId);
+  }
+}
+
 const antiNukeSettingsLoader = createAntiNukeSettingsLoader<AntiNukeSettings>({
   load: loadFullAntiNukeSettings,
   loadLegacy: async (guildId) => loadLegacyAntiNukeSettings(guildId),
   fallback: antiNukeFallback,
   isMissingSchemaError: isMissingAntiNukeSchemaError,
   warn: (...values) => console.warn(...values),
+  onUnprotected: (guildId) => antiNukeUnprotectedHandler?.(guildId),
 });
+/** Set by the bot: tells a server that Anti-nuke is off because its settings cannot be read. */
+let antiNukeUnprotectedHandler: ((guildId: string) => void) | null = null;
+export function onAntiNukeUnprotected(handler: (guildId: string) => void) {
+  antiNukeUnprotectedHandler = handler;
+}
 
 export async function setAntiNukeRollbackMode(
   guildId: string,
@@ -611,7 +682,6 @@ export function isMissingGuildDataTableError(error: unknown) {
 }
 
 const GUILD_DATA_TABLES = [
-  'guild_departures',
   'ban_evasion_signals',
   'ban_evasion_settings',
   'restore_delegates',
@@ -645,6 +715,23 @@ const GUILD_DATA_TABLES = [
   'dashboard_change_history',
   'audit_history',
   'guild_settings',
+  // Last on purpose: while this row exists, a purge that failed halfway is retried.
+  'guild_departures',
+] as const;
+/** One row per server: enough to know which servers still have stored data. */
+const GUILD_PRESENCE_TABLES = [
+  'guild_settings',
+  'antinuke_settings',
+  'raid_settings',
+  'guild_snapshot_settings',
+  'tickets_settings',
+  'join_gate_settings',
+  'honeypot_settings',
+  'mod_settings',
+  'bot_screening_settings',
+  'ban_evasion_settings',
+  'automod_phishing_settings',
+  'founding_guilds',
 ] as const;
 
 export async function deleteGuildData(guildId: string) {
@@ -662,6 +749,8 @@ export async function deleteGuildData(guildId: string) {
       skippedTables.push(table);
     }
   }
+  antiNukeSettingsLoader.forget(guildId);
+  invalidateRaidSettingsCache(guildId);
   return { deletedTables, skippedTables };
 }
 
@@ -684,6 +773,40 @@ export async function markGuildDeparture(guildId: string, now = Date.now()) {
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({ guild_id: guildId, left_at: new Date(now).toISOString() }),
   });
+}
+
+/**
+ * Starts the grace period for servers that removed Hexguard while it was offline (no GuildDelete
+ * event). Existing rows keep their original date.
+ */
+export async function recordMissedDepartures(
+  isStillMember: (guildId: string) => boolean,
+  now = Date.now(),
+) {
+  const missing = new Set<string>();
+  const pageSize = 1000;
+  for (const table of GUILD_PRESENCE_TABLES) {
+    try {
+      for (let offset = 0; ; offset += pageSize) {
+        const rows = (await db(
+          table + '?select=guild_id&order=guild_id&limit=' + pageSize + '&offset=' + offset,
+        )) as { guild_id: string }[] | null;
+        for (const row of rows ?? []) if (!isStillMember(row.guild_id)) missing.add(row.guild_id);
+        if ((rows?.length ?? 0) < pageSize) break;
+      }
+    } catch (error) {
+      if (!isMissingGuildDataTableError(error)) throw error;
+    }
+  }
+  if (!missing.size) return [];
+  await db('guild_departures?on_conflict=guild_id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+    body: JSON.stringify(
+      [...missing].map((guild_id) => ({ guild_id, left_at: new Date(now).toISOString() })),
+    ),
+  });
+  return [...missing];
 }
 
 /** Hexguard was re-added inside the grace period: cancel the scheduled purge. */
@@ -717,8 +840,13 @@ export async function purgeDepartedGuilds(
       await clearGuildDeparture(row.guild_id);
       continue;
     }
-    await deleteGuildData(row.guild_id);
-    purged.push(row.guild_id);
+    try {
+      await deleteGuildData(row.guild_id);
+      purged.push(row.guild_id);
+    } catch (error) {
+      // The departure row is still there, so the next run retries this server.
+      console.error('Departed-server data purge failed for ' + row.guild_id + ':', error);
+    }
   }
   return purged;
 }
@@ -815,6 +943,25 @@ export async function setGuildSnapshotEnabled(
   });
 }
 
+export const SNAPSHOT_RETENTION_COUNT = 7;
+/**
+ * Snapshots to keep, newest first. Incident snapshots (the damaged state) go before clean ones,
+ * and one clean snapshot older than a day always survives, so repeated /snapshot now calls or
+ * incidents cannot push out the last good restore point.
+ */
+export function retainedSnapshots<
+  T extends { id: string; created_at: string; origin?: string | null },
+>(rows: T[], now = Date.now(), limit = SNAPSHOT_RETENTION_COUNT): T[] {
+  const sorted = [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const settled = sorted.find(
+    (row) => row.origin !== 'incident' && now - Date.parse(row.created_at) >= DAY_MS,
+  );
+  const keep = new Set<string>([sorted[0]?.id, settled?.id].filter((id): id is string => !!id));
+  for (const pick of [sorted.filter((row) => row.origin !== 'incident'), sorted])
+    for (const row of pick) if (keep.size < limit) keep.add(row.id);
+  return sorted.filter((row) => keep.has(row.id));
+}
+
 export async function listGuildSnapshots(guildId: string): Promise<GuildSnapshotRecord[]> {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error('Supabase is not configured for snapshots.');
@@ -824,8 +971,8 @@ export async function listGuildSnapshots(guildId: string): Promise<GuildSnapshot
       encodeURIComponent(guildId) +
       '&select=id,created_at,byte_size,origin:snapshot->>origin&order=created_at.desc&limit=100',
   )) as GuildSnapshotRecord[];
-  if (rows.length > 7) {
-    const keep = rows.slice(0, 7);
+  if (rows.length > SNAPSHOT_RETENTION_COUNT) {
+    const keep = retainedSnapshots(rows);
     const keepIds = keep.map((row) => row.id).join(',');
     await db(
       'guild_snapshots?guild_id=eq.' + encodeURIComponent(guildId) + '&id=not.in.(' + keepIds + ')',
@@ -1567,6 +1714,15 @@ export async function applySecurityPresetFromWizard(
   }
   const requirementError = validateSecurityPresetTarget(guild, target);
   if (requirementError) throw new Error(requirementError);
+  // Same rule as the dashboard: presets do not touch the trust lists or rollback mode.
+  const weakened = weakenedAntiNukeProtections(latest.antiNuke, {
+    ...target.antiNuke,
+    trustedUserIds: [],
+    trustedRoleIds: [],
+    rollbackMode: latest.antiNuke.rollbackMode,
+  });
+  if (weakened.length && !(await canRestore(guild, actor.id)))
+    throw new Error(trustedAdminRequired(guild.preferredLocale));
   await db('rpc/apply_guild_security_preset', {
     method: 'POST',
     body: JSON.stringify({
@@ -1603,6 +1759,8 @@ function isMissingSecurityPresetSchemaError(error: unknown) {
   );
 }
 
+class InvalidDashboardInputError extends Error {}
+
 export function startDashboardServer(
   client: Client,
   port = Number(process.env.PORT ?? 3000),
@@ -1622,6 +1780,7 @@ export function startDashboardServer(
       if (req.method === 'GET' && url.pathname === '/dashboard') {
         const html = await readFile(new URL('../docs/dashboard-app.html', import.meta.url), 'utf8');
         res.writeHead(200, {
+          'Content-Security-Policy': dashboardPageCsp(html),
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
@@ -1933,7 +2092,7 @@ export function startDashboardServer(
             const value = data[key];
             if (value === undefined) return fallback;
             if (!Number.isSafeInteger(value) || (value as number) < min || (value as number) > max)
-              throw new Error('Invalid ' + key + ' value');
+              throw new InvalidDashboardInputError('Invalid ' + key + ' value');
             return value as number;
           };
           if (
@@ -2031,6 +2190,19 @@ export function startDashboardServer(
             json(res, 400, { error: 'Server name confirmation does not match' });
             return;
           }
+          if (current.value.user.id !== serverGuild.ownerId) {
+            json(res, 403, {
+              error: (req.headers['accept-language'] ?? '').toLowerCase().startsWith('es')
+                ? 'Solo el propietario del servidor puede borrar todos sus datos de Hexguard.'
+                : "Only the server owner can delete all of the server's Hexguard data.",
+            });
+            return;
+          }
+          await logPrivilegedAction(
+            serverGuild,
+            current.value.user.id,
+            'Deleted all Hexguard data for this server from the dashboard',
+          );
           const result = await deleteGuildData(id);
           json(res, 200, {
             ok: true,
@@ -2237,6 +2409,20 @@ export function startDashboardServer(
             const requirementError = validateSecurityPresetTarget(serverGuild, target);
             if (requirementError) {
               json(res, 409, { error: requirementError, changed: [] });
+              return;
+            }
+            // Presets do not touch the trust lists or rollback mode.
+            const weakened = weakenedAntiNukeProtections(latest.antiNuke, {
+              ...target.antiNuke,
+              trustedUserIds: [],
+              trustedRoleIds: [],
+              rollbackMode: latest.antiNuke.rollbackMode,
+            });
+            if (weakened.length && !(await canRestore(serverGuild, current.value.user.id))) {
+              json(res, 403, {
+                error: trustedAdminRequired(req.headers['accept-language']),
+                changed: [],
+              });
               return;
             }
             await db('rpc/apply_guild_security_preset', {
@@ -2725,6 +2911,7 @@ export function startDashboardServer(
               responseAction: row.response_action ?? 'none',
               quarantineRoleId: row.quarantine_role_id ?? null,
               timeoutMinutes: Number(row.timeout_minutes ?? 60),
+              rollbackMode: row.rollback_mode ?? 'cleanup_and_restore',
             },
             ownerId: serverGuild.ownerId,
             channels: serverGuild.channels.cache
@@ -2820,8 +3007,10 @@ export function startDashboardServer(
             return;
           }
           const data = await readBody(req);
+          // Fails with an error (and saves nothing) if the current settings cannot be read.
+          const previous = await loadCurrentAntiNukeSettings(id);
           const validation = validateAntiNukeSettings(
-            data,
+            { ...data, rollbackMode: data.rollbackMode ?? previous.rollbackMode },
             serverGuild,
             (req.headers['accept-language'] ?? 'en').toString(),
           );
@@ -2830,6 +3019,36 @@ export function startDashboardServer(
             return;
           }
           const value = validation.value;
+          const permanentTrusted = (await db(
+            'antinuke_trusted_users?guild_id=eq.' + id + '&expires_at=is.null&select=user_id',
+          )) as { user_id: string }[];
+          // Compared with permanent entries only: making a temporary trust permanent also counts.
+          const weakened = weakenedAntiNukeProtections(
+            previous,
+            value,
+            permanentTrusted.map((row) => row.user_id),
+          );
+          if (weakened.length && !(await canRestore(serverGuild, current.value.user.id))) {
+            json(res, 403, {
+              error: trustedAdminRequired(req.headers['accept-language']),
+              fields: weakened,
+            });
+            return;
+          }
+          // Same break-glass rule as /antinuke rollback-mode off.
+          if (
+            value.rollbackMode === 'off' &&
+            previous.rollbackMode !== 'off' &&
+            current.value.user.id !== serverGuild.ownerId
+          ) {
+            json(res, 403, {
+              error: (req.headers['accept-language'] ?? '').toLowerCase().startsWith('es')
+                ? 'Solo el propietario puede desactivar el rollback desde el panel. Un admin de confianza puede pedir su aprobación con /antinuke rollback-mode.'
+                : 'Only the owner can turn rollback off from the dashboard. A trusted admin can request approval with /antinuke rollback-mode.',
+              fields: ['rollbackMode'],
+            });
+            return;
+          }
           if (value.enabled) {
             const botMember = serverGuild.members.me;
             if (!botMember?.permissions.has(PermissionFlagsBits.ViewAuditLog)) {
@@ -2920,33 +3139,26 @@ export function startDashboardServer(
               }),
             });
           }
-          await db('antinuke_trusted_users?guild_id=eq.' + id + '&expires_at=is.null', {
-            method: 'DELETE',
-            headers: { Prefer: 'return=minimal' },
-          });
-          if (value.trustedUserIds.length) {
-            await db('antinuke_trusted_users', {
-              method: 'POST',
-              headers: { Prefer: 'return=minimal' },
-              body: JSON.stringify(
-                value.trustedUserIds.map((userId) => ({ guild_id: id, user_id: userId })),
-              ),
-            });
+          try {
+            // expires_at: null turns a temporary entry for a listed user into a permanent one.
+            await replaceGuildList(
+              'antinuke_trusted_users',
+              id,
+              'user_id',
+              value.trustedUserIds,
+              { expires_at: null },
+              '&expires_at=is.null',
+            );
+            await replaceGuildList('antinuke_trusted_roles', id, 'role_id', value.trustedRoleIds);
+          } finally {
+            antiNukeSettingsLoader.clear(id);
           }
-          await db('antinuke_trusted_roles?guild_id=eq.' + id, {
-            method: 'DELETE',
-            headers: { Prefer: 'return=minimal' },
-          });
-          if (value.trustedRoleIds.length) {
-            await db('antinuke_trusted_roles', {
-              method: 'POST',
-              headers: { Prefer: 'return=minimal' },
-              body: JSON.stringify(
-                value.trustedRoleIds.map((roleId) => ({ guild_id: id, role_id: roleId })),
-              ),
-            });
-          }
-          antiNukeSettingsLoader.clear(id);
+          if (weakened.length)
+            void logPrivilegedAction(
+              serverGuild,
+              current.value.user.id,
+              'Anti-nuke changed from the dashboard: ' + weakened.join(', '),
+            );
           await recordDashboardChange(
             id,
             current.value.user,
@@ -3033,21 +3245,24 @@ export function startDashboardServer(
             return;
           }
           const data = await readBody(req),
-            mods = { ...defaults, ...((data.modules as object) ?? {}) };
-          if (Object.values(mods).some((v) => typeof v !== 'boolean')) {
+            requested = (data.modules ?? {}) as Record<string, unknown>;
+          if (
+            typeof requested !== 'object' ||
+            Array.isArray(requested) ||
+            Object.entries(requested).some(
+              ([key, value]) => !Object.hasOwn(defaults, key) || typeof value !== 'boolean',
+            )
+          ) {
             json(res, 400, { error: 'Invalid module flags' });
             return;
           }
-          const logId =
-            data.log_channel_id === null
-              ? null
-              : typeof data.log_channel_id === 'string'
-                ? data.log_channel_id
-                : null;
+          const requestedLogId =
+            typeof data.log_channel_id === 'string' ? data.log_channel_id : null;
           if (
             data.log_channel_id !== undefined &&
             data.log_channel_id !== null &&
-            (!logId || !client.guilds.cache.get(id)?.channels.cache.get(logId)?.isTextBased())
+            (!requestedLogId ||
+              !client.guilds.cache.get(id)?.channels.cache.get(requestedLogId)?.isTextBased())
           ) {
             json(res, 400, { error: 'Log channel must be a text channel in this server' });
             return;
@@ -3072,6 +3287,14 @@ export function startDashboardServer(
             modules: defaults,
             audit_history_retention_days: DEFAULT_AUDIT_HISTORY_RETENTION_DAYS,
           };
+          // Fields left out of the request keep their saved value.
+          const logId: string | null =
+            data.log_channel_id === undefined ? (previous.log_channel_id ?? null) : requestedLogId;
+          const mods = {
+            ...defaults,
+            ...(previous.modules ?? {}),
+            ...requested,
+          } as typeof defaults;
           const retentionDays =
             data.audit_history_retention_days === undefined
               ? normalizeAuditHistoryRetentionDays(previous.audit_history_retention_days)
@@ -3148,6 +3371,10 @@ export function startDashboardServer(
       json(res, 404, { error: 'Not found' });
     } catch (error) {
       console.error('Dashboard API error:', error);
+      if (error instanceof InvalidDashboardInputError) {
+        json(res, 400, { error: error.message });
+        return;
+      }
       if (isMissingSecurityPresetSchemaError(error)) {
         json(res, 409, {
           error:

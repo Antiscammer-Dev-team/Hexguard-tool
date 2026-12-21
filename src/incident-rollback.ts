@@ -103,11 +103,7 @@ export function planIncidentRollback(input: {
     if (RESTORE_ACTIONS.has(entry.action)) {
       restore.push({
         ...entry,
-        changes: entry.changes.slice(0, 12).map((change) => ({
-          key: change.key,
-          old: compactAuditValue(change.old),
-          new: compactAuditValue(change.new),
-        })),
+        changes: compactChanges(entry.changes),
       });
     }
 
@@ -172,8 +168,51 @@ export function planIncidentRollback(input: {
 }
 
 const MAX_GUILDS = 100;
+/** Audited actors kept across all servers (one server with many moderators must not evict others). */
+const MAX_ACTORS = 1_000;
 const MAX_ENTRIES_PER_ACTOR = 100;
 const ENTRY_TTL_MS = 15 * 60_000;
+
+/** Values a restore depends on: cutting them would bring a private channel back as public. */
+const STRUCTURED_KEYS = new Set(['permission_overwrites', '$add', '$remove', 'available_tags']);
+const MAX_STRUCTURED_ITEMS = 100;
+const MAX_CHANGES_PER_ENTRY = 25;
+
+export function compactChanges(changes: readonly IncidentAuditChange[]): IncidentAuditChange[] {
+  const keep = (key: string, value: unknown) =>
+    STRUCTURED_KEYS.has(key) && Array.isArray(value) && value.length <= MAX_STRUCTURED_ITEMS
+      ? JSON.parse(JSON.stringify(value))
+      : compactAuditValue(value);
+  return changes.slice(0, MAX_CHANGES_PER_ENTRY).map((change) => ({
+    key: change.key,
+    old: keep(change.key, change.old),
+    new: keep(change.key, change.new),
+  }));
+}
+
+/**
+ * One record per target holding the value each property had before the FIRST change. An attacker
+ * who edits the same role twice (A → B → C) must be rolled back to A, not to B.
+ */
+export function originalValues(entries: readonly IncidentAuditRecord[]) {
+  const merged = new Map<string, IncidentAuditRecord>();
+  for (const entry of [...entries].sort((a, b) => a.createdTimestamp - b.createdTimestamp)) {
+    if (!entry.targetId) continue;
+    const known = merged.get(entry.targetId);
+    if (!known) {
+      merged.set(entry.targetId, { ...entry, changes: firstChanges(entry.changes) });
+      continue;
+    }
+    known.changes = firstChanges([...known.changes, ...entry.changes]);
+  }
+  return merged;
+}
+
+function firstChanges(changes: readonly IncidentAuditChange[]) {
+  const first = new Map<string, IncidentAuditChange>();
+  for (const change of changes) if (!first.has(change.key)) first.set(change.key, change);
+  return [...first.values()];
+}
 
 function compactAuditValue(value: unknown): unknown {
   if (
@@ -228,15 +267,11 @@ export class IncidentAuditJournal {
     );
     current.push({
       ...entry,
-      changes: entry.changes.slice(0, 12).map((change) => ({
-        key: change.key,
-        old: compactAuditValue(change.old),
-        new: compactAuditValue(change.new),
-      })),
+      changes: compactChanges(entry.changes),
     });
     this.records.delete(key);
     this.records.set(key, current.slice(-MAX_ENTRIES_PER_ACTOR));
-    while (this.records.size > MAX_GUILDS) {
+    while (this.records.size > MAX_ACTORS) {
       const oldest = this.records.keys().next().value;
       if (oldest) this.records.delete(oldest);
       else break;
@@ -540,6 +575,16 @@ export type IncidentRestoreReport = RestoreReport & {
  * Deleted channels/roles that are missing from the restore point (created after it) are rebuilt
  * from the actor's own delete audit entries, whose "old" values carry the full object.
  */
+/** Unknown previous permissions: bring the channel back hidden rather than public. */
+function hiddenFromEveryone(guildId: string) {
+  return {
+    id: guildId,
+    type: 0,
+    allow: '0',
+    deny: PermissionFlagsBits.ViewChannel.toString(),
+  };
+}
+
 export function withAuditDeletionFallback(
   snapshot: GuildStructureSnapshot,
   plan: IncidentRollbackPlan,
@@ -571,7 +616,9 @@ export function withAuditDeletionFallback(
         topic: typeof topic === 'string' ? topic : null,
         slowmode: typeof slowmode === 'number' ? slowmode : 0,
         nsfw: typeof nsfw === 'boolean' ? nsfw : false,
-        overwrites: [],
+        overwrites: Array.isArray(old(entry, 'permission_overwrites'))
+          ? [] // restoreIncidentStructure reads the exact list from the audit entry
+          : [hiddenFromEveryone(plan.guildId)],
       });
     }
     if (
@@ -683,7 +730,22 @@ export async function restoreIncidentStructure(
       snapshot = null;
     }
   }
-  if (snapshot) snapshot = withAuditDeletionFallback(snapshot, plan);
+  if (snapshot) {
+    const known = new Set(snapshot.channels.map((channel) => channel.id));
+    for (const entry of plan.restore)
+      if (
+        entry.action === RestoreAuditLogEvent.ChannelDelete &&
+        entry.targetId &&
+        !known.has(entry.targetId) &&
+        !Array.isArray(entry.changes.find((c) => c.key === 'permission_overwrites')?.old)
+      )
+        report.failures.push(
+          'channel ' +
+            String(entry.changes.find((c) => c.key === 'name')?.old ?? entry.targetId) +
+            ': previous permissions are unknown, so it was restored hidden from @everyone',
+        );
+    snapshot = withAuditDeletionFallback(snapshot, plan);
+  }
   if (!snapshot) {
     report.failures.push(
       'No pre-incident structure snapshot is available; structure restoration was skipped.',
@@ -747,23 +809,19 @@ export async function restoreIncidentStructure(
 
   const beforeValue = (entry: IncidentAuditRecord | undefined, key: string) =>
     entry?.changes.find((change) => change.key === key)?.old;
-  const channelEntries = new Map(
-    plan.restore
-      .filter(
-        (entry) =>
-          entry.action === RestoreAuditLogEvent.ChannelDelete ||
-          entry.action === RestoreAuditLogEvent.ChannelUpdate,
-      )
-      .map((entry) => [entry.targetId, entry]),
+  const channelEntries = originalValues(
+    plan.restore.filter(
+      (entry) =>
+        entry.action === RestoreAuditLogEvent.ChannelDelete ||
+        entry.action === RestoreAuditLogEvent.ChannelUpdate,
+    ),
   );
-  const roleEntries = new Map(
-    plan.restore
-      .filter(
-        (entry) =>
-          entry.action === RestoreAuditLogEvent.RoleDelete ||
-          entry.action === RestoreAuditLogEvent.RoleUpdate,
-      )
-      .map((entry) => [entry.targetId, entry]),
+  const roleEntries = originalValues(
+    plan.restore.filter(
+      (entry) =>
+        entry.action === RestoreAuditLogEvent.RoleDelete ||
+        entry.action === RestoreAuditLogEvent.RoleUpdate,
+    ),
   );
   const directChannels = snapshot.channels
     .filter((channel) => channelIds.has(channel.id))
@@ -792,6 +850,8 @@ export async function restoreIncidentStructure(
       const oldTopic = beforeValue(entry, 'topic');
       const oldSlowmode = beforeValue(entry, 'rate_limit_per_user');
       const oldNsfw = beforeValue(entry, 'nsfw');
+      const oldBitrate = beforeValue(entry, 'bitrate');
+      const oldUserLimit = beforeValue(entry, 'user_limit');
       return {
         ...channel,
         name: typeof oldName === 'string' ? oldName : channel.name,
@@ -802,6 +862,8 @@ export async function restoreIncidentStructure(
         topic: oldTopic === null || typeof oldTopic === 'string' ? oldTopic : channel.topic,
         slowmode: typeof oldSlowmode === 'number' ? oldSlowmode : channel.slowmode,
         nsfw: typeof oldNsfw === 'boolean' ? oldNsfw : channel.nsfw,
+        ...(typeof oldBitrate === 'number' ? { bitrate: oldBitrate } : {}),
+        ...(typeof oldUserLimit === 'number' ? { user_limit: oldUserLimit } : {}),
         overwrites,
       };
     });
@@ -964,6 +1026,10 @@ export async function restoreIncidentStructure(
       };
       if ('topic' in channel) edit.topic = wanted.topic;
       if ('rateLimitPerUser' in channel) edit.rateLimitPerUser = wanted.slowmode;
+      if ('bitrate' in channel && wanted.bitrate)
+        edit.bitrate = Math.min(wanted.bitrate, guild.maximumBitrate);
+      if ('userLimit' in channel && wanted.user_limit !== undefined)
+        edit.userLimit = wanted.user_limit;
       if ('setParent' in channel) {
         edit.parent = wanted.parent_id
           ? (channelMap.get(wanted.parent_id) ?? wanted.parent_id)
@@ -1041,11 +1107,12 @@ export async function restoreIncidentStructure(
   if (guildKeys.size) {
     const settings = snapshot.settings;
     const guildBefore = new Map<string, unknown>();
-    for (const entry of plan.restore.filter(
-      (item) => item.action === RestoreAuditLogEvent.GuildUpdate,
-    )) {
-      for (const change of entry.changes) guildBefore.set(change.key, change.old);
-    }
+    // Earliest value wins; `undefined` (not set before, or an undo) falls back to the snapshot.
+    for (const entry of originalValues(
+      plan.restore.filter((item) => item.action === RestoreAuditLogEvent.GuildUpdate),
+    ).values())
+      for (const change of entry.changes)
+        if (change.old !== undefined) guildBefore.set(change.key, change.old);
     const source: Record<string, unknown> = {
       name: guildBefore.has('name') ? guildBefore.get('name') : settings.name,
       verification_level: guildBefore.has('verification_level')
@@ -1238,7 +1305,22 @@ export async function undoIncidentRollback(
       guild,
       {
         ...rawPlan,
-        restore: [...rawPlan.restore, ...extraRestore],
+        // Undo goes back to the post-incident snapshot. Resources the attacker deleted must stay
+        // deleted (their restored copies were just removed), and the audit log's "before" values
+        // are the state being undone, so only the keys are kept.
+        restore: [
+          ...rawPlan.restore
+            .filter(
+              (entry) =>
+                entry.action !== RestoreAuditLogEvent.ChannelDelete &&
+                entry.action !== RestoreAuditLogEvent.RoleDelete,
+            )
+            .map((entry) => ({
+              ...entry,
+              changes: entry.changes.map((change) => ({ key: change.key })),
+            })),
+          ...extraRestore,
+        ],
         memberRoleChanges: reverseMembers,
       },
       postSnapshot,

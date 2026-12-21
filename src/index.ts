@@ -1,4 +1,8 @@
-import { handleModerationCommand, takeBotActionAttribution } from './moderation.js';
+import {
+  checksOwnPermissions,
+  handleModerationCommand,
+  takeBotActionAttribution,
+} from './moderation.js';
 import { deleteExpiredModCases } from './moderation-store.js';
 import { startModerationExpirySweeper } from './moderation-expiry.js';
 import { handleModAppealInteraction, installModerationNotices } from './moderation-notices.js';
@@ -59,11 +63,13 @@ import {
   updateAntiNukeCase,
   getAntiNukeCase,
   getAntiNukeCaseById,
+  onAntiNukeUnprotected,
   addAntiNukeTrustedUser,
   deleteExpiredAntiNukeCases,
   clearGuildDeparture,
   markGuildDeparture,
   purgeDepartedGuilds,
+  recordMissedDepartures,
   purgeExpiredRetentionData,
   getGhostPingSettings,
   saveGhostPingSettings,
@@ -218,7 +224,13 @@ import { handleSnapshotRestoreButton } from './snapshot-restore.js';
 import { canRestore, handleDelegateCommand, logPrivilegedAction } from './restore-delegates.js';
 import { restoreIncidentStructure, undoIncidentRollback } from './incident-rollback.js';
 import { getGuildSnapshot } from './dashboard-api.js';
-import { incidentAuditJournal, runIncidentRollback } from './incident-rollback-runner.js';
+import {
+  claimRollbackAction,
+  incidentAuditJournal,
+  releaseRollbackAction,
+  runIncidentRollback,
+  withGuildRollbackLock,
+} from './incident-rollback-runner.js';
 import { limitsFor } from './plans.js';
 import { isPro, syncEntitlement } from './entitlements.js';
 import {
@@ -330,9 +342,14 @@ client.once(Events.ClientReady, async (c) => {
     void purgeExpiredRetentionData().catch((error) => {
       console.error('Bounded data retention purge failed:', error);
     });
-    void purgeDepartedGuilds((guildId) => c.guilds.cache.has(guildId)).catch((error) => {
-      console.error('Departed-server data purge failed:', error);
-    });
+    const isMember = (guildId: string) => c.guilds.cache.has(guildId);
+    // Servers that removed Hexguard while it was offline never emitted GuildDelete.
+    void (c.guilds.cache.size ? recordMissedDepartures(isMember) : Promise.resolve())
+      .catch((error) => console.error('Missed server departures could not be recorded:', error))
+      .then(() => purgeDepartedGuilds(isMember))
+      .catch((error) => {
+        console.error('Departed-server data purge failed:', error);
+      });
   };
   runRetentionPurges();
   setInterval(runRetentionPurges, 6 * 60 * 60 * 1000).unref();
@@ -2687,17 +2704,35 @@ client.on(Events.InteractionCreate, async (i) => {
         });
         return;
       }
+      if (!claimRollbackAction(caseId!)) {
+        await i.reply({
+          content: 'A restore or undo for this case is already running.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
       await i.deferUpdate();
       try {
+        // Another click may have finished between loading the case and claiming it.
+        const fresh = await getAntiNukeCase(caseId!, caseGuild.id);
+        if (
+          (
+            (fresh?.undo_data as Record<string, unknown> | null)?.incidentRollback as
+              Record<string, unknown> | undefined
+          )?.appliedRestoreAt
+        )
+          throw new Error('This restore was already applied.');
         const snapshotId =
           typeof data.preIncidentSnapshotId === 'string' ? data.preIncidentSnapshotId : null;
         const snapshot = snapshotId
           ? await getGuildSnapshot(caseGuild.id, snapshotId).catch(() => null)
           : null;
-        const report = await restoreIncidentStructure(
-          caseGuild,
-          data.plan as Parameters<typeof restoreIncidentStructure>[1],
-          snapshot?.snapshot ?? null,
+        const report = await withGuildRollbackLock(caseGuild.id, () =>
+          restoreIncidentStructure(
+            caseGuild,
+            data.plan as Parameters<typeof restoreIncidentStructure>[1],
+            snapshot?.snapshot ?? null,
+          ),
         );
         await updateAntiNukeCase(caseId!, {
           undo_data: {
@@ -2728,6 +2763,8 @@ client.on(Events.InteractionCreate, async (i) => {
             'Restore failed: ' + (error instanceof Error ? error.message : 'Discord API error'),
           flags: MessageFlags.Ephemeral,
         });
+      } finally {
+        releaseRollbackAction(caseId!);
       }
       return;
     }
@@ -2754,11 +2791,19 @@ client.on(Events.InteractionCreate, async (i) => {
         });
         return;
       }
+      if (undoData?.incidentRollbackUndo || !claimRollbackAction(caseId!)) {
+        await i.reply({
+          content: undoData?.incidentRollbackUndo
+            ? 'This rollback was already undone.'
+            : 'A restore or undo for this case is already running.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
       await i.deferUpdate();
       try {
-        const result = await undoIncidentRollback(
-          caseGuild,
-          rollbackData as Record<string, unknown>,
+        const result = await withGuildRollbackLock(caseGuild.id, () =>
+          undoIncidentRollback(caseGuild, rollbackData as Record<string, unknown>),
         );
         const report = result.restored;
         const nonRestorable = result.nonRestorable.length
@@ -3063,7 +3108,11 @@ client.on(Events.InteractionCreate, async (i) => {
     await handleFoundingCommand(i);
     return;
   }
-  if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+  // /ban, /kick, /timeout, /unban and /case check Hexguard mod roles on their own.
+  if (
+    !checksOwnPermissions(i.commandName) &&
+    !i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
+  ) {
     await i.reply({
       content: i.locale.toLowerCase().startsWith('es')
         ? 'Necesitas el permiso Gestionar servidor.'
@@ -3899,6 +3948,23 @@ setInterval(() => {
   for (const [id, s] of dmUndoPlans) if (now - s.createdAt > DM_SESSION_TTL) dmUndoPlans.delete(id);
 }, 60_000).unref();
 startDashboardServer(client);
+const unprotectedNotices = new Map<string, number>();
+onAntiNukeUnprotected((guildId) => {
+  console.error('Anti-nuke is OFF for guild ' + guildId + ': its settings cannot be loaded.');
+  if (Date.now() - (unprotectedNotices.get(guildId) ?? 0) < 60 * 60_000) return;
+  unprotectedNotices.set(guildId, Date.now());
+  const guild = client.guilds.cache.get(guildId);
+  const channel = guild?.channels.cache.find((c) => c.name === 'hex-logs');
+  if (!guild || !channel?.isTextBased()) return;
+  void channel
+    .send({
+      content: guild.preferredLocale.toLowerCase().startsWith('es')
+        ? '⚠️ Hexguard no puede leer su configuración ahora mismo. Si usas Anti-nuke, está desactivado hasta que vuelva el almacenamiento.'
+        : '⚠️ Hexguard cannot read its settings right now. If you use Anti-nuke, it is off until storage is back.',
+      allowedMentions: { parse: [] },
+    })
+    .catch(() => undefined);
+});
 registerRaidProtection(client);
 registerBanEvasion(client);
 registerMessageFloodProtection(client);

@@ -47,6 +47,7 @@ async function db(path: string, init: RequestInit = {}) {
     key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key) return null;
   const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     headers: {
       apikey: key,
