@@ -154,10 +154,19 @@ export async function handleSocQueueCommand(i: ChatInputCommandInteraction): Pro
         return true;
       }
       const settings = await getTicketSettings(i.guild.id);
-      if (settings.soc_queue_channel_id && settings.soc_queue_channel_id !== channel.id) {
+      // A disabled queue or a deleted channel must not block choosing a new one.
+      const currentQueue =
+        settings.soc_queue_enabled &&
+        settings.soc_queue_channel_id &&
+        settings.soc_queue_channel_id !== channel.id
+          ? await i.guild.channels
+              .fetch(settings.soc_queue_channel_id)
+              .catch((error) => (isMissingDiscordResource(error) ? null : 'unknown'))
+          : null;
+      if (currentQueue) {
         await replyWarn(i, {
-          en: 'A different SOC queue channel is already configured. Reuse it so existing case cards can be retained for 45 days.',
-          es: 'Ya hay configurado otro canal para la cola del SOC. Reutilízalo para conservar las tarjetas de casos existentes durante 45 días.',
+          en: 'A different SOC queue channel is already configured. Reuse it so existing case cards can be retained for 45 days, or run /soc-queue disable first.',
+          es: 'Ya hay configurado otro canal para la cola del SOC. Reutilízalo para conservar las tarjetas de casos existentes durante 45 días o ejecuta antes /soc-queue disable.',
         });
         return true;
       }
@@ -291,19 +300,23 @@ export async function handleSocQueueButton(i: ButtonInteraction) {
     }
     const allRoles = await i.guild.roles.fetch();
     const administratorRoleIds = allRoles
-      .filter((role) => role.permissions.has(PermissionFlagsBits.Administrator))
+      // Bot roles cannot be staff roles, and their only member is the bot itself.
+      .filter((role) => !role.managed && role.permissions.has(PermissionFlagsBits.Administrator))
       .map((role) => role.id);
     if (hasUnconfiguredAdministratorRole(administratorRoleIds, settings.staff_role_ids)) {
       throw new Error(
         'Add every Administrator role to the configured ticket staff roles. Discord Administrator bypasses channel visibility overwrites.',
       );
     }
-    for (const overwrite of channel.permissionOverwrites.cache.values()) {
-      if (!isSocQueuePrincipalAllowed(overwrite.id, i.guild.id, bot.id, settings.staff_role_ids)) {
-        await channel.permissionOverwrites.edit(overwrite.id, { ViewChannel: false });
-      }
-    }
-    await channel.permissionOverwrites.edit(i.guild.id, { ViewChannel: false });
+    // Hexguard and staff first: once @everyone is denied, a bot without its own overwrite can no
+    // longer see the channel to finish the setup.
+    await channel.permissionOverwrites.edit(bot.id, {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true,
+      EmbedLinks: true,
+      ManageMessages: true,
+    });
     for (const role of roles) {
       await channel.permissionOverwrites.edit(role!.id, {
         ViewChannel: true,
@@ -312,13 +325,12 @@ export async function handleSocQueueButton(i: ButtonInteraction) {
         EmbedLinks: true,
       });
     }
-    await channel.permissionOverwrites.edit(bot.id, {
-      ViewChannel: true,
-      SendMessages: true,
-      ReadMessageHistory: true,
-      EmbedLinks: true,
-      ManageMessages: true,
-    });
+    for (const overwrite of channel.permissionOverwrites.cache.values()) {
+      if (!isSocQueuePrincipalAllowed(overwrite.id, i.guild.id, bot.id, settings.staff_role_ids)) {
+        await channel.permissionOverwrites.edit(overwrite.id, { ViewChannel: false });
+      }
+    }
+    await channel.permissionOverwrites.edit(i.guild.id, { ViewChannel: false });
     await setSocQueueChannel(i.guild.id, channel.id);
     await syncSocQueuePanel(i.guild).catch((error) => {
       console.error('SOC queue metrics panel could not be initialized:', error);
@@ -488,6 +500,7 @@ async function updateSocQueueSettings(
       '/rest/v1/tickets_settings?guild_id=eq.' +
       encodeURIComponent(guildId),
     {
+      signal: AbortSignal.timeout(10_000),
       method: 'PATCH',
       headers: {
         apikey: key,

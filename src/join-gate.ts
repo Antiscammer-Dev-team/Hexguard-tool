@@ -150,6 +150,7 @@ async function db(path: string, init: RequestInit = {}) {
     throw new Error('Supabase service-role configuration is required for Join Gate.');
   }
   const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     headers: {
       apikey: key,
@@ -176,6 +177,20 @@ async function getSettings(guildId: string): Promise<Settings | null> {
     'join_gate_settings?guild_id=eq.' + encodeURIComponent(guildId) + '&select=*',
   )) as Settings[];
   return rows[0] ?? null;
+}
+
+/** For events: storage trouble must not open the gate, so the last settings read are used. */
+const lastSettings = new Map<string, Settings | null>();
+async function getSettingsOrLast(guildId: string) {
+  try {
+    const settings = await getSettings(guildId);
+    lastSettings.set(guildId, settings);
+    return settings;
+  } catch (error) {
+    if (!lastSettings.has(guildId)) throw error;
+    console.error('Join Gate settings could not be read; using the last known ones:', error);
+    return lastSettings.get(guildId) ?? null;
+  }
 }
 
 async function saveSettings(settings: Settings) {
@@ -265,6 +280,11 @@ async function processTimeouts(client: Client) {
         await removePending(settings.guild_id, entry.user_id).catch(() => undefined);
         continue;
       }
+      if (!member.roles.cache.has(settings.pending_role_id)) {
+        // Already verified (or let in by a moderator).
+        await removePending(settings.guild_id, entry.user_id).catch(() => undefined);
+        continue;
+      }
       await alertTimeout(member, settings);
       if (shouldKickOnJoinGateTimeout(settings) && member.id !== guild.ownerId) {
         const bot = guild.members.me ?? (await guild.members.fetchMe());
@@ -293,7 +313,7 @@ export function registerJoinGate(client: Client) {
   client.on(Events.GuildMemberAdd, async (member) => {
     if (member.user.bot) return;
     try {
-      const settings = await getSettings(member.guild.id);
+      const settings = await getSettingsOrLast(member.guild.id);
       if (!settings?.enabled) return;
       const recentJoins = recordJoin(member.guild.id);
       const score = joinRiskScore({
@@ -318,7 +338,10 @@ export function registerJoinGate(client: Client) {
         return;
       }
       await member.roles.add(role, 'Join Gate: member awaiting button verification');
-      await addPending(member.guild.id, member.id);
+      // Without the row only the timeout is lost; the member still needs the button to get in.
+      await addPending(member.guild.id, member.id).catch((error) =>
+        console.error('Join Gate pending member could not be saved:', error),
+      );
       await channel.send({
         content:
           '<@' +
@@ -354,7 +377,7 @@ export function registerJoinGate(client: Client) {
 
 export async function handleJoinGateButton(i: ButtonInteraction) {
   if (!i.guild || !i.customId.startsWith('joingate:verify:')) return;
-  const settings = await getSettings(i.guild.id);
+  const settings = await getSettingsOrLast(i.guild.id);
   if (!settings?.enabled || settings.guild_id !== i.guild.id) {
     await i.reply({
       content: 'Verification is currently unavailable.',
@@ -379,8 +402,23 @@ export async function handleJoinGateButton(i: ButtonInteraction) {
   }
   if (settings.modal_challenge) {
     const key = i.guild.id + ':' + member.id;
-    const challenge = makeChallenge();
     const previous = challenges.get(key);
+    if (
+      previous &&
+      previous.expiresAt > Date.now() &&
+      previous.fails >= JOIN_GATE_MAX_CHALLENGE_FAILS
+    ) {
+      await i.reply({
+        content: i.locale.toLowerCase().startsWith('es')
+          ? 'Demasiados intentos fallidos. Prueba otra vez <t:' +
+            Math.ceil(previous.expiresAt / 1000) +
+            ':R>.'
+          : 'Too many wrong answers. Try again <t:' + Math.ceil(previous.expiresAt / 1000) + ':R>.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    const challenge = makeChallenge();
     challenges.set(key, {
       answer: challenge.answer,
       fails: previous && previous.expiresAt > Date.now() ? previous.fails : 0,
@@ -406,63 +444,76 @@ export async function handleJoinGateButton(i: ButtonInteraction) {
     );
     return;
   }
-  await completeVerification(member, settings);
-  await i.reply({ content: 'Verification complete. Welcome!', flags: MessageFlags.Ephemeral });
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  await i.editReply(
+    (await completeVerification(member, settings))
+      ? 'Verification complete. Welcome!'
+      : VERIFICATION_FAILED,
+  );
 }
 
+const VERIFICATION_FAILED =
+  'Hexguard could not remove the Pending role. Ask a moderator for help. / Hexguard no pudo quitar el rol Pending. Pide ayuda a un moderador.';
 async function completeVerification(member: GuildMember, settings: Settings) {
-  await member.roles.remove(settings.pending_role_id, 'Join Gate: member completed verification');
-  await removePending(member.guild.id, member.id);
+  try {
+    await member.roles.remove(settings.pending_role_id, 'Join Gate: member completed verification');
+  } catch (error) {
+    console.error('Join Gate could not remove the Pending role in ' + member.guild.id, error);
+    return false;
+  }
+  // The member is in; a leftover row is dropped by the timeout sweep.
+  await removePending(member.guild.id, member.id).catch(() => undefined);
+  return true;
 }
 
 export async function handleJoinGateModal(i: ModalSubmitInteraction) {
   if (!i.guild || !i.customId.startsWith('joingate:challenge:')) return;
   const es = i.locale.toLowerCase().startsWith('es');
-  const settings = await getSettings(i.guild.id);
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  const settings = await getSettingsOrLast(i.guild.id);
   const member = await i.guild.members.fetch(i.user.id).catch(() => null);
   if (!settings?.enabled || !member || !member.roles.cache.has(settings.pending_role_id)) {
-    await i.reply({
+    await i.editReply({
       content: es ? 'No hay nada que verificar.' : 'There is nothing to verify.',
-      flags: MessageFlags.Ephemeral,
     });
     return;
   }
   const key = i.guild.id + ':' + member.id;
   const entry = challenges.get(key);
-  if (!entry || entry.expiresAt < Date.now()) {
-    await i.reply({
+  if (!entry || entry.expiresAt < Date.now() || entry.fails >= JOIN_GATE_MAX_CHALLENGE_FAILS) {
+    await i.editReply({
       content: es
         ? 'La pregunta ha caducado. Pulsa el botón otra vez.'
         : 'The question expired. Press the button again.',
-      flags: MessageFlags.Ephemeral,
     });
     return;
   }
   if (isChallengeAnswerCorrect(entry.answer, i.fields.getTextInputValue('answer'))) {
     challenges.delete(key);
-    await completeVerification(member, settings);
-    await i.reply({
-      content: es ? 'Verificado. ¡Bienvenido!' : 'Verification complete. Welcome!',
-      flags: MessageFlags.Ephemeral,
-    });
+    const verified = await completeVerification(member, settings);
+    await i.editReply(
+      !verified
+        ? VERIFICATION_FAILED
+        : es
+          ? 'Verificado. ¡Bienvenido!'
+          : 'Verification complete. Welcome!',
+    );
     return;
   }
   entry.fails += 1;
   if (entry.fails < JOIN_GATE_MAX_CHALLENGE_FAILS) {
-    await i.reply({
+    await i.editReply({
       content:
         (es ? 'Respuesta incorrecta. Intentos restantes: ' : 'Wrong answer. Attempts left: ') +
         (JOIN_GATE_MAX_CHALLENGE_FAILS - entry.fails) +
         (es ? '. Pulsa el botón otra vez.' : '. Press the button again.'),
-      flags: MessageFlags.Ephemeral,
     });
     return;
   }
-  challenges.delete(key);
+  // Kept until it expires, so pressing the button again does not give three fresh attempts.
   const kick = shouldKickOnJoinGateTimeout(settings) && member.id !== i.guild.ownerId;
-  await i.reply({
+  await i.editReply({
     content: es ? 'Has fallado la verificación.' : 'Verification failed.',
-    flags: MessageFlags.Ephemeral,
   });
   if (kick && member.kickable) {
     await member.kick('Join Gate: failed the verification question 3 times').catch(() => undefined);

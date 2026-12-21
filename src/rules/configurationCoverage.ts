@@ -467,14 +467,12 @@ export const configurationCoverage: Rule = {
         if (overwrite?.deny.includes('ViewChannel') || overwrite?.deny.includes('SendMessages'))
           return false;
         const visible =
-          overwrite?.allow.includes('ViewChannel') ??
-          everyone?.permissions.includes('ViewChannel') ??
-          true;
-        const writable = overwrite?.deny.includes('SendMessages')
-          ? false
-          : (overwrite?.allow.includes('SendMessages') ??
-            everyone?.permissions.includes('SendMessages') ??
-            false);
+          // An overwrite that does not mention the permission inherits it from the @everyone role.
+          overwrite?.allow.includes('ViewChannel') ||
+          (everyone?.permissions.includes('ViewChannel') ?? true);
+        const writable =
+          overwrite?.allow.includes('SendMessages') ||
+          (everyone?.permissions.includes('SendMessages') ?? false);
         return visible && writable;
       });
     if (exposed.length) {

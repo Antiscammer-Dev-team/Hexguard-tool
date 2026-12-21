@@ -228,8 +228,8 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
   } catch {
     await i.editReply({
       content: spanish
-        ? 'No se pudo leer la configuración de seguridad. Comprueba que Quest haya aplicado las migraciones SQL necesarias. No se ha cambiado nada.'
-        : 'The security configuration could not be read. Check that Quest has applied the required SQL migrations. Nothing was changed.',
+        ? 'No se pudo leer la configuración de seguridad. Comprueba que quien aloja el bot haya aplicado las migraciones SQL necesarias. No se ha cambiado nada.'
+        : 'The security configuration could not be read. Check that the bot host has applied the required SQL migrations. Nothing was changed.',
       components: [],
     });
     return;

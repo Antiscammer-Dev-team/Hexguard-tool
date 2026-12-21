@@ -37,6 +37,7 @@ async function db(path: string, init: RequestInit = {}) {
   if (!base || !key)
     throw new Error('Supabase service-role configuration is required for counter baselines.');
   const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     headers: {
       apikey: key,

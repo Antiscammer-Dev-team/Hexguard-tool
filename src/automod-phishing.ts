@@ -112,6 +112,7 @@ async function db(path: string, init: RequestInit = {}) {
     throw new Error('Supabase service-role configuration is required for AutoMod Phishing.');
   }
   const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     headers: {
       apikey: key,

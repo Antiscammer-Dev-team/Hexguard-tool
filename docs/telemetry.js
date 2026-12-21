@@ -43,6 +43,7 @@
       tracesSampleRate: 0.1,
       sendDefaultPii: false,
       beforeSend: (event) => scrub(event),
+      beforeSendTransaction: (event) => scrub(event),
       beforeBreadcrumb: (breadcrumb) => scrub(breadcrumb),
     });
   });
@@ -52,6 +53,8 @@
   window.posthog.init(POSTHOG_KEY, {
     api_host: 'https://eu.i.posthog.com',
     persistence: 'memory',
+    // Clicks would send button and server names as text.
+    autocapture: false,
     disable_session_recording: true,
     capture_pageview: true,
     respect_dnt: true,

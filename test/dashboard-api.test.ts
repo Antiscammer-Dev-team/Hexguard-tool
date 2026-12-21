@@ -375,7 +375,7 @@ describe('server data deletion', () => {
     const realFetch = globalThis.fetch;
     const client = new Client({ intents: [] });
     const guildId = '123';
-    client.guilds.cache.set(guildId, { id: guildId, name: 'Test server' } as never);
+    client.guilds.cache.set(guildId, { id: guildId, name: 'Test server', ownerId: 'user-1' } as never);
     vi.stubEnv('SESSION_SECRET', 'test-session-secret');
     vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-turnstile-secret');
     vi.stubEnv('CLIENT_ID', 'test-client');
@@ -464,7 +464,6 @@ describe('server data deletion', () => {
       expect(deleted.status).toBe(200);
       const body = (await deleted.json()) as { deletedTables: string[]; skippedTables: string[] };
       expect(body.deletedTables).toEqual([
-        'guild_departures',
         'ban_evasion_signals', 'ban_evasion_settings', 'restore_delegates',
         'ghost_ping_settings', 'antinuke_counter_samples', 'antinuke_trusted_roles', 'raid_settings', 'raid_lockdowns', 'raid_events',
         'guild_security_presets', 'bot_screening_settings', 'bot_screening_cases', 'security_playbooks', 'antinuke_cases',
@@ -475,6 +474,7 @@ describe('server data deletion', () => {
         'guild_snapshot_settings',
         'tickets_cases', 'tickets_departments', 'tickets_settings',
         'audit_history', 'guild_settings',
+        'guild_departures', // last, so a purge that fails halfway is retried
       ]);
       expect(body.skippedTables).toEqual([
         'antinuke_trusted_users', 'antinuke_settings', 'dashboard_change_history',

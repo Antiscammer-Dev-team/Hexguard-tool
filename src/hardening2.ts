@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -379,7 +380,7 @@ export async function requireOwnerApproval(
     await apply();
     return true;
   }
-  const id = Math.random().toString(36).slice(2, 10);
+  const id = randomUUID();
   pending.set(id, { guildId: guild.id, actorId: i.user.id, at: Date.now(), apply });
   setTimeout(() => pending.delete(id), 10 * 60_000).unref();
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(

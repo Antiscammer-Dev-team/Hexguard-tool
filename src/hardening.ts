@@ -231,7 +231,10 @@ async function containMassMention(guild: Guild, message: Message, burst: Message
       done.push('webhook handled');
     } else {
       const member = await guild.members.fetch(authorId).catch(() => null);
-      if (member?.moderatable) {
+      // The server-wide counter can trip on someone's only ping: established members who are not
+      // repeating themselves lose the message but are not timed out.
+      const newcomer = Date.now() - (member?.joinedTimestamp ?? 0) < 24 * 60 * 60_000;
+      if (member?.moderatable && (count >= 2 || newcomer)) {
         await member
           .timeout(10 * 60_000, 'Hexguard: mass-mention burst (' + count + ' in 30s)')
           .then(() => done.push('10 min timeout'))

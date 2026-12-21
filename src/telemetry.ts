@@ -61,6 +61,8 @@ export function initializeSentry(env: NodeJS.ProcessEnv = process.env): boolean 
     tracesSampleRate: 0.1,
     sendDefaultPii: false,
     beforeSend: (event) => scrubTelemetryData(event, discordToken),
+    // Performance traces carry API paths and database URLs with server and user IDs.
+    beforeSendTransaction: (event) => scrubTelemetryData(event, discordToken),
     beforeBreadcrumb: (breadcrumb) => scrubTelemetryData(breadcrumb, discordToken),
     integrations: (defaults) =>
       defaults.filter(

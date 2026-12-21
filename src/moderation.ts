@@ -37,6 +37,12 @@ import {
 } from './moderation-store.js';
 
 export const MODERATION_COMMANDS = ['ban', 'kick', 'timeout', 'unban', 'case', 'modroles'] as const;
+/** Commands that check mod roles themselves, so the global Manage Server gate must let them pass. */
+export function checksOwnPermissions(commandName: string) {
+  return (
+    commandName !== 'modroles' && (MODERATION_COMMANDS as readonly string[]).includes(commandName)
+  );
+}
 export const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1000;
 export const MAX_TEMP_BAN_MS = 365 * 24 * 60 * 60 * 1000;
 export const MIN_TEMP_BAN_MS = 60 * 1000;
@@ -734,6 +740,17 @@ async function handleModRoles(
     return false;
   }
   if (sub === 'add') {
+    // A mod role can ban through Hexguard, so Manage Server alone must not hand it out.
+    if (i.user.id !== guild.ownerId && !actor?.permissions.has(PermissionFlagsBits.Administrator)) {
+      await reply(
+        i,
+        emoji('no') +
+          (es
+            ? ' Solo el dueño o un administrador puede añadir un rol de mod.'
+            : ' Only the owner or an administrator can add a mod role.'),
+      );
+      return false;
+    }
     const result = await addModRole(guild.id, role.id, i.user.id);
     const text: Record<typeof result, [string, string]> = {
       added: [

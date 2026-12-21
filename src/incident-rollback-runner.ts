@@ -19,6 +19,7 @@ import {
   IncidentAuditJournal,
   cleanupIncidentMessages,
   cleanupIncidentResources,
+  compactChanges,
   planIncidentRollback,
   restoreIncidentStructure,
 } from './incident-rollback.js';
@@ -134,23 +135,56 @@ export function runIncidentRollback(
   inputResult: AntiNukeActionResult,
   options: IncidentRollbackOptions = {},
 ): Promise<AntiNukeActionResult> {
-  return withGuildRollbackLock(guild.id, () =>
-    withRollbackTimeout(
+  return runLockedWithReportTimeout(
+    guild.id,
+    () =>
       runIncidentRollbackUnlocked(guild, executorId, caseRecord, settings, inputResult, options),
-      ROLLBACK_TIMEOUT_MS,
-      () => ({
-        ...inputResult,
-        reason:
-          inputResult.reason +
-          ' Automatic rollback did not finish within ' +
-          ROLLBACK_TIMEOUT_MS / 1000 +
-          ' s; the server lock was released. Check the case and use a manual restore if needed.',
-      }),
-    ),
+    ROLLBACK_TIMEOUT_MS,
+    () => ({
+      ...inputResult,
+      reason:
+        inputResult.reason +
+        ' Automatic rollback did not finish within ' +
+        ROLLBACK_TIMEOUT_MS / 1000 +
+        ' s and is still running. Check the case and use a manual restore if needed.',
+    }),
   );
 }
 
+/**
+ * The caller gets an answer after `reportMs`, but the server stays locked until the work really
+ * ends (up to MAX_ROLLBACK_LOCK_MS): Discord calls cannot be aborted, and a second rollback
+ * running next to an unfinished one would rebuild and delete the same channels.
+ */
+export function runLockedWithReportTimeout<T>(
+  guildId: string,
+  start: () => Promise<T>,
+  reportMs: number,
+  onTimeout: () => T,
+  lockMs = MAX_ROLLBACK_LOCK_MS,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    void withGuildRollbackLock(guildId, async () => {
+      const work = start();
+      withRollbackTimeout(work, reportMs, onTimeout).then(resolve, reject);
+      await withRollbackTimeout<unknown>(work, lockMs, () => undefined).catch(() => undefined);
+    });
+  });
+}
+
+const rollbackActions = new Set<string>();
+/** One restore or undo per case at a time (double clicks, two admins). */
+export function claimRollbackAction(caseId: string) {
+  if (rollbackActions.has(caseId)) return false;
+  rollbackActions.add(caseId);
+  return true;
+}
+export function releaseRollbackAction(caseId: string) {
+  rollbackActions.delete(caseId);
+}
+
 export const ROLLBACK_TIMEOUT_MS = 90_000;
+export const MAX_ROLLBACK_LOCK_MS = 10 * 60_000;
 
 /**
  * The actor's audit entries from the current burst only: inside the incident window, and after
@@ -178,8 +212,8 @@ export function burstEntries<T extends { executorId: string | null; createdTimes
 }
 
 /**
- * Caps how long one rollback may hold the per-guild lock. The underlying work is not cancelled
- * (Discord calls cannot be aborted safely), but later rollbacks are no longer blocked by it.
+ * Stops waiting for `work` after `ms`. The underlying work is not cancelled (Discord calls
+ * cannot be aborted safely).
  */
 export function withRollbackTimeout<T>(
   work: Promise<T>,
@@ -189,7 +223,7 @@ export function withRollbackTimeout<T>(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<T>((resolve) => {
     timer = setTimeout(() => {
-      console.warn('Incident rollback timed out after ' + ms + ' ms; releasing guild lock.');
+      console.warn('Incident rollback timed out after ' + ms + ' ms.');
       resolve(onTimeout());
     }, ms);
     timer.unref?.();
@@ -310,7 +344,7 @@ async function runIncidentRollbackUnlocked(
   const rollbackStartedAt = Date.now();
   const auditJournal = [...uniqueEntries.values()].slice(-100).map((item) => ({
     ...item,
-    changes: item.changes.slice(0, 12),
+    changes: compactChanges(item.changes),
   }));
   const rollbackDraft = {
     mode: settings.rollbackMode,

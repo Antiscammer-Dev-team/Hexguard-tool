@@ -18,7 +18,8 @@ export function buildPanicActivationText(policy: PanicPolicy, event: PanicEvent)
   const lines = [
     '**Level:** ' + policy.level + ' · ' + event.threat,
     '**What happened:** ' + event.summary,
-    '**Automatic containment (already applied):** ' + policy.containment.join('; '),
+    '**Automatic containment for this level (see the case for what was applied):** ' +
+      policy.containment.join('; '),
     '**Lockdown:** ' +
       (policy.lockdown === 'none'
         ? 'none'
@@ -48,7 +49,7 @@ export function buildPanicReportText(
       event.threat +
       (event.caseNumber ? ' · case #' + event.caseNumber : ''),
     '**Summary:** ' + event.summary,
-    '**Containment:** ' + policy.containment.join('; '),
+    '**Containment for this level:** ' + policy.containment.join('; '),
     '**Lockdown:** ' +
       (lockdown.active
         ? 'active in ' +
@@ -64,13 +65,20 @@ export function buildPanicReportText(
 async function adminRecipients(guild: Guild) {
   const ids = new Set<string>([guild.ownerId]);
   try {
-    const members = await guild.members.fetch({ limit: 200 });
-    for (const m of members.values()) {
+    // Members come from the admin roles, not from a sample of the member list.
+    if (guild.members.cache.size < guild.memberCount) await guild.members.fetch();
+    const admins = new Map(
+      [...guild.roles.cache.values()]
+        .filter((role) => role.permissions.has(PermissionFlagsBits.Administrator))
+        .flatMap((role) => [...role.members.values()])
+        .map((member) => [member.id, member]),
+    );
+    for (const m of admins.values()) {
       if (ids.size >= MAX_ADMIN_DMS + 1) break;
-      if (!m.user.bot && m.permissions.has(PermissionFlagsBits.Administrator)) ids.add(m.id);
+      if (!m.user.bot) ids.add(m.id);
     }
   } catch {
-    // Without the members intent only the owner is notified.
+    // Without the members list only the owner is notified.
   }
   return [...ids];
 }
