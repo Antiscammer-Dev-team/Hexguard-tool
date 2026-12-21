@@ -11,11 +11,7 @@ export const DEFAULT_MESSAGE_FLOOD = {
 };
 
 export type FloodKind =
-  | 'rate'
-  | 'repeated-content'
-  | 'webhook-burst'
-  | 'webhook-everyone'
-  | 'automod-abuse';
+  'rate' | 'repeated-content' | 'webhook-burst' | 'webhook-everyone' | 'automod-abuse';
 
 export interface FloodMessage {
   guildId: string;

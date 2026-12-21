@@ -761,9 +761,9 @@ export async function restoreIncidentStructure(
         const role = guild.roles.cache.get(id);
         return Boolean(
           role &&
-            !role.managed &&
-            role.id !== guild.id &&
-            bot.roles.highest.comparePositionTo(role) > 0,
+          !role.managed &&
+          role.id !== guild.id &&
+          bot.roles.highest.comparePositionTo(role) > 0,
         );
       };
       try {
@@ -1082,9 +1082,9 @@ export async function restoreIncidentStructure(
       const role = guild.roles.cache.get(id);
       return Boolean(
         role &&
-          !role.managed &&
-          role.id !== guild.id &&
-          bot.roles.highest.comparePositionTo(role) > 0,
+        !role.managed &&
+        role.id !== guild.id &&
+        bot.roles.highest.comparePositionTo(role) > 0,
       );
     };
     try {
