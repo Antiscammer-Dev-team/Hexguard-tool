@@ -159,8 +159,8 @@ describe('buildLockdownPlan', () => {
 
   it('reports already-blocked channels and skips unsupported channel types without inflating omissions', async () => {
     const blocked = makeChannel('blocked', { deny: PermissionFlagsBits.SendMessages });
-    const voice = makeChannel('voice', { type: ChannelType.GuildVoice });
-    const plan = await buildLockdownPlan(guild([blocked, voice]) as never, {} as never);
+    const category = makeChannel('category', { type: ChannelType.GuildCategory });
+    const plan = await buildLockdownPlan(guild([blocked, category]) as never, {} as never);
     expect(plan.skipped).toEqual([{ channelId: 'blocked', reason: 'already-blocked' }]);
   });
 

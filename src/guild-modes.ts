@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  ChannelType,
   EmbedBuilder,
   Events,
   MessageFlags,
@@ -18,7 +17,8 @@ import type { AntiNukeSettings } from './antinuke.js';
 import { getAntiNukeSettings, recordDashboardChange } from './dashboard-api.js';
 import {
   applyChannelLockdownSnapshots,
-  canLockChannel,
+  isLockableChannel,
+  isLockdownOf,
   raidLogChannelId,
   restoreChannelLockdownSnapshots,
 } from './raid-runtime.js';
@@ -48,7 +48,12 @@ export type TempMode = {
   reason: string;
   /** The log post with the End button, disabled when the mode ends. */
   logMessage?: { channelId: string; messageId: string };
+  /** Failed attempts to put the channels back (kept in memory only). */
+  restoreAttempts?: number;
 };
+
+const MAX_RESTORE_ATTEMPTS = 5;
+const RESTORE_RETRY_MS = 60_000;
 
 export const PANIC_DURATIONS = [15, 30, 60] as const;
 export const STRICT_MODE_MINUTES = 60;
@@ -145,6 +150,7 @@ async function db(path: string, init: RequestInit = {}) {
   const base = process.env.SUPABASE_URL!;
   const keyValue = process.env.SUPABASE_SERVICE_ROLE_KEY!;
   const response = await fetch(base.replace(/\/$/, '') + '/rest/v1/' + path, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     headers: {
       apikey: keyValue,
@@ -270,7 +276,7 @@ async function disableLogButton(guild: Guild, ref: { channelId: string; messageI
 }
 
 // ---------- lifecycle ----------
-function schedule(client: Client, mode: TempMode) {
+function schedule(client: Client, mode: TempMode, delay = mode.expiresAt - Date.now()) {
   const k = key(mode.guildId, mode.kind);
   const old = timers.get(k);
   if (old) clearTimeout(old);
@@ -283,7 +289,7 @@ function schedule(client: Client, mode: TempMode) {
         console.error('Temporary mode expiry failed for ' + mode.guildId, error),
       );
     },
-    Math.max(0, mode.expiresAt - Date.now()),
+    Math.max(0, delay),
   );
   timer.unref?.();
   timers.set(k, timer);
@@ -294,6 +300,18 @@ export async function startTempMode(client: Client, guild: Guild, mode: TempMode
   if (existing && mode.kind === 'panic') {
     throw new Error('panic-active');
   }
+  // Channels of an ended panic that could not be restored yet: keep their original permissions,
+  // otherwise the locked state would be saved as the one to go back to.
+  const unfinished = modes.get(key(guild.id, mode.kind));
+  const originals = new Map(unfinished?.channels.map((c) => [c.channelId, c]));
+  const toLock = mode.channels.filter((snap) => {
+    const original = originals.get(snap.channelId);
+    const current = { allow: BigInt(snap.allow), deny: BigInt(snap.deny) };
+    if (original && isLockdownOf(current, original)) return false; // still locked
+    originals.delete(snap.channelId);
+    return true;
+  });
+  mode.channels = [...originals.values(), ...toLock];
   // Persist the snapshot BEFORE touching any channel, so a crash mid-way can still restore.
   let persisted = false;
   try {
@@ -301,12 +319,31 @@ export async function startTempMode(client: Client, guild: Guild, mode: TempMode
   } catch (error) {
     console.warn('Temporary mode could not be persisted for ' + guild.id + ':', error);
   }
-  if (mode.channels.length) {
-    await applyChannelLockdownSnapshots(
-      guild,
-      mode.channels,
-      'Hexguard panic: ' + Math.round((mode.expiresAt - mode.startedAt) / 60000) + ' minutes',
-    );
+  if (toLock.length) {
+    try {
+      await applyChannelLockdownSnapshots(
+        guild,
+        toLock,
+        'Hexguard panic: ' + Math.round((mode.expiresAt - mode.startedAt) / 60000) + ' minutes',
+      );
+    } catch (error) {
+      const left = error instanceof Error && error.cause === 'partial-rollback';
+      if (left || originals.size) {
+        // Some channels are still locked: end this mode now and keep trying to restore them.
+        const pending = {
+          ...mode,
+          channels: left ? mode.channels : [...originals.values()],
+          expiresAt: Date.now(),
+        };
+        modes.set(key(guild.id, mode.kind), pending);
+        await persist(pending).catch(() => undefined);
+        schedule(client, pending, RESTORE_RETRY_MS);
+      } else {
+        // Nothing changed, so a restart must not bring this mode back.
+        await forget(guild.id, mode.kind).catch(() => undefined);
+      }
+      throw error;
+    }
   }
   modes.set(key(guild.id, mode.kind), mode);
   schedule(client, mode);
@@ -328,19 +365,36 @@ export async function endTempMode(guild: Guild, kind: TempModeKind, actor: strin
       failures = [error instanceof Error ? error.message : 'restore failed'];
     }
   }
-  modes.delete(k);
+  const attempts = (mode.restoreAttempts ?? 0) + 1;
+  const retrying = failures.length > 0 && attempts < MAX_RESTORE_ATTEMPTS;
+  if (retrying) {
+    // Keep the saved permissions (also in the database, for restarts) and try again. The mode
+    // itself is over: expiresAt makes every other check treat it as inactive.
+    const pending = {
+      ...mode,
+      expiresAt: Math.min(mode.expiresAt, Date.now()),
+      restoreAttempts: attempts,
+    };
+    modes.set(k, pending);
+    await persist(pending).catch(() => undefined);
+    schedule(guild.client, pending, RESTORE_RETRY_MS * attempts);
+    // Only the first failure is announced.
+    if (attempts > 1) return { mode, failures, channelNames: '' };
+  } else modes.delete(k);
   if (mode.logMessage) await disableLogButton(guild, mode.logMessage);
   if (kind === 'panic') {
     const disable = panicReplyDisablers.get(guild.id);
     panicReplyDisablers.delete(guild.id);
     await disable?.().catch(() => undefined);
   }
-  const timer = timers.get(k);
-  if (timer) clearTimeout(timer);
-  timers.delete(k);
-  await forget(guild.id, kind).catch((error) =>
-    console.warn('Temporary mode row could not be removed for ' + guild.id + ':', error),
-  );
+  if (!retrying) {
+    const timer = timers.get(k);
+    if (timer) clearTimeout(timer);
+    timers.delete(k);
+    await forget(guild.id, kind).catch((error) =>
+      console.warn('Temporary mode row could not be removed for ' + guild.id + ':', error),
+    );
+  }
   const es = guildEs(guild);
   const who = actor === 'automatic-expiry' ? null : actor;
   const channelNames = mode.channels
@@ -380,7 +434,9 @@ export async function endTempMode(guild: Guild, kind: TempModeKind, actor: strin
               ? 'Anti-nuke vuelve a sus límites normales.'
               : 'Anti-nuke is back to its normal limits.') +
           (failures.length
-            ? (es ? '\nNo se pudo restaurar: ' : '\nCould not restore: ') + failures.join('; ')
+            ? (es ? '\nNo se pudo restaurar: ' : '\nCould not restore: ') +
+              failures.join('; ') +
+              (retrying ? (es ? '. Se reintentará.' : '. Hexguard will retry.') : '')
             : ''),
       )
       .setTimestamp(),
@@ -429,13 +485,7 @@ export async function startStrictMode(client: Client, guild: Guild, reason: stri
 function lockable(channel: GuildBasedChannel | null | undefined, guild: Guild) {
   const me = guild.members.me;
   if (!channel || !me) return false;
-  if (
-    channel.type !== ChannelType.GuildText &&
-    channel.type !== ChannelType.GuildAnnouncement &&
-    channel.type !== ChannelType.GuildForum
-  )
-    return false;
-  return canLockChannel(channel.permissionsFor(me));
+  return isLockableChannel(channel, me);
 }
 
 function snapshot(channel: GuildBasedChannel, guild: Guild): RaidOverwriteSnapshot {

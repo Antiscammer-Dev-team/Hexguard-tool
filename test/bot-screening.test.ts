@@ -43,7 +43,7 @@ describe('Bot Screening opt-in and mutation safety', () => {
   it('defaults to alert-only and respects owner-added exclusion', () => {
     expect(shouldQuarantineBot(base, 'owner', 'owner', true)).toBe(false);
     expect(shouldQuarantineBot({ ...base, autoQuarantine: true }, 'owner', 'owner', true)).toBe(false);
-    expect(shouldQuarantineBot({ ...base, autoQuarantine: true }, null, 'owner', true)).toBe(false);
+    expect(shouldQuarantineBot({ ...base, autoQuarantine: true }, null, 'owner', true)).toBe(true); // unknown adder is not the owner
     expect(shouldQuarantineBot({ ...base, autoQuarantine: true }, 'moderator', 'owner', true)).toBe(true);
     expect(shouldQuarantineBot({ ...base, autoQuarantine: true }, 'moderator', 'owner', true, '1345943818633085040')).toBe(false);
     expect(shouldQuarantineBot({ ...base, autoQuarantine: true, ignoreOwnerAdded: false }, 'owner', 'owner', true)).toBe(true);

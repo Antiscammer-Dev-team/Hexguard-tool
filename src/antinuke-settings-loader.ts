@@ -4,6 +4,8 @@ export type AntiNukeSettingsLoaderOptions<T> = {
   fallback: T;
   isMissingSchemaError: (error: unknown) => boolean;
   warn: (...values: unknown[]) => void;
+  /** Storage is down and nothing was ever loaded, so the fallback (protection off) is in use. */
+  onUnprotected?: (guildId: string) => void;
   cacheMs?: number;
   retryDelaysMs?: number[];
   now?: () => number;
@@ -72,6 +74,7 @@ export function createAntiNukeSettingsLoader<T>(options: AntiNukeSettingsLoaderO
           lastError,
         );
         const previous = lastGood.get(guildId);
+        if (previous === undefined) options.onUnprotected?.(guildId);
         const value = previous ?? options.fallback;
         cache.set(guildId, { value, expiresAt: now() + cacheMs });
         return value;
@@ -95,6 +98,11 @@ export function createAntiNukeSettingsLoader<T>(options: AntiNukeSettingsLoaderO
       }
 
       return refresh(guildId);
+    },
+    /** Server data was deleted: also drop the last known-good copy. */
+    forget(guildId: string) {
+      cache.delete(guildId);
+      lastGood.delete(guildId);
     },
     clear(guildId: string) {
       cache.delete(guildId);

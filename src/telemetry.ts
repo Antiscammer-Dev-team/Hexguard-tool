@@ -54,19 +54,26 @@ export function initializeSentry(env: NodeJS.ProcessEnv = process.env): boolean 
 
   const discordToken = env.DISCORD_TOKEN;
   const gitCommit = env.RENDER_GIT_COMMIT || env.GIT_COMMIT;
-  Sentry.init({
+  const client = Sentry.init({
     dsn,
     environment: env.NODE_ENV,
     release: gitCommit ? `hexguard-bot@${gitCommit}` : undefined,
     tracesSampleRate: 0.1,
     sendDefaultPii: false,
     beforeSend: (event) => scrubTelemetryData(event, discordToken),
+    // Performance traces carry API paths and database URLs with server and user IDs.
+    beforeSendTransaction: (event) => scrubTelemetryData(event, discordToken),
     beforeBreadcrumb: (breadcrumb) => scrubTelemetryData(breadcrumb, discordToken),
     integrations: (defaults) =>
       defaults.filter(
         (integration) =>
           integration.name !== 'OnUncaughtException' && integration.name !== 'OnUnhandledRejection',
       ),
+  });
+  // The trace name is also sent in the envelope header, which beforeSendTransaction does not cover.
+  client?.on('createDsc', (context) => {
+    if (context.transaction)
+      context.transaction = scrubTelemetryText(context.transaction, discordToken);
   });
   sentryInitialized = true;
 

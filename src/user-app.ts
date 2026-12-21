@@ -144,8 +144,13 @@ const RISKY_TLDS = new Set([
   'gq',
 ]);
 
-const DOWNLOAD_EXT =
-  /\.(?:exe|scr|bat|cmd|msi|apk|jar|vbs|ps1|com|pif|dmg|pkg|lnk|hta|js|rar|7z|zip)(?:$|[?#])/i;
+const PROGRAM_EXT = /\.(?:exe|scr|bat|cmd|msi|apk|jar|vbs|ps1|com|pif|dmg|pkg|lnk|hta)$/i;
+/** Often legitimate (source archives, scripts), so a warning instead of a verdict. */
+const ARCHIVE_EXT = /\.(?:js|rar|7z|zip)$/i;
+/** Discord hosts these files, but any member can upload them. */
+const DISCORD_UPLOAD_HOSTS = new Set(['cdn.discordapp.com', 'media.discordapp.net']);
+/** Upper bound of links checked in one message (a Discord message holds 4000 characters). */
+export const MAX_CHECKED_LINKS = 50;
 
 function isOrSub(host: string, domain: string): boolean {
   return host === domain || host.endsWith('.' + domain);
@@ -161,7 +166,7 @@ const URL_RE = /https?:\/\/[^\s<>"'`)\]]+/gi;
 const BARE_RE = /(?:^|[\s(<"'])((?:[a-z0-9-]+\.)+[a-z]{2,24})(\/[^\s<>"'`)\]]*)?/gi;
 
 /** Finds up to `max` links in free text; bare domains (no http) are accepted as a fallback. */
-export function extractLinks(text: string, max = 3): string[] {
+export function extractLinks(text: string, max = MAX_CHECKED_LINKS): string[] {
   const found = [...text.matchAll(URL_RE)].map((m) => m[0].replace(/[.,;:!?]+$/, ''));
   if (!found.length)
     for (const m of text.matchAll(BARE_RE)) {
@@ -361,7 +366,14 @@ export function analyzeUrl(raw: string): LinkResult {
       'The ending ".' + tld + '" is cheap and very common in scam sites.',
       'La terminación ".' + tld + '" es barata y muy usada en webs de estafa.',
     );
-  if (DOWNLOAD_EXT.test(url.pathname) && !brand)
+  const download = !brand || DISCORD_UPLOAD_HOSTS.has(host);
+  if (download && ARCHIVE_EXT.test(url.pathname))
+    add(
+      'suspicious',
+      'It downloads an archive or script. Only open it if you trust the sender, and never run what is inside.',
+      'Descarga un archivo comprimido o un script. Ábrelo solo si te fías de quien lo manda y nunca ejecutes lo que contiene.',
+    );
+  if (download && PROGRAM_EXT.test(url.pathname))
     add(
       'dangerous',
       'It downloads a file. Never run programs sent by strangers ("game test", "beta", "skin").',
@@ -386,7 +398,21 @@ export function analyzeMessage(text: string): {
   const findings: Finding[] = [];
   const hosts: string[] = [];
   let verdict: Verdict = 'safe';
-  const links = extractLinks(text);
+  const allLinks = extractLinks(text, Infinity);
+  const links = allLinks.slice(0, MAX_CHECKED_LINKS);
+  if (allLinks.length > links.length) {
+    findings.push({
+      level: 'suspicious',
+      en: 'It has too many links; only the first ' + MAX_CHECKED_LINKS + ' were checked.',
+      es: 'Tiene demasiados enlaces; solo se revisaron los primeros ' + MAX_CHECKED_LINKS + '.',
+    });
+    verdict = 'suspicious';
+  }
+  // Bare domains next to a full link are only reported when they look dangerous: most dotted
+  // words in normal text ("node.js") are not links.
+  if (/https?:\/\//i.test(text))
+    for (const bare of extractLinks(text.replace(URL_RE, ' '), MAX_CHECKED_LINKS))
+      if (!links.includes(bare) && analyzeUrl(bare).verdict === 'dangerous') links.push(bare);
   for (const link of links) {
     const r = analyzeUrl(link);
     if (r.host) hosts.push(r.host);
@@ -604,7 +630,12 @@ export function linkReport(text: string, spanish: boolean, showCta = true): Embe
   const lines: string[] = [];
   if (r.hosts.length)
     lines.push(
-      (spanish ? '**Web:** ' : '**Site:** ') + r.hosts.map((h) => '`' + h + '`').join(', '),
+      (spanish ? '**Web:** ' : '**Site:** ') +
+        r.hosts
+          .slice(0, 5)
+          .map((h) => '`' + h + '`')
+          .join(', ') +
+        (r.hosts.length > 5 ? ' (+' + (r.hosts.length - 5) + ')' : ''),
     );
   else if (!r.linkCount)
     lines.push(

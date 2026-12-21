@@ -26,6 +26,8 @@ alter table public.dashboard_change_history
       'ghost_pings.enabled',
       'ghost_pings.disabled',
       'automod_phishing.applied',
-      'automod_phishing.removed'
+      'automod_phishing.removed',
+      'honeypot.enabled',
+      'honeypot.disabled'
     )
   );

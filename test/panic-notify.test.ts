@@ -14,7 +14,7 @@ describe('panic notifications', () => {
     expect(t).toContain('S1');
     expect(t).toContain('#7');
     expect(t).toContain('15 min');
-    expect(t).toContain('**Automatic containment (already applied):**');
+    expect(t).toContain('**Automatic containment for this level (see the case for what was applied):**');
     expect(t).toContain('**Can be restored:** deleted channels (with their permission overrides).');
     expect(t).toContain('**Cannot be restored:** deleted messages.');
     expect(t).toContain('**Not restored automatically:** roles (restoration not yet tested) and bans made by other users or bots.');

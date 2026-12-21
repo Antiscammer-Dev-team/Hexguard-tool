@@ -54,6 +54,14 @@ export async function applyFixAction(
   const members = await membersForCheck(guild);
   const role = await guild.roles.fetch(action.roleId);
   if (!role) throw new Error('El rol ya no existe.');
+  // Discord's own rule: Manage Roles only reaches roles below your highest one.
+  if (userId !== guild.ownerId && role.id !== guild.id) {
+    const actor = members.get(userId) ?? (await guild.members.fetch(userId));
+    if (actor.roles.highest.position <= role.position)
+      throw new Error(
+        'Ese rol está a la altura del tuyo o por encima; pide a alguien con un rol superior que lo confirme. / That role is at or above your highest role; ask someone above it to confirm.',
+      );
+  }
   const owner = members.get(guild.ownerId) ?? (await guild.members.fetch(guild.ownerId));
   // Everyone (owner included) has @everyone, so the owner-role guard must not apply to it.
   if (role.id !== guild.id && owner.roles.cache.has(role.id))
