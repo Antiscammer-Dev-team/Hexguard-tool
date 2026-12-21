@@ -1557,9 +1557,9 @@ function isSecurityPresetSnapshot(value: unknown): value is SecurityPresetSnapsh
   const candidate = value as Record<string, unknown>;
   return Boolean(
     candidate.antiNuke &&
-    typeof candidate.antiNuke === 'object' &&
-    candidate.raid &&
-    typeof candidate.raid === 'object',
+      typeof candidate.antiNuke === 'object' &&
+      candidate.raid &&
+      typeof candidate.raid === 'object',
   );
 }
 /** Dashboard log channel, else the one saved by /setup for Anti-nuke, else Raid Mode. */

@@ -120,7 +120,7 @@ function canPost(channel: GuildBasedChannel | undefined | null, guild: Guild) {
   const permissions = channel.permissionsFor(me);
   return Boolean(
     permissions?.has(PermissionFlagsBits.ViewChannel) &&
-    permissions.has(PermissionFlagsBits.SendMessages),
+      permissions.has(PermissionFlagsBits.SendMessages),
   );
 }
 

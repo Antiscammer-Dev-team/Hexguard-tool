@@ -274,7 +274,11 @@ export function isSpanish(locale: string) {
 }
 
 export type TicketFaqKey =
-  'response_time' | 'evidence' | 'appeal_cooldown' | 'after_submit' | 'compromised_account';
+  | 'response_time'
+  | 'evidence'
+  | 'appeal_cooldown'
+  | 'after_submit'
+  | 'compromised_account';
 
 export const ticketFaqs: Record<
   TicketDepartmentKey,

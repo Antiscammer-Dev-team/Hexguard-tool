@@ -2718,7 +2718,8 @@ client.on(Events.InteractionCreate, async (i) => {
         if (
           (
             (fresh?.undo_data as Record<string, unknown> | null)?.incidentRollback as
-              Record<string, unknown> | undefined
+              | Record<string, unknown>
+              | undefined
           )?.appliedRestoreAt
         )
           throw new Error('This restore was already applied.');
