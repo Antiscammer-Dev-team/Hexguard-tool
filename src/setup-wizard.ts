@@ -24,6 +24,12 @@ import { fullInviteHint } from './invite-permissions.js';
 
 const WIZARD_TIMEOUT_MS = 120_000;
 
+const PRESET_LABELS = {
+  watch: { en: 'Watch', es: 'Vigilar' },
+  protect: { en: 'Protect', es: 'Proteger' },
+  bunker: { en: 'Bunker', es: 'Búnker' },
+} as const;
+
 export function buildSetupInviteHint(manageServer: boolean, spanish: boolean): string {
   return manageServer ? '' : '\n\n' + fullInviteHint(spanish).trim();
 }
@@ -120,21 +126,21 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
     .setPlaceholder(spanish ? 'Elige un modo de protección' : 'Choose a security preset')
     .addOptions(
       {
-        label: 'Vigilar',
+        label: PRESET_LABELS.watch[spanish ? 'es' : 'en'],
         value: 'watch',
         description: spanish
           ? 'Supervisión y alertas, sin acciones automáticas.'
           : 'Monitoring and alerts; no automatic actions.',
       },
       {
-        label: 'Proteger',
+        label: PRESET_LABELS.protect[spanish ? 'es' : 'en'],
         value: 'protect',
         description: spanish
           ? 'Retirada reversible de roles, sin dry-run.'
           : 'Reversible role removal, with dry-run off.',
       },
       {
-        label: 'Búnker',
+        label: PRESET_LABELS.bunker[spanish ? 'es' : 'en'],
         value: 'bunker',
         description: spanish
           ? 'Cuarentena y bloqueo anti-raid reversible.'
@@ -288,7 +294,7 @@ export async function handleSetupWizard(i: ChatInputCommandInteraction): Promise
         'No se cambiará ningún umbral automáticamente.'
       : '\n\nThere is not enough activity history to suggest thresholds yet. ' +
         'No threshold will be changed automatically.';
-  const presetLabel = preset === 'watch' ? 'Vigilar' : preset === 'protect' ? 'Proteger' : 'Búnker';
+  const presetLabel = PRESET_LABELS[preset][spanish ? 'es' : 'en'];
   const bot = guild.members.me ?? (await guild.members.fetchMe());
   const inviteHint = buildSetupInviteHint(
     bot.permissions.has(PermissionFlagsBits.ManageGuild),

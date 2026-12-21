@@ -51,6 +51,7 @@ import { signDashboardPresetToken, verifyDashboardPresetToken } from './security
 import { getHealthStatus } from './health.js';
 import { getFoundingStatus } from './founding.js';
 import { messageContentEnabled } from './intents.js';
+import { createSlidingWindowLimiter } from './preview-rate-limit.js';
 import { DEFAULT_RAID_SETTINGS, type RaidSettings } from './raid.js';
 import { getRaidSettings, invalidateRaidSettingsCache, saveRaidSettings } from './raid-store.js';
 import {
@@ -99,6 +100,9 @@ type PendingDashboardUndo = {
 };
 const pendingDashboardFixes = new Map<string, PendingDashboardFix>();
 const pendingDashboardUndos = new Map<string, PendingDashboardUndo>();
+
+const previewRateLimiter = createSlidingWindowLimiter({ limit: 6, windowMs: 10_000 });
+const exportRateLimiter = createSlidingWindowLimiter({ limit: 1, windowMs: 24 * 60 * 60 * 1000 });
 
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, {
@@ -902,9 +906,9 @@ export async function deleteExpiredAntiNukeCases(now = new Date()) {
   return cutoff;
 }
 
-export async function deleteUserData(userId: string) {
+export function userDataOperations(userId: string): UserDataDeletionOperation[] {
   const id = encodeURIComponent(userId);
-  const operations: UserDataDeletionOperation[] = [
+  return [
     {
       label: 'dm_ai_usage',
       path: 'dm_ai_usage?user_id=eq.' + id,
@@ -1055,6 +1059,69 @@ export async function deleteUserData(userId: string) {
       body: { updated_by: null },
     },
   ];
+}
+
+/** Replaces Discord IDs (snowflakes) of other people in transcript text. */
+export function redactOtherDiscordIds(text: string, userId: string) {
+  return text.replace(/\b\d{17,20}\b/g, (match) => (match === userId ? match : '[other-user]'));
+}
+
+const EXPORT_REFERENCE_FIELDS = ['id', 'guild_id', 'created_at', 'updated_at'];
+
+/**
+ * GDPR art. 15/20 export. Same scope as deleteUserData. Rows the user owns
+ * (the ones deletion removes) are exported in full. Rows that only reference
+ * the user as an editor/actor are reduced to ids, timestamps and the matching
+ * column, so other users' data in those rows is never exported.
+ */
+export async function exportUserData(userId: string) {
+  const sections: Record<string, unknown[]> = {};
+  const skipped: string[] = [];
+  for (const operation of userDataOperations(userId)) {
+    const [table, filter] = operation.path.split('?');
+    const column = filter.split('=')[0];
+    try {
+      const rows = (await db(operation.path)) as Record<string, unknown>[];
+      if (!Array.isArray(rows) || !rows.length) continue;
+      const fields = [...EXPORT_REFERENCE_FIELDS, column];
+      const projected =
+        operation.method === 'DELETE'
+          ? rows
+          : rows.map((row) =>
+              Object.fromEntries(fields.filter((key) => key in row).map((key) => [key, row[key]])),
+            );
+      sections[operation.label] = projected;
+      if (table === 'tickets_cases' && column === 'user_id') {
+        const ids = rows.map((row) => Number(row.id)).filter(Number.isFinite);
+        if (ids.length) {
+          const transcripts = await db(
+            'tickets_transcripts?case_id=in.(' + ids.join(',') + ')&order=created_at.asc',
+          );
+          sections['tickets_transcripts of tickets submitted by user'] = Array.isArray(transcripts)
+            ? transcripts.map((row: Record<string, unknown>) => ({
+                ...row,
+                content: redactOtherDiscordIds(String(row.content ?? ''), userId),
+              }))
+            : [];
+        }
+      }
+    } catch (error) {
+      if (!isMissingGuildDataTableError(error)) throw error;
+      skipped.push(operation.label);
+    }
+  }
+  return {
+    format: 'hexguard-personal-data-export/v1',
+    generatedAt: new Date().toISOString(),
+    discordUserId: userId,
+    note: 'Data linked to your Discord ID, same scope as "Delete my personal data". Rows where you only appear as an editor show the reference, not other users\' data.',
+    data: sections,
+    skippedTables: skipped,
+  };
+}
+
+export async function deleteUserData(userId: string) {
+  const operations = userDataOperations(userId);
   const completed: string[] = [];
   const skipped: string[] = [];
   for (const operation of operations) {
@@ -1773,6 +1840,27 @@ export function startDashboardServer(
         json(res, 200, { user: current.value.user, csrfToken: current.value.csrf });
         return;
       }
+      if (req.method === 'GET' && url.pathname === '/api/privacy/export') {
+        if (req.headers['x-csrf-token'] !== current.value.csrf) {
+          json(res, 403, { error: 'CSRF validation failed' });
+          return;
+        }
+        if (!exportRateLimiter.allow(current.value.user.id)) {
+          json(res, 429, {
+            error: 'You can download your data once every 24 hours. Try again later.',
+          });
+          return;
+        }
+        const exported = await exportUserData(current.value.user.id);
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="hexguard-my-data.json"',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(JSON.stringify(exported, null, 2));
+        return;
+      }
       if (req.method === 'DELETE' && url.pathname === '/api/privacy/data') {
         if (
           !validGuildDataDeletionMutation(
@@ -1993,6 +2081,15 @@ export function startDashboardServer(
             json(res, 403, { error: 'CSRF validation failed' });
             return;
           }
+          if (
+            (section === 'presets/preview' || section === 'fix/preview') &&
+            !previewRateLimiter.allow(current.value.user.id + ':' + id)
+          ) {
+            json(res, 429, {
+              error: 'Too many preview requests. Wait a few seconds and try again.',
+            });
+            return;
+          }
           if (section === 'presets/preview') {
             const data = await readBody(req);
             const { snapshot: before, state } = await getSecurityPresetConfiguration(id);
@@ -2027,7 +2124,7 @@ export function startDashboardServer(
               activePresetAfter = requested;
             } else {
               json(res, 400, {
-                error: 'Choose Vigilar, Proteger, Búnker or the previous configuration.',
+                error: 'Choose Watch, Protect, Bunker or the previous configuration.',
               });
               return;
             }

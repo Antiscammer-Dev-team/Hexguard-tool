@@ -125,7 +125,7 @@ export function getSecurityPresetRequirementErrors(
     const roleId = target.antiNuke.quarantineRoleId;
     const role = roleId ? guild.roles.cache.get(roleId) : null;
     if (!role || role.id === guild.id || role.managed) {
-      missing.push('Búnker requires an existing, unmanaged quarantine role.');
+      missing.push('Bunker requires an existing, unmanaged quarantine role.');
     } else if (bot.roles.highest.comparePositionTo(role) <= 0) {
       missing.push('The quarantine role must be below Hexguard in the role hierarchy.');
     }
