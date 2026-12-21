@@ -12,6 +12,8 @@ const SECRET = 'local-test-secret-local-test-secret';
 type Call = { method: string; table: string; query: string; body: any };
 let calls: Call[] = [];
 let tables: Record<string, unknown[]> = {};
+const LOG = '200000000000000002';
+let logged: any[] = [];
 let dbDown = false;
 let noTable = false;
 const invite = (code: string, inviterId: string, extra = {}) => ({
@@ -84,7 +86,14 @@ beforeAll(async () => {
       cache: new Collection(),
     },
     invites: { fetch: async () => invites },
-    channels: { cache: channels, fetch: async () => null },
+    channels: {
+      cache: channels,
+      fetch: async (id: string) =>
+        id === LOG
+          ? { isTextBased: () => true, send: async (message: any) => logged.push(message) }
+          : null,
+    },
+    systemChannelId: LOG,
     roles: { cache: new Collection() },
   };
   server = startDashboardServer(
@@ -108,6 +117,7 @@ afterAll(() => {
 beforeEach(() => {
   calls = [];
   tables = { restore_delegates: [{ user_id: DELEGATE }] };
+  logged = [];
   dbDown = false;
   noTable = false;
 });
@@ -166,6 +176,18 @@ describe('approved invites API', () => {
         'invite.approved',
       );
     }
+  });
+
+  it('posts approvals to the log channel, but not refusals or removals', async () => {
+    await send(OWNER, 'POST', '/invites', { code: 'siteInv', approved: true });
+    await vi.waitFor(() => expect(logged).toHaveLength(1));
+    const text = logged[0].embeds[0].data.description;
+    expect(text).toContain('<@' + OWNER + '>');
+    expect(text).toContain('`siteInv`');
+    await send(MANAGER, 'POST', '/invites', { code: 'siteInv', approved: true });
+    await send(OWNER, 'POST', '/invites', { code: 'siteInv', approved: false });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(logged).toHaveLength(1);
   });
 
   it('stops other managers from approving but lets them remove an approval', async () => {

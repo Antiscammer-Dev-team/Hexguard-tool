@@ -2146,6 +2146,13 @@ export function startDashboardServer(
                   code,
                 { code },
               );
+              // Shown in Discord right away; a slow or missing log channel never delays the panel.
+              if (change.approved)
+                void logPrivilegedAction(
+                  serverGuild,
+                  current.value.user.id,
+                  'Approved permanent invite `' + code + '` in the dashboard',
+                );
             }
             const invites = await listPermanentInvites(serverGuild, await listApprovedInvites(id));
             json(res, 200, { invites, canApprove });
