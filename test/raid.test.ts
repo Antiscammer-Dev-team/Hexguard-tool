@@ -14,6 +14,8 @@ import {
   persistSnapshotsBeforeMutation,
   RaidJoinWindow,
 } from '../src/raid.js';
+import { formatRaidMessageProtection } from '../src/raid-runtime.js';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 afterEach(() => vi.useRealTimers());
 describe('/raid status wording', () => {
@@ -52,7 +54,34 @@ describe('/raid status wording', () => {
 
 describe('Raid Mode detection and safe defaults', () => {
   it('starts disabled with alert-only defaults', () => {
-    expect(DEFAULT_RAID_SETTINGS).toMatchObject({ enabled: false, joinThreshold: 8, windowSeconds: 10, minAccountAgeDays: 7, autoLockdown: false, newAccountAction: 'alert_only', messageFloodEnabled: true, messageFloodThreshold: 6, messageFloodWindowSeconds: 5, repeatedMessageThreshold: 4, repeatedMessageWindowSeconds: 10, timeoutMinutes: 10, webhookSpamAction: 'delete-webhook', mentionRaidProtectionEnabled: true, mentionTotalLimit: 5 });
+    expect(DEFAULT_RAID_SETTINGS).toMatchObject({
+      enabled: false,
+      joinThreshold: 8,
+      windowSeconds: 10,
+      minAccountAgeDays: 7,
+      autoLockdown: false,
+      newAccountAction: 'alert_only',
+      messageFloodEnabled: true,
+      messageFloodThreshold: 6,
+      messageFloodWindowSeconds: 5,
+      repeatedMessageThreshold: 4,
+      repeatedMessageWindowSeconds: 10,
+      timeoutMinutes: 10,
+      webhookSpamAction: 'delete-webhook',
+      mentionRaidProtectionEnabled: true,
+      mentionTotalLimit: 5,
+    });
+  });
+  it('shows /raid config without saving when no options are given, and labels the webhook action', () => {
+    const source = readFileSync(new URL('../src/raid-runtime.ts', import.meta.url), 'utf8');
+    expect(source).toContain('configOptions.every((name) => i.options.get(name) === null)');
+    expect(formatRaidMessageProtection(DEFAULT_RAID_SETTINGS, false)).toContain(
+      'webhook action delete webhook',
+    );
+    expect(formatRaidMessageProtection(DEFAULT_RAID_SETTINGS, false)).not.toContain(
+      'delete-webhook',
+    );
+    expect(formatRaidMessageProtection(DEFAULT_RAID_SETTINGS, true)).toContain('borrar webhook');
   });
   it('counts joins inside a rolling window', () => {
     const window = new RaidJoinWindow();
@@ -61,7 +90,8 @@ describe('Raid Mode detection and safe defaults', () => {
   });
   it('expires old joins and isolates guild counters', () => {
     const window = new RaidJoinWindow();
-    window.record('one', 1000, 10); window.record('two', 1000, 10);
+    window.record('one', 1000, 10);
+    window.record('two', 1000, 10);
     expect(window.record('one', 12001, 10)).toBe(1);
     expect(window.record('two', 2000, 10)).toBe(2);
   });
@@ -75,8 +105,12 @@ describe('Raid Mode detection and safe defaults', () => {
   it('detects the exact join threshold and lockdown expiry', () => {
     expect(isRaidThresholdReached(7, 8)).toBe(false);
     expect(isRaidThresholdReached(8, 8)).toBe(true);
-    expect(isLockdownExpired('2026-12-16T21:00:00.000Z', Date.parse('2026-12-16T21:30:00.000Z'))).toBe(true);
-    expect(isLockdownExpired('2026-12-16T22:00:00.000Z', Date.parse('2026-12-16T21:30:00.000Z'))).toBe(false);
+    expect(
+      isLockdownExpired('2026-12-16T21:00:00.000Z', Date.parse('2026-12-16T21:30:00.000Z')),
+    ).toBe(true);
+    expect(
+      isLockdownExpired('2026-12-16T22:00:00.000Z', Date.parse('2026-12-16T21:30:00.000Z')),
+    ).toBe(false);
   });
 });
 
@@ -84,8 +118,13 @@ describe('Raid Mode operational safeguards', () => {
   it('persists the complete snapshot before the first channel mutation', async () => {
     const order: string[] = [];
     await persistSnapshotsBeforeMutation(
-      async () => { order.push('persist'); },
-      async () => { order.push('channel-1'); order.push('channel-2'); },
+      async () => {
+        order.push('persist');
+      },
+      async () => {
+        order.push('channel-1');
+        order.push('channel-2');
+      },
     );
     expect(order).toEqual(['persist', 'channel-1', 'channel-2']);
   });
@@ -93,7 +132,9 @@ describe('Raid Mode operational safeguards', () => {
   it('does not mutate channels when persisting the lockdown snapshot fails', async () => {
     const mutate = vi.fn(async () => undefined);
     await expect(
-      persistSnapshotsBeforeMutation(async () => { throw new Error('database unavailable'); }, mutate),
+      persistSnapshotsBeforeMutation(async () => {
+        throw new Error('database unavailable');
+      }, mutate),
     ).rejects.toThrow('database unavailable');
     expect(mutate).not.toHaveBeenCalled();
   });
@@ -118,7 +159,9 @@ describe('Raid Mode operational safeguards', () => {
   it('keeps an incomplete rollback distinguishable for startup recovery', async () => {
     await expect(
       mutateWithRollback(
-        async () => { throw new Error('channel update failed'); },
+        async () => {
+          throw new Error('channel update failed');
+        },
         async () => ['channel-2: missing permissions'],
       ),
     ).rejects.toThrow('Rollback incomplete: channel-2: missing permissions');

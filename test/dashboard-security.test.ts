@@ -7,6 +7,7 @@ import {
   dashboardPageCsp,
   safeTokenEqual,
   startDashboardServer,
+  updateAntiNukeCase,
   validDashboardMutation,
   validGuildDataDeletionMutation,
 } from '../src/dashboard-api.js';
@@ -47,6 +48,27 @@ describe('dashboard security hardening', () => {
     expect(DASHBOARD_SECURITY_HEADERS['Content-Security-Policy']).toContain(
       "frame-ancestors 'none'",
     );
+  });
+  it('compares the privacy export CSRF token in constant time', () => {
+    const source = readFileSync(new URL('../src/dashboard-api.ts', import.meta.url), 'utf8');
+    expect(source).toContain("safeTokenEqual(req.headers['x-csrf-token'], current.value.csrf)");
+    expect(source).not.toContain("req.headers['x-csrf-token'] !== current.value.csrf");
+  });
+  it('scopes Anti-nuke case updates to the guild', async () => {
+    const urls: string[] = [];
+    const previousFetch = globalThis.fetch;
+    process.env.SUPABASE_URL = 'https://db.test';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'x';
+    globalThis.fetch = (async (input: unknown) => {
+      urls.push(String(input));
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    try {
+      await updateAntiNukeCase('case-1', { reminded_at: 'now' }, 'guild-1');
+      expect(urls[0]).toContain('antinuke_cases?id=eq.case-1&guild_id=eq.guild-1');
+    } finally {
+      globalThis.fetch = previousFetch;
+    }
   });
   it('does not allow marketing-site scripts on the signed-in dashboard', () => {
     const html = readFileSync(new URL('../docs/dashboard-app.html', import.meta.url), 'utf8');

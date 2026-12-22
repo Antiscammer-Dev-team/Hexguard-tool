@@ -18,9 +18,11 @@ describe('DM assistant safety policy', () => {
     const terms = readFileSync(new URL('../docs/terms.html', import.meta.url), 'utf8');
     const privacy = readFileSync(new URL('../docs/privacy.html', import.meta.url), 'utf8');
 
-    expect(source).toContain("I am 14+ and agree");
-    expect(source).toContain("confirm that you are **14 or older**");
-    expect(source).toContain('Confirm that you are 14 or older and agree to Cloudflare Workers AI processing first.');
+    expect(source).toContain('I am 14+ and agree');
+    expect(source).toContain('confirm that you are **14 or older**');
+    expect(source).toContain(
+      'Confirm that you are 14 or older and agree to Cloudflare Workers AI processing first.',
+    );
     expect(source).toContain('Confirm the age (14+) and Cloudflare Workers AI processing notice');
     expect(source).toContain('You confirmed that you are 14 or older');
     expect(source).not.toContain('18 or older');
@@ -43,7 +45,11 @@ describe('DM assistant safety policy', () => {
     const privacy = readFileSync(new URL('../docs/privacy.html', import.meta.url), 'utf8');
     const assistantDisclosures = privacy
       .split(/\r?\n/)
-      .filter((line) => /DM AI assistant|DM AI|asistente IA por DM|asistente opcional de IA por DM|asistente opcional por DM|dm_ai_usage|dm_ai_consents/i.test(line))
+      .filter((line) =>
+        /DM AI assistant|DM AI|asistente IA por DM|asistente opcional de IA por DM|asistente opcional por DM|dm_ai_usage|dm_ai_consents/i.test(
+          line,
+        ),
+      )
       .join('\n');
 
     expect(privacy).toContain('data-en="Version 1.14 · Effective 20 December 2026"');
@@ -98,10 +104,10 @@ describe('DM assistant safety policy', () => {
 
   it("returns a friendly no-fixes message with the current score in the user's language", () => {
     expect(noFixesReply(94, false)).toBe(
-      'Your server looks good, nothing to fix. Current score: 94/100.',
+      'Your server looks good, nothing to fix. Current audit score: 94/100.',
     );
     expect(noFixesReply(87, true)).toBe(
-      'Tu servidor está bien, no hay nada que arreglar. Puntuación actual: 87/100.',
+      'Tu servidor está bien, no hay nada que arreglar. Puntuación de auditoría actual: 87/100.',
     );
   });
 

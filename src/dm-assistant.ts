@@ -29,8 +29,10 @@ export function selectAllowedFixIds(
 /** Localized friendly response when /fix has no supported actions. */
 export function noFixesReply(score: number, spanish: boolean): string {
   return spanish
-    ? 'Tu servidor está bien, no hay nada que arreglar. Puntuación actual: ' + score + '/100.'
-    : 'Your server looks good, nothing to fix. Current score: ' + score + '/100.';
+    ? 'Tu servidor está bien, no hay nada que arreglar. Puntuación de auditoría actual: ' +
+        score +
+        '/100.'
+    : 'Your server looks good, nothing to fix. Current audit score: ' + score + '/100.';
 }
 
 /** Detects common Spanish security requests using whole-word matching. */

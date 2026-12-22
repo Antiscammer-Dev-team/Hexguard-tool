@@ -126,9 +126,16 @@ describe('user-app CTA and invite age wording', () => {
     expect(userAppBotCheckCta(true, true)).toBeUndefined();
     expect(userAppBotCheckCta(false, false)).toContain('Protect your server');
     expect(userAppBotCheckCta(true, false)).toContain('Protege tu servidor');
-    for (const [spanish, label] of [[false, 'Protect your server'], [true, 'Protege tu servidor']] as const) {
-      expect(linkReport('https://example.com', spanish, true).toJSON().description).toContain(label);
-      expect(linkReport('https://example.com', spanish, false).toJSON().description).not.toContain(label);
+    for (const [spanish, label] of [
+      [false, 'Protect your server'],
+      [true, 'Protege tu servidor'],
+    ] as const) {
+      expect(linkReport('https://example.com', spanish, true).toJSON().description).toContain(
+        label,
+      );
+      expect(linkReport('https://example.com', spanish, false).toJSON().description).not.toContain(
+        label,
+      );
     }
   });
 
@@ -225,8 +232,12 @@ describe('invites', () => {
     expect(en).not.toContain('Protect your server');
     expect(es).not.toContain('Protege tu servidor');
     const oneDay = { ...facts, guildId: idFor(now - 86_400_000) };
-    expect(inviteReport(oneDay, false, false).toJSON().description).toContain('**Created:** 1 day ago');
-    expect(inviteReport(oneDay, true, false).toJSON().description).toContain('**Creado:** hace 1 día');
+    expect(inviteReport(oneDay, false, false).toJSON().description).toContain(
+      '**Created:** 1 day ago',
+    );
+    expect(inviteReport(oneDay, true, false).toJSON().description).toContain(
+      '**Creado:** hace 1 día',
+    );
     expect(inviteReport(facts, false, true).toJSON().description).toContain('Protect your server');
     expect(inviteReport(facts, true, true).toJSON().description).toContain('Protege tu servidor');
   });
@@ -305,6 +316,22 @@ describe('dmHelpReply', () => {
 describe('assessInvite false positives', () => {
   const now = Date.UTC(2026, 11, 18);
   const idFor = (ms: number) => ((BigInt(ms) - 1420070400000n) << 22n).toString();
+  it('does not flag the official Hexguard support server as suspicious', () => {
+    const r = assessInvite({
+      guildId: '1582433462713847818',
+      name: 'Hexguard',
+      description: 'Official home of Hexguard, a free open-source Discord security bot.',
+      features: ['COMMUNITY'],
+      verificationLevel: 3,
+      memberCount: 8,
+      presenceCount: 7,
+      vanity: null,
+      expiresAt: null,
+      now: Date.UTC(2026, 11, 21),
+    });
+    expect(r.verdict).toBe('safe');
+    expect(r.findings).toEqual([]);
+  });
   it('a brand-new but normal community is only suspicious, not dangerous', () => {
     const r = assessInvite({
       guildId: idFor(now - 3 * 86_400_000),

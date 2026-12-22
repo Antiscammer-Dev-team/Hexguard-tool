@@ -592,13 +592,20 @@ export async function createAntiNukeCase(
 export async function updateAntiNukeCase(
   caseId: string,
   values: Record<string, unknown>,
+  guildId: string,
 ): Promise<boolean> {
   try {
-    await db('antinuke_cases?id=eq.' + encodeURIComponent(caseId), {
-      method: 'PATCH',
-      headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({ ...values, updated_at: new Date().toISOString() }),
-    });
+    await db(
+      'antinuke_cases?id=eq.' +
+        encodeURIComponent(caseId) +
+        '&guild_id=eq.' +
+        encodeURIComponent(guildId),
+      {
+        method: 'PATCH',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ ...values, updated_at: new Date().toISOString() }),
+      },
+    );
     return true;
   } catch (error) {
     console.warn('Anti-nuke case update failed:', error);
@@ -2036,7 +2043,7 @@ export function startDashboardServer(
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/privacy/export') {
-        if (req.headers['x-csrf-token'] !== current.value.csrf) {
+        if (!safeTokenEqual(req.headers['x-csrf-token'], current.value.csrf)) {
           json(res, 403, { error: 'CSRF validation failed' });
           return;
         }

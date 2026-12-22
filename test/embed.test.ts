@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildAuditPages } from '../src/embed.js';
+import { BUILD_INFO } from '../src/build-info.js';
+import { scoreCommand } from '../src/commands/audit.js';
 describe('audit pagination', () => {
   it('shows a compact priority summary and caps category findings with a remaining count', () => {
     const findings = Array.from({ length: 70 }, (_, index) => ({
@@ -15,7 +17,9 @@ describe('audit pagination', () => {
     expect(pages[0].data.title).toContain('Pagination fixture');
     expect(pages[0].data.description).toContain('Top issues');
     expect(pages[0].data.description).toContain('Finding 0');
-    expect(pages[1].data.fields?.filter((field) => field.name.includes('Finding '))).toHaveLength(5);
+    expect(pages[1].data.fields?.filter((field) => field.name.includes('Finding '))).toHaveLength(
+      5,
+    );
     expect(pages[1].data.fields?.some((field) => field.name === 'Additional findings')).toBe(true);
     expect(pages[1].data.fields?.find((field) => field.name === 'Additional findings')?.value).toBe(
       '+65 more (30 critical) — use /report export for the full list.',
@@ -28,7 +32,15 @@ describe('audit pagination', () => {
     expect(english.data.description).toContain('Server security audit score');
     expect(english.data.description).toContain('different from the protection setup score');
     expect(spanish.data.description).toContain('Puntuación de auditoría de seguridad');
-    expect(spanish.data.description).toContain('distinta de la puntuación de configuración de protección');
+    expect(spanish.data.description).toContain(
+      'distinta de la puntuación de configuración de protección',
+    );
+  });
+
+  it('labels /score as the audit score and puts the package version in the footer', () => {
+    expect(scoreCommand.toJSON().description).toBe('Show the server security audit score');
+    const page = buildAuditPages('Test server', { score: 90, findings: [] })[0];
+    expect(page.data.footer?.text).toBe('Hexguard v' + BUILD_INFO.version + ' • /audit • 1/1');
   });
 
   it('localizes the compact summary and category labels in Spanish', () => {
@@ -56,7 +68,15 @@ describe('audit pagination', () => {
 
   it('orders category findings by severity and counts only hidden non-ok findings', () => {
     const findings = [
-      'critical', 'critical', 'critical', 'critical', 'critical', 'critical', 'warning', 'info', 'ok',
+      'critical',
+      'critical',
+      'critical',
+      'critical',
+      'critical',
+      'critical',
+      'warning',
+      'info',
+      'ok',
     ].map((severity, index) => ({
       rule: 'fixture-' + index,
       severity: severity as 'critical' | 'warning' | 'info' | 'ok',
@@ -81,13 +101,15 @@ describe('audit pagination', () => {
   it('hard-caps unbroken audit titles and field values to Discord limits', () => {
     const pages = buildAuditPages('Long title fixture', {
       score: 70,
-      findings: [{
-        rule: 'fixture',
-        severity: 'warning',
-        title: 'WebhookRoleNameWithoutAnySpaces'.repeat(20),
-        detail: 'https://example.com/' + 'x'.repeat(1500),
-        category: 'roles',
-      }],
+      findings: [
+        {
+          rule: 'fixture',
+          severity: 'warning',
+          title: 'WebhookRoleNameWithoutAnySpaces'.repeat(20),
+          detail: 'https://example.com/' + 'x'.repeat(1500),
+          category: 'roles',
+        },
+      ],
     });
     const field = pages.find((page) => page.data.title?.includes('Roles'))?.data.fields?.[0];
 
@@ -109,15 +131,18 @@ describe('audit pagination', () => {
     for (const detail of details) {
       const pages = buildAuditPages('Finding detail', {
         score: 70,
-        findings: [{
-          rule: 'fixture',
-          severity: 'warning',
-          title: 'Finding detail',
-          detail,
-          category: 'roles',
-        }],
+        findings: [
+          {
+            rule: 'fixture',
+            severity: 'warning',
+            title: 'Finding detail',
+            detail,
+            category: 'roles',
+          },
+        ],
       });
-      const value = pages.find((page) => page.data.title?.includes('Roles'))?.data.fields?.[0]?.value ?? '';
+      const value =
+        pages.find((page) => page.data.title?.includes('Roles'))?.data.fields?.[0]?.value ?? '';
       expect(value.endsWith('…')).toBe(true);
       const prefix = value.slice(0, -1);
       expect(prefix.length).toBeGreaterThan(0);
@@ -137,38 +162,47 @@ describe('audit pagination', () => {
     ];
     const pages = buildAuditPages('Whole list', {
       score: 70,
-      findings: [{
-        rule: 'fixture',
-        severity: 'warning',
-        title: 'List',
-        detail: 'Review these roles.',
-        category: 'roles',
-        items,
-      }],
+      findings: [
+        {
+          rule: 'fixture',
+          severity: 'warning',
+          title: 'List',
+          detail: 'Review these roles.',
+          category: 'roles',
+          items,
+        },
+      ],
     });
-    const value = pages.find((page) => page.data.title?.includes('Roles'))?.data.fields?.[0]?.value ?? '';
+    const value =
+      pages.find((page) => page.data.title?.includes('Roles'))?.data.fields?.[0]?.value ?? '';
     expect(value).toContain(items[0]);
     expect(value).toContain(items[4]);
     expect(value).toContain('+1 more');
-    expect(value).not.toContain('Role zeta with a sixth complete long descriptive name and permissions');
+    expect(value).not.toContain(
+      'Role zeta with a sixth complete long descriptive name and permissions',
+    );
   });
 
   it('preserves webhook reason suffixes when long names are truncated', () => {
     const pages = buildAuditPages('Long webhook', {
       score: 70,
-      findings: [{
-        rule: 'webhooks',
-        severity: 'warning',
-        title: 'Webhook review',
-        detail: 'Review the webhook.',
-        category: 'webhooks',
-        webhookItems: [{
-          name: 'Very long webhook name '.repeat(12),
-          channelName: 'general',
-          prefix: '⚠ ',
-          suffix: ' (member-made; @everyone can post here)',
-        }],
-      }],
+      findings: [
+        {
+          rule: 'webhooks',
+          severity: 'warning',
+          title: 'Webhook review',
+          detail: 'Review the webhook.',
+          category: 'webhooks',
+          webhookItems: [
+            {
+              name: 'Very long webhook name '.repeat(12),
+              channelName: 'general',
+              prefix: '⚠ ',
+              suffix: ' (member-made; @everyone can post here)',
+            },
+          ],
+        },
+      ],
     });
     const category = pages.find((page) => page.data.title?.includes('Webhooks'));
     const value = category?.data.fields?.[0]?.value ?? '';

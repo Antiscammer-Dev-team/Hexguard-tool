@@ -24,6 +24,7 @@ import { isSpanishLocale, replyError } from './reply.js';
 export const USER_APP_COMMANDS = new Set(['check-link', 'check-invite', 'botcheck']);
 export const HEXGUARD_INVITE =
   'https://discord.com/oauth2/authorize?client_id=1582424101820305470&permissions=1495454051478&integration_type=0&scope=bot+applications.commands';
+export const HEXGUARD_SUPPORT_GUILD_ID = '1582433462713847818';
 
 const COLOR = { safe: 0x2ecc71, suspicious: 0xf1c40f, dangerous: 0xe74c3c } as const;
 
@@ -518,6 +519,7 @@ export function assessInvite(f: InviteFacts): {
   const add = (level: Finding['level'], en: string, es: string) => findings.push({ level, en, es });
   const now = f.now ?? Date.now();
   const ageDays = Math.floor((now - Number(SnowflakeUtil.timestampFrom(f.guildId))) / 86_400_000);
+  if (f.guildId === HEXGUARD_SUPPORT_GUILD_ID) return { verdict: 'safe', findings, ageDays };
   const official = f.features.includes('VERIFIED') || f.features.includes('PARTNERED');
   const text = f.name + ' ' + (f.description ?? '');
   if (

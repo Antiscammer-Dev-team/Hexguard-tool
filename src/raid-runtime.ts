@@ -503,6 +503,48 @@ export function formatLockdownPreview(plan: LockdownPlan, spanish: boolean): str
   return lines.join('\n').slice(0, 1900);
 }
 
+export function formatRaidMessageProtection(settings: RaidSettings, spanish: boolean): string {
+  const webhook =
+    settings.webhookSpamAction === 'alert_only'
+      ? spanish
+        ? 'solo alerta'
+        : 'alert only'
+      : spanish
+        ? 'borrar webhook'
+        : 'delete webhook';
+  return spanish
+    ? 'flood ' +
+        (settings.messageFloodEnabled ? 'activado' : 'desactivado') +
+        '; ' +
+        settings.messageFloodThreshold +
+        '/' +
+        settings.messageFloodWindowSeconds +
+        's; repeticiones ' +
+        settings.repeatedMessageThreshold +
+        '/' +
+        settings.repeatedMessageWindowSeconds +
+        's; aislamiento ' +
+        settings.timeoutMinutes +
+        'm; acción de webhook ' +
+        webhook +
+        '.'
+    : 'flood ' +
+        (settings.messageFloodEnabled ? 'enabled' : 'disabled') +
+        '; ' +
+        settings.messageFloodThreshold +
+        '/' +
+        settings.messageFloodWindowSeconds +
+        's; repeats ' +
+        settings.repeatedMessageThreshold +
+        '/' +
+        settings.repeatedMessageWindowSeconds +
+        's; timeout ' +
+        settings.timeoutMinutes +
+        'm; webhook action ' +
+        webhook +
+        '.';
+}
+
 export function formatLockdownExpired(spanish: boolean): string {
   return spanish
     ? 'La vista previa ha caducado; no se ha cambiado nada.'
@@ -1178,6 +1220,23 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
         return true;
       }
       if (sub === 'config') {
+        const configOptions = [
+          'mention_protection_enabled',
+          'mention_limit',
+          'message_flood_enabled',
+          'message_threshold',
+          'message_window',
+          'repeat_threshold',
+          'repeat_window',
+          'timeout_minutes',
+          'webhook_threshold',
+          'webhook_window',
+          'webhook_action',
+        ];
+        if (configOptions.every((name) => i.options.get(name) === null)) {
+          await i.editReply(formatRaidMessageProtection(current, es));
+          return true;
+        }
         const settings: RaidSettings = {
           ...current,
           mentionRaidProtectionEnabled:
@@ -1246,21 +1305,8 @@ export async function handleRaidCommand(i: ChatInputCommandInteraction): Promise
           settings as unknown as Record<string, unknown>,
         );
         await i.editReply(
-          'Message protection saved: flood ' +
-            (settings.messageFloodEnabled ? 'enabled' : 'disabled') +
-            '; ' +
-            settings.messageFloodThreshold +
-            '/' +
-            settings.messageFloodWindowSeconds +
-            's; repeats ' +
-            settings.repeatedMessageThreshold +
-            '/' +
-            settings.repeatedMessageWindowSeconds +
-            's; timeout ' +
-            settings.timeoutMinutes +
-            'm; webhook action ' +
-            settings.webhookSpamAction +
-            '.',
+          (es ? 'Protección de mensajes guardada. ' : 'Message protection saved. ') +
+            formatRaidMessageProtection(settings, es),
         );
         return true;
       }

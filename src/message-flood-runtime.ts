@@ -159,11 +159,15 @@ async function antiNukeBotResponse(
           { actorJoinedAt: joinedAt },
         );
       } else {
-        await updateAntiNukeCase(caseRecord.id, {
-          action_status: result.status,
-          action_reason: result.reason,
-          undo_data: result.undoData,
-        });
+        await updateAntiNukeCase(
+          caseRecord.id,
+          {
+            action_status: result.status,
+            action_reason: result.reason,
+            undo_data: result.undoData,
+          },
+          message.guild!.id,
+        );
       }
     }
   }

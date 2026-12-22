@@ -3,6 +3,7 @@ import type { AuditResult } from './audit.js';
 import type { AuditCategory, Finding } from './types.js';
 import { emoji } from './emojis.js';
 import { truncateAuditText } from './audit-localization.js';
+import { BUILD_INFO } from './build-info.js';
 const CATEGORY_ORDER: AuditCategory[] = ['roles', 'channels', 'settings', 'bots', 'webhooks'];
 const categoryName = (category: AuditCategory, es: boolean) =>
   ({
@@ -37,7 +38,7 @@ function makeEmbed(title: string, description: string, color: number) {
   const embed = new EmbedBuilder()
     .setTitle(title)
     .setColor(color)
-    .setFooter({ text: 'Hexguard v1.0.0 • /audit' })
+    .setFooter({ text: 'Hexguard v' + BUILD_INFO.version + ' • /audit' })
     .setTimestamp();
   if (description) embed.setDescription(description);
   return embed;
@@ -184,7 +185,9 @@ export function buildAuditPages(
     pages.push(page);
   }
   pages.forEach((page, index) =>
-    page.setFooter({ text: 'Hexguard • /audit • ' + (index + 1) + '/' + pages.length }),
+    page.setFooter({
+      text: 'Hexguard v' + BUILD_INFO.version + ' • /audit • ' + (index + 1) + '/' + pages.length,
+    }),
   );
   return pages;
 }

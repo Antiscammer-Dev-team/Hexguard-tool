@@ -742,7 +742,7 @@ function scheduleAntiNukeOwnerReminder(
     ownerReminderTimers.delete(caseId);
     const latest = await getAntiNukeCase(caseId, guildId);
     if (!latest || !shouldSendAntiNukeReminder(latest.owner_response, latest.reminded_at)) return;
-    if (!(await updateAntiNukeCase(caseId, { reminded_at: new Date().toISOString() }))) {
+    if (!(await updateAntiNukeCase(caseId, { reminded_at: new Date().toISOString() }, guildId))) {
       return;
     }
     const owner = await client.users.fetch(ownerId).catch(() => null);
@@ -1135,11 +1135,15 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
               ' Automatic rollback failed: ' +
               (error instanceof Error ? error.message : String(error));
             actionResult = { ...actionResult, reason };
-            await updateAntiNukeCase(caseRecord.id, {
-              action_status: actionResult.status,
-              action_reason: reason,
-              undo_data: actionResult.undoData,
-            }).catch(() => false);
+            await updateAntiNukeCase(
+              caseRecord.id,
+              {
+                action_status: actionResult.status,
+                action_reason: reason,
+                undo_data: actionResult.undoData,
+              },
+              guild.id,
+            ).catch(() => false);
             await postIncidentFallbackReport(guild, settings, {
               executorId,
               actorLabel,
@@ -1170,11 +1174,15 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
             });
           }
         } else {
-          await updateAntiNukeCase(caseRecord.id, {
-            action_status: actionResult.status,
-            action_reason: actionResult.reason,
-            undo_data: actionResult.undoData,
-          });
+          await updateAntiNukeCase(
+            caseRecord.id,
+            {
+              action_status: actionResult.status,
+              action_reason: actionResult.reason,
+              undo_data: actionResult.undoData,
+            },
+            guild.id,
+          );
           if (actionResult.status === 'applied')
             await postIncidentFallbackReport(guild, settings, {
               executorId,
@@ -2669,11 +2677,15 @@ client.on(Events.InteractionCreate, async (i) => {
         });
         return;
       }
-      await updateAntiNukeCase(caseId!, {
-        owner_response: mode === 'confirm' ? 'confirmed' : 'not-recognized',
-        owner_responded_by: i.user.id,
-        owner_responded_at: new Date().toISOString(),
-      });
+      await updateAntiNukeCase(
+        caseId!,
+        {
+          owner_response: mode === 'confirm' ? 'confirmed' : 'not-recognized',
+          owner_responded_by: i.user.id,
+          owner_responded_at: new Date().toISOString(),
+        },
+        caseGuild.id,
+      );
       if (mode === 'confirm') {
         const trustRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder()
@@ -2752,17 +2764,21 @@ client.on(Events.InteractionCreate, async (i) => {
             snapshot?.snapshot ?? null,
           ),
         );
-        await updateAntiNukeCase(caseId!, {
-          undo_data: {
-            ...undoData,
-            incidentRollback: {
-              ...data,
-              restoration: report,
-              appliedRestoreAt: new Date().toISOString(),
-              appliedBy: i.user.id,
+        await updateAntiNukeCase(
+          caseId!,
+          {
+            undo_data: {
+              ...undoData,
+              incidentRollback: {
+                ...data,
+                restoration: report,
+                appliedRestoreAt: new Date().toISOString(),
+                appliedBy: i.user.id,
+              },
             },
           },
-        });
+          caseGuild.id,
+        );
         await i.followUp({
           content:
             'Restore applied: ' +
@@ -2839,12 +2855,16 @@ client.on(Events.InteractionCreate, async (i) => {
           ' restored roles.' +
           nonRestorable +
           (report.failures.length ? ' Failures: ' + report.failures.slice(0, 5).join('; ') : '');
-        await updateAntiNukeCase(caseId!, {
-          undo_data: {
-            ...undoData,
-            incidentRollbackUndo: { at: new Date().toISOString(), summary },
+        await updateAntiNukeCase(
+          caseId!,
+          {
+            undo_data: {
+              ...undoData,
+              incidentRollbackUndo: { at: new Date().toISOString(), summary },
+            },
           },
-        });
+          caseGuild.id,
+        );
         await i.editReply({ content: summary.slice(0, 1900), components: [] });
         const settings = await getAntiNukeSettings(caseGuild.id);
         const log = settings.logChannelId
@@ -2962,11 +2982,15 @@ client.on(Events.InteractionCreate, async (i) => {
         await i.followUp({ content: undone.reason, flags: MessageFlags.Ephemeral });
         return;
       }
-      await updateAntiNukeCase(caseId!, {
-        action_status: 'reverted',
-        reverted_by: i.user.id,
-        reverted_at: new Date().toISOString(),
-      });
+      await updateAntiNukeCase(
+        caseId!,
+        {
+          action_status: 'reverted',
+          reverted_by: i.user.id,
+          reverted_at: new Date().toISOString(),
+        },
+        caseGuild.id,
+      );
       await i.editReply({ components: [] });
       await i.followUp({
         content: 'Anti-nuke case #' + record.case_number + ' was reverted and logged.',

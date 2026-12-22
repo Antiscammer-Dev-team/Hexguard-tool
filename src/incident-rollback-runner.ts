@@ -363,11 +363,15 @@ async function runIncidentRollbackUnlocked(
   };
   let rollbackCaseSaved = false;
   try {
-    rollbackCaseSaved = await updateAntiNukeCase(caseRecord.id, {
-      action_status: actionResult.status,
-      action_reason: actionResult.reason,
-      undo_data: { ...(actionResult.undoData ?? {}), incidentRollback: rollbackDraft },
-    });
+    rollbackCaseSaved = await updateAntiNukeCase(
+      caseRecord.id,
+      {
+        action_status: actionResult.status,
+        action_reason: actionResult.reason,
+        undo_data: { ...(actionResult.undoData ?? {}), incidentRollback: rollbackDraft },
+      },
+      guild.id,
+    );
     if (!rollbackCaseSaved) {
       failures.push(
         'Rollback skipped because the incident snapshot could not be saved to the case.',
@@ -582,11 +586,15 @@ async function runIncidentRollbackUnlocked(
     ...actionResult,
     undoData: { ...(actionResult.undoData ?? {}), incidentRollback: rollbackData },
   };
-  const rollbackCaseFinalSaved = await updateAntiNukeCase(caseRecord.id, {
-    action_status: actionResult.status,
-    action_reason: actionResult.reason,
-    undo_data: actionResult.undoData,
-  });
+  const rollbackCaseFinalSaved = await updateAntiNukeCase(
+    caseRecord.id,
+    {
+      action_status: actionResult.status,
+      action_reason: actionResult.reason,
+      undo_data: actionResult.undoData,
+    },
+    guild.id,
+  );
   rollbackData.undoAvailable = rollbackCaseFinalSaved && rollbackCaseSaved;
   actionResult = {
     ...actionResult,

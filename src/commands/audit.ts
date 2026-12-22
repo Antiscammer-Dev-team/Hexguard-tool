@@ -135,11 +135,11 @@ export const checkCommand = new SlashCommandBuilder()
 export const scoreCommand = new SlashCommandBuilder()
   .setName('score')
   .setNameLocalizations(names('puntuacion'))
-  .setDescription('Show the server security configuration score')
+  .setDescription('Show the server security audit score')
   .setDescriptionLocalizations(
     descriptions(
-      'Show the server security configuration score',
-      'Muestra la puntuación de seguridad del servidor',
+      'Show the server security audit score',
+      'Muestra la puntuación de auditoría de seguridad del servidor',
     ),
   )
   .setDefaultMemberPermissions(manage)

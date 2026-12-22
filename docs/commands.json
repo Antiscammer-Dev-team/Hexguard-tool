@@ -714,8 +714,8 @@
       "es": "Informes"
     },
     "description": {
-      "en": "Show the server security configuration score",
-      "es": "Muestra la puntuación de seguridad del servidor"
+      "en": "Show the server security audit score",
+      "es": "Muestra la puntuación de auditoría de seguridad del servidor"
     },
     "permission": "Manage Server",
     "permissionEs": "Gestionar servidor",
