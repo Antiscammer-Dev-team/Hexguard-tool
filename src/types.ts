@@ -93,6 +93,8 @@ export interface GuildSnapshot {
     inviterId?: string;
     inviterName?: string;
     inviterIsBot?: boolean;
+    /** Approved in the dashboard's Security overview. */
+    approved?: boolean;
   }[];
   webhooks?: {
     name: string;

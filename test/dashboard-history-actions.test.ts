@@ -44,6 +44,8 @@ describe('dashboard change history constraint', () => {
       'ghost_pings.disabled',
       'automod_phishing.applied',
       'automod_phishing.removed',
+      'invite.approved',
+      'invite.unapproved',
     ]) {
       expect(sql).toContain("'" + action + "'");
     }

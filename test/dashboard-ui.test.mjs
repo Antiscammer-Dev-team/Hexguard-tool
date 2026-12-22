@@ -214,7 +214,7 @@ describe("dashboard security summary", () => {
     expect(document.querySelector(".audit-empty")?.textContent).toContain("Todavía no hay datos de auditoría");
     expect(document.querySelector(".audit-empty button")?.textContent).toBe("Ejecutar auditoría");
     expect(document.querySelector(".score-gauge")).toBeNull();
-    expect(document.querySelector(".security-notices")).toBeNull();
+    expect(document.querySelector(".security-notices:not(.permanent-invites)")).toBeNull();
     expect(document.documentElement.lang).toBe("es");
     dom.window.close();
   });

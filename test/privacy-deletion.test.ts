@@ -143,6 +143,7 @@ describe('server self-service privacy deletion', () => {
     for (const table of [
       'guild_temp_modes',
       'honeypot_settings',
+      'approved_invites',
       'join_gate_settings',
       'join_gate_pending',
       'automod_phishing_settings',

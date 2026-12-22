@@ -15,6 +15,7 @@ import {
   type Invite,
   type StringSelectMenuInteraction,
 } from 'discord.js';
+import { listApprovedInvitesIfInstalled } from './approved-invites.js';
 import { emoji } from './emojis.js';
 import { getAntiNukeSettings, getGuildSnapshot, listGuildSnapshots } from './dashboard-api.js';
 import { formatReply, isSpanishLocale, replyError, replyInfo } from './reply.js';
@@ -342,7 +343,10 @@ export function classifyInvite(input: {
   unlimited: boolean;
   creatorPresent: boolean;
   creatorIsStaff: boolean;
+  /** Approved in the dashboard: never offered for revoking. */
+  approved?: boolean;
 }): InviteClass {
+  if (input.approved) return 'ok';
   const risky = input.permanent || input.unlimited;
   if (!risky) return 'ok';
   if (!input.creatorPresent || !input.creatorIsStaff) return 'revoke';
@@ -406,6 +410,8 @@ async function handleInvitesAudit(i: ChatInputCommandInteraction, guild: Guild) 
     });
     return;
   }
+  // An unreadable list stops the command: an approved invite must never be offered for revoking.
+  const approved = await listApprovedInvitesIfInstalled(guild.id);
   const members = await guild.members.fetch();
   const revoke: Invite[] = [];
   const staffPermanent: Invite[] = [];
@@ -417,6 +423,7 @@ async function handleInvitesAudit(i: ChatInputCommandInteraction, guild: Guild) 
       unlimited: invite.maxUses === 0,
       creatorPresent: Boolean(creator),
       creatorIsStaff: creator ? isStaffBits(creator.permissions.bitfield) : false,
+      approved: approved.has(invite.code),
     });
     if (kind === 'revoke') revoke.push(invite);
     if (kind === 'staff-permanent') staffPermanent.push(invite);
@@ -600,8 +607,23 @@ export async function handleInviteAuditComponent(
     }
     pendingRevokes.delete(i.customId.slice('invaudit:revoke:'.length));
     await i.deferUpdate();
+    // Checked again: an invite may have been approved after this preview was made.
+    const approved = await listApprovedInvitesIfInstalled(i.guild.id).catch((error) => {
+      console.warn('Approved invites could not be read before revoking:', error);
+      return null;
+    });
     await i.editReply({
-      content: await revokeCodes(i.guild, pending.codes, i.user.id, spanish),
+      content: approved
+        ? await revokeCodes(
+            i.guild,
+            pending.codes.filter((code) => !approved.has(code)),
+            i.user.id,
+            spanish,
+          )
+        : formatReply('no', i.locale, {
+            en: 'The approved invites could not be checked, so nothing was revoked. Try again later.',
+            es: 'No se pudieron comprobar las invitaciones aprobadas, así que no se revocó nada. Inténtalo más tarde.',
+          }),
       embeds: [],
       components: [],
     });
