@@ -108,6 +108,32 @@ export function discordTime(iso: string) {
   return '<t:' + Math.floor(Date.parse(iso) / 1000) + ':f>';
 }
 
+/** `/snapshot list` text: numbers, incident marks, and the no-number restore default. */
+export function formatSnapshotList(
+  snapshots: { created_at: string; byte_size: number; origin?: string | null }[],
+  spanish: boolean,
+) {
+  const header = spanish
+    ? 'Sin número, /snapshot restore usa el último snapshot que no sea de incidente.'
+    : 'With no number, /snapshot restore uses the latest non-incident snapshot.';
+  const lines = snapshots.map(
+    (snapshot, index) =>
+      index +
+      1 +
+      '. ' +
+      discordTime(snapshot.created_at) +
+      ' · ' +
+      Math.ceil(snapshot.byte_size / 1024) +
+      ' KiB' +
+      (snapshot.origin === 'incident'
+        ? spanish
+          ? ' · incidente (estado dañado)'
+          : ' · auto (incident, after damage)'
+        : ''),
+  );
+  return header + '\n' + lines.join('\n');
+}
+
 export function isRoleOverwrite(type: number) {
   return type === OverwriteType.Role;
 }
@@ -304,21 +330,7 @@ export async function handleSnapshotCommand(i: ChatInputCommandInteraction) {
       await i.editReply(spanish ? 'Todavía no hay snapshots.' : 'No snapshots yet.');
       return;
     }
-    await i.editReply(
-      snapshots
-        .map(
-          (snapshot, index) =>
-            index +
-            1 +
-            '. ' +
-            discordTime(snapshot.created_at) +
-            ' · ' +
-            Math.ceil(snapshot.byte_size / 1024) +
-            ' KiB' +
-            (snapshot.origin === 'incident' ? ' · auto (incident, after damage)' : ''),
-        )
-        .join('\n'),
-    );
+    await i.editReply(formatSnapshotList(snapshots, spanish));
     return;
   }
   const [settings, snapshots] = await Promise.all([

@@ -468,6 +468,7 @@ describe('server data deletion', () => {
         'ghost_ping_settings', 'antinuke_counter_samples', 'antinuke_trusted_roles', 'raid_settings', 'raid_lockdowns', 'raid_events',
         'guild_security_presets', 'bot_screening_settings', 'bot_screening_cases', 'security_playbooks', 'antinuke_cases',
         'guild_temp_modes', 'honeypot_settings', 'approved_invites', 'founding_guilds',
+        'premium_guilds',
       'mod_cases',
       'mod_roles', 'mod_settings', 'join_gate_settings', 'join_gate_pending', 'automod_phishing_settings',
         'guild_snapshots',
@@ -479,7 +480,7 @@ describe('server data deletion', () => {
       expect(body.skippedTables).toEqual([
         'antinuke_trusted_users', 'antinuke_settings', 'dashboard_change_history',
       ]);
-      expect(deletes).toHaveLength(35);
+      expect(deletes).toHaveLength(36);
       expect(deletes.every((url) => url.includes('guild_id=eq.123'))).toBe(true);
       expect(deletes.some((url) => url.includes('dm_ai_usage'))).toBe(false);
       expect(deletes.some((url) => url.includes('tickets_transcripts'))).toBe(false);
@@ -492,7 +493,7 @@ describe('server data deletion', () => {
         body: JSON.stringify({ confirmation: 'Test server' }),
       });
       expect(unauthorized.status).toBe(403);
-      expect(deletes).toHaveLength(35);
+      expect(deletes).toHaveLength(36);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
@@ -518,7 +519,8 @@ describe('personal data deletion', () => {
 
     const result = await deleteUserData('123456789012345678');
     expect(result.skipped).toEqual([]);
-    expect(calls).toHaveLength(26);
+    expect(calls).toHaveLength(27);
+    expect(calls.some(call => call.url.includes('/community_early_supporters?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
     expect(calls.find(call => call.url.includes('/mod_cases?moderator_id=eq.123456789012345678'))).toMatchObject({ method: 'PATCH', body: { moderator_id: 'deleted-user' } });
     expect(calls.some(call => call.url.includes('/dm_ai_usage?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);
     expect(calls.some(call => call.url.includes('/dm_ai_consents?user_id=eq.123456789012345678') && call.method === 'DELETE')).toBe(true);

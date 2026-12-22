@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ChannelType, OverwriteType } from 'discord.js';
 import { readFileSync } from 'node:fs';
-import { channelLabel, planIsEmpty, planRestore } from '../src/snapshot-restore.js';
+import {
+  channelLabel,
+  pickRestoreSnapshot,
+  planIsEmpty,
+  planRestore,
+} from '../src/snapshot-restore.js';
 import { discordTime } from '../src/snapshots.js';
 import type { GuildStructureSnapshot } from '../src/snapshots.js';
 
@@ -301,6 +306,34 @@ describe('managed roles are never recreated', () => {
   it('skips roles flagged managed in the snapshot', () => {
     const plan = planRestore({ ...base, roles: [role('old-bot', 'Attack Sim', true)] }, G, [], []);
     expect(plan.missingRoles).toEqual([]);
+  });
+
+  it('skips incident snapshots when restore is given no number', () => {
+    const snapshots = [
+      { id: 'incident', origin: 'incident' },
+      { id: 'daily', origin: 'daily' },
+    ];
+    expect(pickRestoreSnapshot(snapshots, null)?.id).toBe('daily');
+    expect(pickRestoreSnapshot(snapshots, 1)?.id).toBe('incident');
+    expect(pickRestoreSnapshot(snapshots, 2)?.id).toBe('daily');
+    expect(pickRestoreSnapshot([{ id: 'only-incident', origin: 'incident' }], null)?.id).toBe(
+      'only-incident',
+    );
+    const setup = readFileSync(new URL('../src/commands/setup.ts', import.meta.url), 'utf8');
+    const restore = setup.slice(
+      setup.indexOf(".setName('restore')"),
+      setup.indexOf(".setName('export')"),
+    );
+    expect(restore).toContain(
+      'From /snapshot list. Omit the number to restore the latest non-incident snapshot',
+    );
+    expect(restore).not.toContain('Snapshot number from /snapshot list (1 = latest)');
+  });
+
+  it('runs guided restore under the same guild lock as incident rollback', () => {
+    const source = readFileSync(new URL('../src/snapshot-restore.ts', import.meta.url), 'utf8');
+    expect(source).toContain('withGuildRollbackLock(guild.id');
+    expect(source).toContain('applyRestore(guild, record.snapshot, i.user.id)');
   });
 
   it('skips legacy snapshot roles whose name matches a current managed role', () => {

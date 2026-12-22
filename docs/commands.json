@@ -304,8 +304,8 @@
             "name": "number",
             "nameEs": "numero",
             "description": {
-              "en": "Snapshot number from /snapshot list (1 = latest)",
-              "es": "Número del snapshot en /snapshot list (1 = el último)"
+              "en": "From /snapshot list. Omit the number to restore the latest non-incident snapshot",
+              "es": "De /snapshot list. Sin número, restaura el último snapshot que no sea de incidente"
             },
             "required": false,
             "type": 4

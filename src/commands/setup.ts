@@ -507,11 +507,13 @@ export const snapshotCommand = new SlashCommandBuilder()
         o
           .setName('number')
           .setNameLocalizations(names('numero'))
-          .setDescription('Snapshot number from /snapshot list (1 = latest)')
+          .setDescription(
+            'From /snapshot list. Omit the number to restore the latest non-incident snapshot',
+          )
           .setDescriptionLocalizations(
             descriptions(
-              'Snapshot number from /snapshot list (1 = latest)',
-              'Número del snapshot en /snapshot list (1 = el último)',
+              'From /snapshot list. Omit the number to restore the latest non-incident snapshot',
+              'De /snapshot list. Sin número, restaura el último snapshot que no sea de incidente',
             ),
           )
           .setMinValue(1)

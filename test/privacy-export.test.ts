@@ -50,5 +50,6 @@ describe('self-service privacy export', () => {
     expect(mod).toEqual({ id: 3, guild_id: 'g', moderator_id: 'u1' });
     expect(JSON.stringify(result)).not.toContain('someone-else');
     expect(urls.every((url) => !url.includes('eq.u2'))).toBe(true);
+    expect(urls.some((url) => url.includes('/community_early_supporters?user_id=eq.'))).toBe(true);
   });
 });

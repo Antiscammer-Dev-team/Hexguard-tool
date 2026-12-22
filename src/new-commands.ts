@@ -335,8 +335,8 @@ export type InviteClass = 'revoke' | 'staff-permanent' | 'ok';
 
 /**
  * Revoke offers go only to permanent or unlimited invites whose creator left or is not staff.
- * Permanent invites from current staff are never auto-offered: the owner decides, since they
- * may be published on a website or YouTube.
+ * Permanent or unlimited invites from current staff are never auto-offered: the owner decides,
+ * since they may be published on a website or YouTube.
  */
 export function classifyInvite(input: {
   permanent: boolean;
@@ -350,7 +350,7 @@ export function classifyInvite(input: {
   const risky = input.permanent || input.unlimited;
   if (!risky) return 'ok';
   if (!input.creatorPresent || !input.creatorIsStaff) return 'revoke';
-  return input.permanent ? 'staff-permanent' : 'ok';
+  return 'staff-permanent';
 }
 
 type PendingRevoke = { guildId: string; userId: string; codes: string[]; createdAt: number };
@@ -459,7 +459,9 @@ async function handleInvitesAudit(i: ChatInputCommandInteraction, guild: Guild) 
         name:
           emoji('info') +
           ' ' +
-          (spanish ? 'Permanentes del staff' : 'Permanent staff invites') +
+          (spanish
+            ? 'Permanentes o ilimitadas del staff'
+            : 'Permanent or unlimited staff invites') +
           ' (' +
           staffPermanent.length +
           ')',
@@ -479,8 +481,8 @@ async function handleInvitesAudit(i: ChatInputCommandInteraction, guild: Guild) 
   if (staffPermanent.length)
     embed.setFooter({
       text: spanish
-        ? 'Las permanentes del staff pueden estar en una web o en YouTube: solo el propietario decide si se revocan.'
-        : 'Permanent staff invites may be on a website or YouTube: only the owner decides whether to revoke them.',
+        ? 'Las permanentes o ilimitadas del staff pueden estar en una web o en YouTube: solo el propietario decide si se revocan.'
+        : 'Permanent or unlimited staff invites may be on a website or YouTube: only the owner decides whether to revoke them.',
     });
   prunePending();
   const token = i.id;

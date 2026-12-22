@@ -118,6 +118,16 @@ describe('/invites audit', () => {
       }),
     ).toBe('staff-permanent');
   });
+  it('lists unlimited staff invites the same way /audit counts them', () => {
+    expect(
+      classifyInvite({
+        permanent: false,
+        unlimited: true,
+        creatorPresent: true,
+        creatorIsStaff: true,
+      }),
+    ).toBe('staff-permanent');
+  });
   it('never offers approved invites, whoever made them', () => {
     expect(
       classifyInvite({

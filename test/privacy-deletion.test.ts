@@ -26,11 +26,11 @@ describe('self-service privacy deletion', () => {
     const { deleteUserData } = await import('../src/dashboard-api.js');
     const result = await deleteUserData('123456789012345678');
 
-    const caseResponse = requests.find(
-      (request) => request.url.includes('/antinuke_cases?owner_responded_by='),
+    const caseResponse = requests.find((request) =>
+      request.url.includes('/antinuke_cases?owner_responded_by='),
     );
-    const caseReversion = requests.find(
-      (request) => request.url.includes('/antinuke_cases?reverted_by='),
+    const caseReversion = requests.find((request) =>
+      request.url.includes('/antinuke_cases?reverted_by='),
     );
     const history = requests.find((request) =>
       request.url.includes('/dashboard_change_history?actor_id='),
@@ -90,6 +90,14 @@ describe('self-service privacy deletion', () => {
     expect(result.completed).toContain('antinuke_cases reversion reference');
     expect(result.completed).toContain('dashboard_change_history actor reference');
     expect(result.completed).toContain('guild_snapshot_settings editor reference');
+    expect(result.completed).toContain('community_early_supporters');
+    expect(
+      requests.some(
+        (request) =>
+          request.method === 'DELETE' &&
+          request.url.includes('/community_early_supporters?user_id=eq.123456789012345678'),
+      ),
+    ).toBe(true);
   });
 });
 
@@ -123,7 +131,6 @@ describe('Anti-nuke case retention', () => {
   });
 });
 
-
 describe('server self-service privacy deletion', () => {
   it('removes Join Gate and AutoMod settings for the selected server', async () => {
     vi.stubEnv('SUPABASE_URL', 'https://supabase.example');
@@ -149,6 +156,7 @@ describe('server self-service privacy deletion', () => {
       'automod_phishing_settings',
       'guild_snapshots',
       'guild_snapshot_settings',
+      'premium_guilds',
     ]) {
       expect(
         requests.some(

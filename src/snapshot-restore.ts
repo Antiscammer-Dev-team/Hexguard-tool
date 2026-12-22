@@ -21,6 +21,20 @@ import { buttonEmoji, emoji } from './emojis.js';
 import { canRestore } from './restore-delegates.js';
 
 /**
+ * `/snapshot list` numbers the newest snapshot as 1, including incident captures.
+ * With no number, skip incident snapshots: they capture the damaged state.
+ */
+export function pickRestoreSnapshot<T extends { origin?: string | null }>(
+  snapshots: readonly T[],
+  requested: number | null,
+) {
+  if (requested === null) {
+    return snapshots.find((item) => item.origin !== 'incident') ?? snapshots[0];
+  }
+  return snapshots[requested - 1];
+}
+
+/**
  * Guided restore from a structure snapshot. Non-destructive by design: it only re-creates
  * roles/channels that no longer exist and puts back role permissions and role overwrites that
  * changed. It never deletes anything created after the snapshot and never touches members.
@@ -351,12 +365,7 @@ export async function handleSnapshotRestoreCommand(i: ChatInputCommandInteractio
   const requested = i.options.getInteger('number');
   const snapshots = await listGuildSnapshots(i.guild.id);
   const index = requested ?? 1;
-  // Without an explicit number, never default to an automatic incident snapshot: it captures the
-  // damaged state and would hide the useful restore point.
-  const meta =
-    requested === null
-      ? (snapshots.find((item) => item.origin !== 'incident') ?? snapshots[0])
-      : snapshots[index - 1];
+  const meta = pickRestoreSnapshot(snapshots, requested);
   if (!meta) {
     await i.editReply(
       es
@@ -440,6 +449,7 @@ const PREVIEW_TTL_MS = 10 * 60 * 1000;
 
 export async function handleSnapshotRestoreButton(i: ButtonInteraction) {
   if (!i.guild) return;
+  const guild = i.guild;
   const es = i.locale.toLowerCase().startsWith('es');
   console.log(
     'Snapshot restore button ' +
@@ -500,9 +510,12 @@ export async function handleSnapshotRestoreButton(i: ButtonInteraction) {
       embeds: [],
       components: [],
     });
-    const record = await getGuildSnapshot(i.guild.id, snapshotId!);
+    const record = await getGuildSnapshot(guild.id, snapshotId!);
     if (!record) throw new Error(es ? 'Snapshot no encontrado.' : 'Snapshot not found.');
-    const report = await applyRestore(i.guild, record.snapshot, i.user.id);
+    const { withGuildRollbackLock } = await import('./incident-rollback-runner.js');
+    const report = await withGuildRollbackLock(guild.id, () =>
+      applyRestore(guild, record.snapshot, i.user.id),
+    );
     const text = formatReport(report, es);
     await i.editReply({ content: text.slice(0, 1900) }).catch(() => undefined);
     await postRaidLog(

@@ -111,6 +111,7 @@ const pendingDashboardFixes = new Map<string, PendingDashboardFix>();
 const pendingDashboardUndos = new Map<string, PendingDashboardUndo>();
 
 const previewRateLimiter = createSlidingWindowLimiter({ limit: 6, windowMs: 10_000 });
+const auditRateLimiter = createSlidingWindowLimiter({ limit: 6, windowMs: 10_000 });
 const exportRateLimiter = createSlidingWindowLimiter({ limit: 1, windowMs: 24 * 60 * 60 * 1000 });
 
 function json(res: ServerResponse, status: number, data: unknown) {
@@ -717,6 +718,7 @@ const GUILD_DATA_TABLES = [
   'honeypot_settings',
   'approved_invites',
   'founding_guilds',
+  'premium_guilds',
   'mod_cases',
   'mod_roles',
   'mod_settings',
@@ -749,6 +751,7 @@ const GUILD_PRESENCE_TABLES = [
   'ban_evasion_settings',
   'automod_phishing_settings',
   'founding_guilds',
+  'premium_guilds',
 ] as const;
 
 export async function deleteGuildData(guildId: string) {
@@ -1076,6 +1079,11 @@ export function userDataOperations(userId: string): UserDataDeletionOperation[] 
     {
       label: 'dm_ai_usage',
       path: 'dm_ai_usage?user_id=eq.' + id,
+      method: 'DELETE',
+    },
+    {
+      label: 'community_early_supporters',
+      path: 'community_early_supporters?user_id=eq.' + id,
       method: 'DELETE',
     },
     {
@@ -2578,6 +2586,12 @@ export function startDashboardServer(
             return;
           }
           if (section === 'audit') {
+            if (!auditRateLimiter.allow(current.value.user.id + ':' + id)) {
+              json(res, 429, {
+                error: 'Too many audit requests. Wait a few seconds and try again.',
+              });
+              return;
+            }
             const snapshot = await collect(serverGuild, process.env.ENABLE_PRESENCES === 'true');
             const audit = runAudit(snapshot, undefined, await getGuildModules(id));
             await saveAuditHistory(
