@@ -8,6 +8,7 @@ import {
   isAntiNukeTrusted,
   isSelfAction,
   validateAntiNukeSettings,
+  weakenedAntiNukeProtections,
 } from '../src/antinuke.js';
 
 const settings = { ...DEFAULT_ANTINUKE_SETTINGS, enabled: true };
@@ -357,5 +358,40 @@ describe('Anti-nuke owner follow-up helpers', () => {
   it('sets temporary trust expiry exactly 24 hours after the selected time', async () => {
     const { getTemporaryTrustedExpiry } = await import('../src/antinuke.js');
     expect(getTemporaryTrustedExpiry(0)).toBe('1970-01-02T00:00:00.000Z');
+  });
+});
+
+describe('settings that weaken Anti-nuke', () => {
+  const active = {
+    ...DEFAULT_ANTINUKE_SETTINGS,
+    enabled: true,
+    actionsEnabled: true,
+    dryRun: false,
+    responseAction: 'ban' as const,
+  };
+  it('flags higher thresholds, a shorter window, a longer cooldown and a weaker response', () => {
+    expect(weakenedAntiNukeProtections(active, { ...active, channelDeleteThreshold: 50 })).toEqual([
+      'thresholds',
+    ]);
+    expect(weakenedAntiNukeProtections(active, { ...active, windowSeconds: 10 })).toEqual([
+      'windowSeconds',
+    ]);
+    expect(weakenedAntiNukeProtections(active, { ...active, cooldownSeconds: 3600 })).toEqual([
+      'cooldownSeconds',
+    ]);
+    expect(weakenedAntiNukeProtections(active, { ...active, responseAction: 'timeout' })).toEqual([
+      'responseAction',
+    ]);
+  });
+  it('does not flag tightening the same limits', () => {
+    expect(
+      weakenedAntiNukeProtections(active, {
+        ...active,
+        channelDeleteThreshold: 2,
+        windowSeconds: 120,
+        cooldownSeconds: 30,
+        responseAction: 'ban',
+      }),
+    ).toEqual([]);
   });
 });

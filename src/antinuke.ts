@@ -774,6 +774,15 @@ export function validateAntiNukeSettings(
   };
 }
 
+const RESPONSE_ACTION_STRENGTH: Record<AntiNukeResponseAction, number> = {
+  none: 0,
+  'remove-roles': 1,
+  quarantine: 2,
+  timeout: 3,
+  kick: 4,
+  ban: 5,
+};
+
 /**
  * What a settings change would weaken. Only the owner or a trusted admin may do these from the
  * dashboard, matching the bot's own rule for rollback mode.
@@ -794,6 +803,23 @@ export function weakenedAntiNukeProtections(
     const acted = before.actionsEnabled && !before.dryRun && before.responseAction !== 'none';
     if (acted && !(after.actionsEnabled && !after.dryRun && after.responseAction !== 'none'))
       weakened.push('responseAction');
+    else if (
+      acted &&
+      RESPONSE_ACTION_STRENGTH[after.responseAction] <
+        RESPONSE_ACTION_STRENGTH[before.responseAction]
+    )
+      weakened.push('responseAction');
+    if (
+      after.channelDeleteThreshold > before.channelDeleteThreshold ||
+      after.channelCreateThreshold > before.channelCreateThreshold ||
+      after.roleDeleteThreshold > before.roleDeleteThreshold ||
+      after.roleCreateThreshold > before.roleCreateThreshold ||
+      after.banKickThreshold > before.banKickThreshold
+    )
+      weakened.push('thresholds');
+    // A shorter window drops events sooner, so a burst can stay under the same threshold.
+    if (after.windowSeconds < before.windowSeconds) weakened.push('windowSeconds');
+    if (after.cooldownSeconds > before.cooldownSeconds) weakened.push('cooldownSeconds');
   }
   return weakened;
 }

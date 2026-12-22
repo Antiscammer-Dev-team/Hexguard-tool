@@ -49,7 +49,7 @@ beforeAll(async () => {
       SECRET,
     );
   const channels = new Collection([
-    ['200000000000000001', { id: '200000000000000001', isTextBased: () => true }],
+    ['200000000000000001', { id: '200000000000000001', type: 0, isTextBased: () => true }],
   ]);
   const guild = {
     id: GUILD,
@@ -177,6 +177,42 @@ describe('Manage Server is not enough to weaken protection', () => {
     ['turning rollback off', { ...settings, rollbackMode: 'off' }],
   ])('refuses %s and writes nothing', async (_name, body) => {
     const response = await send(MANAGER, 'PATCH', '/antinuke', body);
+    expect(response.status).toBe(403);
+    expect(writes()).toEqual([]);
+  });
+  it.each([
+    ['raising a deletion threshold', { channelDeleteThreshold: 50 }],
+    ['shortening the detection window', { windowSeconds: 10 }],
+    ['lengthening the alert cooldown', { cooldownSeconds: 3600 }],
+    ['downgrading the response from ban', { responseAction: 'timeout' }],
+  ])('refuses %s and writes nothing', async (_name, patch) => {
+    tables.antinuke_settings = [
+      {
+        ...activeRow,
+        log_channel_id: '200000000000000001',
+        response_action: 'ban',
+      },
+    ];
+    const response = await send(MANAGER, 'PATCH', '/antinuke', {
+      enabled: true,
+      logChannelId: '200000000000000001',
+      channelDeleteThreshold: 3,
+      channelCreateThreshold: 5,
+      roleDeleteThreshold: 3,
+      roleCreateThreshold: 5,
+      banKickThreshold: 5,
+      windowSeconds: 60,
+      cooldownSeconds: 60,
+      trustedUserIds: [],
+      trustedRoleIds: [],
+      actionsEnabled: true,
+      dryRun: false,
+      responseAction: 'ban',
+      quarantineRoleId: null,
+      timeoutMinutes: 60,
+      rollbackMode: 'cleanup',
+      ...patch,
+    });
     expect(response.status).toBe(403);
     expect(writes()).toEqual([]);
   });

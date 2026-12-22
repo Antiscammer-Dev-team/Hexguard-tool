@@ -221,9 +221,17 @@ export function safeTokenEqual(token: string | string[] | undefined, expected: s
     b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+const DASHBOARD_ASSETS: Record<string, { file: string; type: string }> = {
+  '/style.css': { file: 'style.css', type: 'text/css; charset=utf-8' },
+  '/motion.css': { file: 'motion.css', type: 'text/css; charset=utf-8' },
+  '/home.js': { file: 'home.js', type: 'text/javascript; charset=utf-8' },
+  '/motion.js': { file: 'motion.js', type: 'text/javascript; charset=utf-8' },
+  '/micro.js': { file: 'micro.js', type: 'text/javascript; charset=utf-8' },
+  '/telemetry.js': { file: 'telemetry.js', type: 'text/javascript; charset=utf-8' },
+};
 /**
  * Policy for the signed-in dashboard page: only its own inline script (by hash) and the files
- * it loads from the Hexguard site may run.
+ * this server hosts may run. Marketing-site scripts are not allowed on the session origin.
  */
 export function dashboardPageCsp(html: string) {
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
@@ -232,8 +240,8 @@ export function dashboardPageCsp(html: string) {
   const site = 'https://hexguard.pages.dev';
   return [
     "default-src 'self'",
-    ['script-src', "'self'", site, ...hashes].join(' '),
-    "style-src 'self' 'unsafe-inline' " + site + ' https://fonts.googleapis.com',
+    ['script-src', "'self'", ...hashes].join(' '),
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: " + site + ' https://fonts.gstatic.com',
     "img-src 'self' data: blob: " + site + ' https://cdn.discordapp.com',
     "connect-src 'self'",
@@ -1796,6 +1804,17 @@ export function startDashboardServer(
           'Referrer-Policy': 'same-origin',
         });
         res.end(html);
+        return;
+      }
+      const dashboardAsset = req.method === 'GET' ? DASHBOARD_ASSETS[url.pathname] : undefined;
+      if (dashboardAsset) {
+        const body = await readFile(new URL('../docs/' + dashboardAsset.file, import.meta.url));
+        res.writeHead(200, {
+          'Content-Type': dashboardAsset.type,
+          'Cache-Control': 'public, max-age=300',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(body);
         return;
       }
       if (req.method === 'GET' && url.pathname === '/live') {

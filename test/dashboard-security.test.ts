@@ -1,10 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import {
   DASHBOARD_SECURITY_HEADERS,
+  dashboardPageCsp,
   safeTokenEqual,
+  startDashboardServer,
   validDashboardMutation,
   validGuildDataDeletionMutation,
 } from '../src/dashboard-api.js';
+
+let assetServer: Server;
+beforeAll(async () => {
+  assetServer = startDashboardServer(
+    { isReady: () => true, guilds: { cache: new Map() } } as never,
+    0,
+  );
+  await new Promise<void>((resolve) =>
+    assetServer.listening ? resolve() : assetServer.once('listening', resolve),
+  );
+});
+afterAll(() => {
+  assetServer.close();
+});
 
 describe('dashboard security hardening', () => {
   it('compares CSRF tokens safely', () => {
@@ -28,5 +47,29 @@ describe('dashboard security hardening', () => {
     expect(DASHBOARD_SECURITY_HEADERS['Content-Security-Policy']).toContain(
       "frame-ancestors 'none'",
     );
+  });
+  it('does not allow marketing-site scripts on the signed-in dashboard', () => {
+    const html = readFileSync(new URL('../docs/dashboard-app.html', import.meta.url), 'utf8');
+    const csp = dashboardPageCsp(html);
+    const scriptSrc = csp.split('; ').find((part) => part.startsWith('script-src'))!;
+    expect(scriptSrc).toContain("'self'");
+    expect(scriptSrc).not.toContain('https://hexguard.pages.dev');
+    expect(html).not.toMatch(
+      /src="https:\/\/hexguard\.pages\.dev\/(?:home|motion|micro|telemetry)\.js/,
+    );
+    expect(html).toContain('src="/home.js');
+    expect(html).toContain('src="/telemetry.js');
+  });
+  it('serves dashboard scripts from the signed-in origin', async () => {
+    const port = (assetServer.address() as AddressInfo).port;
+    const page = await fetch('http://127.0.0.1:' + port + '/dashboard');
+    const html = await page.text();
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-security-policy')).toBe(dashboardPageCsp(html));
+    expect(html).toContain('src="/home.js');
+    const script = await fetch('http://127.0.0.1:' + port + '/home.js');
+    expect(script.status).toBe(200);
+    expect(script.headers.get('content-type')).toContain('javascript');
+    expect(await script.text()).toContain('use strict');
   });
 });
